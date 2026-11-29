@@ -2502,10 +2502,16 @@ async def chat(request: ChatRequest, http_request: Request):
                 "um único prompt visual completo, direto e pronto para o gerador, com no máximo 1500 caracteres. "
                 "Pedido original do usuário (fonte de verdade):\\n" + request.texto.strip()
             )
-            raw_plan, _planner_model = await chamar_groq(planning_prompt, json_mode=True)
             try:
+                raw_plan, _planner_model = await chamar_groq(planning_prompt, json_mode=True)
                 visual_plan = json.loads(raw_plan)
                 final_visual_prompt = compose_visual_prompt(visual_plan, request.texto)
+            except ProviderError as exc:
+                logger.warning("Falha no serviço de planejamento visual: %s", exc.provider)
+                raise ImageGenerationError(
+                    "O serviço de planejamento visual está temporariamente indisponível. Tente novamente.",
+                    exc.status_code,
+                ) from exc
             except (ValueError, TypeError, VisualPromptError) as exc:
                 logger.warning("Planejamento visual inválido: %s", type(exc).__name__)
                 raise ImageGenerationError(

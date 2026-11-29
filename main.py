@@ -48,7 +48,7 @@ from backend.agent_tools import configured_groq_tools, agent_tools_status
 from backend.github_app import GitHubAppReadOnlyClient, GitHubIntegrationError
 from backend.engineering import build_engineering_diagnosis_prompt
 from backend.engineering_patch import build_patch_proposal_prompt, validate_unified_diff
-from backend.visual_prompt import VisualPromptError, compose_visual_prompt
+from backend.visual_prompt import (\n    VisualPromptError, build_visual_planning_prompt, compose_visual_prompt,\n    normalize_visual_department, DEPARTMENT_LABELS,\n)
 
 
 # ---------------------------------------------------------------------------
@@ -2355,154 +2355,7 @@ async def gerar_arquivo(request: ArtifactRequest, x_admin_token: Optional[str] =
         "Seja claro, organizado e objetivo. Não invente dados, fontes, números, nomes ou fatos. "
         "Quando faltar informação, sinalize como 'A confirmar'. Não inclua comentários sobre o processo. "
         + fmt_prompt + "\n\nTítulo: " + titulo
-        + "\n\nInstruções e contexto do usuário:\n" + request.instrucoes.strip()
-    )
-    try:
-        generated, model = await chamar_groq(prompt)
-    except ProviderError as exc:
-        raise HTTPException(status_code=exc.status_code, detail={"mensagem": "Não foi possível gerar o arquivo.", "motivos": [exc.message]}) from exc
-    if not generated.strip():
-        raise HTTPException(status_code=502, detail="A IA retornou um documento vazio.")
-    if len(generated.encode("utf-8")) > 2_000_000:
-        raise HTTPException(status_code=413, detail="O conteúdo gerado excede 2 MB.")
-    safe_title = re.sub(r"[^a-zA-Z0-9_-]+", "-", titulo).strip("-_").lower()[:70] or "documento"
-    filename = f"{safe_title}.{formato}"
-    mime_types = {
-        "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "pdf": "application/pdf", "md": "text/markdown; charset=utf-8",
-        "txt": "text/plain; charset=utf-8", "csv": "text/csv; charset=utf-8",
-        "json": "application/json; charset=utf-8",
-    }
-    content = generated.encode("utf-8")
-    if formato == "docx":
-        from docx import Document
-        document = Document()
-        document.add_heading(titulo, 0)
-        for line in generated.splitlines():
-            line = line.rstrip()
-            if not line:
-                continue
-            if line.startswith("### "):
-                document.add_heading(line[4:], level=3)
-            elif line.startswith("## "):
-                document.add_heading(line[3:], level=2)
-            elif line.startswith("# "):
-                document.add_heading(line[2:], level=1)
-            elif line.startswith(("- ", "* ")):
-                document.add_paragraph(line[2:], style="List Bullet")
-            elif re.match(r"^\d+[.)]\s+", line):
-                document.add_paragraph(re.sub(r"^\d+[.)]\s+", "", line), style="List Number")
-            else:
-                document.add_paragraph(line.replace("**", "").replace("`", ""))
-        buffer = BytesIO()
-        document.save(buffer)
-        content = buffer.getvalue()
-    elif formato == "pdf":
-        from reportlab.lib.pagesizes import A4
-        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-        from reportlab.lib.units import cm
-        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
-        buffer = BytesIO()
-        styles = getSampleStyleSheet()
-        title_style = ParagraphStyle("NexusTitle", parent=styles["Title"], spaceAfter=16)
-        story = [Paragraph(html_escape(titulo), title_style)]
-        for line in generated.splitlines():
-            line = line.strip()
-            if not line:
-                story.append(Spacer(1, 6))
-            elif line.startswith("# "):
-                story.append(Paragraph(html_escape(line[2:]), styles["Heading1"]))
-            elif line.startswith("## "):
-                story.append(Paragraph(html_escape(line[3:]), styles["Heading2"]))
-            elif line.startswith("### "):
-                story.append(Paragraph(html_escape(line[4:]), styles["Heading3"]))
-            else:
-                story.append(Paragraph(html_escape(line.lstrip("-* ").replace("**", "")), styles["BodyText"]))
-                story.append(Spacer(1, 4))
-        SimpleDocTemplate(buffer, pagesize=A4, rightMargin=2*cm, leftMargin=2*cm, topMargin=2*cm, bottomMargin=2*cm).build(story)
-        content = buffer.getvalue()
-    artifact_id = storage.save_artifact(titulo, filename, formato, mime_types[formato], content)
-    return {"id": artifact_id, "titulo": titulo, "filename": filename, "formato": formato, "modelo": model, "bytes": len(content), "status": "criado"}
-
-
-@app.get("/api/arquivos/{artifact_id}/download")
-async def baixar_arquivo(artifact_id: int, x_admin_token: Optional[str] = Header(default=None)):
-    require_admin_token(x_admin_token)
-    item = storage.artifact(artifact_id)
-    if not item:
-        raise HTTPException(status_code=404, detail="Arquivo não encontrado.")
-    return Response(content=item["content"], media_type=item["mime_type"],
-        headers={"Content-Disposition": f'attachment; filename="{item["filename"]}"', "Cache-Control": "no-store"})
-
-
-@app.post("/api/chat")
-async def chat(request: ChatRequest, http_request: Request):
-    client_ip = http_request.client.host if http_request.client else None
-    enforce_chat_rate_limit(client_ip)
-    execution_command = (
-        not request.imagens
-        and normalize_type(request.tipo) in {"geral", "diretoria"}
-        and is_explicit_execution_request(request.texto)
-    )
-    if execution_command and admin_session_expiry(
-        http_request.cookies.get(ADMIN_SESSION_COOKIE)
-    ) is None:
-        raise HTTPException(
-            status_code=401,
-            detail="Autentique sua sessão administrativa de 48 horas para autorizar a distribuição automática de tarefas.",
-        )
-    for image_data in request.imagens:
-        if len(image_data) > 8_000_000:
-            raise HTTPException(status_code=413, detail="Imagem muito grande. Reduza a imagem antes de enviar.")
-        if not re.match(r"^data:image/(png|jpeg|webp);base64,", image_data):
-            raise HTTPException(status_code=422, detail="Formato não permitido. Use PNG, JPEG ou WebP.")
-    if sum(len(item) for item in request.imagens) > 19_000_000:
-        raise HTTPException(status_code=413, detail="O conjunto de imagens excede o limite visual de 20 MB. Envie menos imagens.")
-    try:
-        conversa_id = str(uuid.UUID(request.conversa_id)) if request.conversa_id else str(uuid.uuid4())
-    except (ValueError, AttributeError):
-        raise HTTPException(status_code=422, detail="Identificador de conversa inválido.")
-    if not request.imagens and is_explicit_image_generation_request(request.texto):
-        agent_type = normalize_type(request.tipo)
-        session = storage.ensure_conversation(
-            conversa_id, build_conversation_title(request.texto), agent_type
-        )
-        visual_status = image_generation_status()
-        storage.save_message("user", agent_type, request.texto, conversation_id=conversa_id)
-        if not visual_status.get("available"):
-            answer = (
-                "Entendi que você quer uma imagem real, não um código SVG. "
-                "O gerador visual ainda está desativado neste servidor; por isso, não criei "
-                "nenhum arquivo e nenhuma cobrança foi realizada. A integração está preparada, "
-                "mas precisa ser habilitada pelo responsável antes de gerar imagens."
-            )
-            storage.save_message("assistant", agent_type, answer, "Nexuscore", conversation_id=conversa_id)
-            return {
-                "resposta": answer, "origem": "nexuscore", "cerebro": "Nexuscore Visual",
-                "modelo": visual_status.get("model"), "tempo_ms": 0,
-                "conversa_id": conversa_id, "titulo_conversa": session.get("title") if session else "Nova conversa",
-                "imagem": None, "geracao_visual": {"enabled": False, "available": False},
-            }
-        try:
-            is_logo = bool(re.search(r"\b(?:logo|logotipo|icone)\b", normalize_project_reference(request.texto)))
-            # Converte ideias incompletas em um briefing visual estruturado.
-            # O modelo retorna apenas especificações visuais concisas, nunca cadeia de pensamento.
-            planning_prompt = (
-                "Você é o diretor de arte e especialista em composição visual da Nexuscore. "
-                "Transforme o pedido do usuário em um briefing visual claro e depois em um prompt "
-                "final de alta qualidade para um modelo de geração de imagens. "
-                "Preserve o tema, os objetos, as relações e as restrições explicitamente pedidos. "
-                "Quando houver lacunas, use escolhas estéticas coerentes e discretas, sem alterar "
-                "a intenção central. Defina sujeito, ambiente, composição/enquadramento, perspectiva, "
-                "iluminação, paleta, estilo, materiais/texturas e nível de detalhe quando forem relevantes. "
-                "Não exponha raciocínio interno nem etapas de pensamento. Não invente texto, marcas, "
-                "logotipos ou elementos narrativos não solicitados. "
-                "Responda somente JSON válido com as chaves: conceito, sujeito, ambiente, composicao, "
-                "iluminacao, paleta, estilo, detalhes, final_prompt. O campo final_prompt deve conter "
-                "um único prompt visual completo, direto e pronto para o gerador, com no máximo 1500 caracteres. "
-                "Pedido original do usuário (fonte de verdade):\\n" + request.texto.strip()
-            )
-            try:
+        + "\n\nInstruções e contexto do usuário:\            planning_prompt = build_visual_planning_prompt(agent_type, request.texto)\n            try:
                 raw_plan, _planner_model = await chamar_groq(planning_prompt, json_mode=True)
                 visual_plan = json.loads(raw_plan)
                 final_visual_prompt = compose_visual_prompt(visual_plan, request.texto)
@@ -2535,8 +2388,11 @@ async def chat(request: ChatRequest, http_request: Request):
                 raise ImageGenerationError("O provedor retornou um formato de imagem não suportado.")
             safe_title = re.sub(r"[^a-zA-Z0-9_-]+", "-", request.texto[:70]).strip("-_").lower() or "imagem-gerada"
             filename = f"{safe_title}.{extension}"
+            visual_department = normalize_visual_department(agent_type)
+            department_label = DEPARTMENT_LABELS[visual_department]
+            visual_concept = str(visual_plan.get("conceito") or "Imagem gerada").strip()[:100]
             artifact_id = storage.save_artifact(
-                "Imagem gerada a partir do chat", filename, extension,
+                f"{department_label} · {visual_concept}", filename, extension,
                 generated["mime_type"], generated["content"],
             )
             answer = "Imagem criada e salva nos arquivos da Nexuscore."
@@ -2545,6 +2401,7 @@ async def chat(request: ChatRequest, http_request: Request):
                 "mime_type": generated["mime_type"], "modelo": generated["model"],
                 "url": f"/api/arquivos/{artifact_id}/download",
                 "custo_estimado_usd": visual_status.get("estimated_cost_usd"),
+                "departamento": visual_department,
             }
             storage.save_message("assistant", agent_type, answer, "Nexuscore Visual", conversation_id=conversa_id)
             return {

@@ -40,6 +40,13 @@ O CI usa runners efêmeros hospedados pelo GitHub para compilar o projeto, execu
 
 Esse runner é uma etapa de validação, não um executor com acesso ao serviço Render, banco de produção ou credenciais. O ambiente hospedado ainda possui acesso de rede de saída; portanto, não deve receber segredos nem ser tratado como sandbox de rede isolada. Nenhuma alteração proposta é aplicada automaticamente ao repositório. A próxima fase deverá adicionar revisão de patch, aprovação explícita e somente então um fluxo controlado de branch/PR, mantendo deploy separado.
 
+
+### Engenharia — terceira fase: registro e aprovação de propostas
+
+Propostas de diff aprovadas pela validação estrutural são persistidas em engineering_proposals, com objetivo, resumo, diff, hashes dos arquivos de origem, testes sugeridos, riscos, modelo e estado. A API administrativa permite listar/consultar propostas e registrar uma única decisão da Diretoria (aprovar ou rejeitar). A decisão é atômica e fica registrada com responsável, observação e data.
+
+A aprovação significa somente autorização para avançar à próxima etapa de preparação controlada. Ela **não** aplica o diff, não cria branch ou pull request, não executa código e não altera permissões da GitHub App. A aplicação de alterações continua bloqueada até existir um executor isolado, revalidação dos hashes de origem, revisão humana e fluxo separado de PR.
+
 E-mail (opcional):
 - SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`.
 - IMAP: `IMAP_HOST`, `IMAP_PORT`, `IMAP_USER`, `IMAP_PASSWORD`, `IMAP_FOLDER`.

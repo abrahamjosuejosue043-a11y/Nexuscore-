@@ -2093,7 +2093,7 @@ function traderRender(){
  const change=(traderSim.price/traderSim.initialPrice-1)*100;set("trader-change",(change>=0?"+":"")+change.toFixed(2).replace(".",",")+"%");
  const ch=$("trader-change");if(ch)ch.classList.toggle("negative",change<0);
  const p=$("trader-pnl");if(p)p.style.color=pnl>=0?"#39d69a":"#ff7c89";
- const bot=$("trader-bot-status");if(bot)bot.textContent=traderSim.bot?"Robô ligado · regras simuladas ativas":"Robô desligado";
+ const bot=$("trader-bot-status");if(bot)bot.textContent=traderSim.bot?"Robô ligado · regras simuladas ativas":"Robô desligado";const botButton=$("trader-auto");if(botButton)botButton.textContent=traderSim.bot?"Desligar robô simulado":"Ligar robô simulado";
  const dot=$("trader-feed-dot");if(dot)dot.classList.toggle("active",traderSim.running);
  set("trader-feed-status",traderSim.running?"Mercado simulado em execução":"Mercado simulado pausado");
  const start=$("trader-start");if(start)start.textContent=traderSim.running?"Mercado em execução":"Iniciar mercado";

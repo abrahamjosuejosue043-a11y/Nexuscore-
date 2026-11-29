@@ -6,7 +6,7 @@ from io import BytesIO
 from PIL import Image
 from unittest.mock import patch
 
-from main import is_explicit_image_generation_request
+from main import is_explicit_image_generation_request, is_marketing_campaign_image_request
 
 from backend.visual_prompt import (
     VisualPromptError, build_visual_planning_prompt, compose_visual_prompt,
@@ -36,6 +36,42 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertIn("majestic lion", prompt)
         self.assertIn("Preserve the user's requested subject", prompt)
         self.assertLessEqual(len(prompt), 1900)
+
+    def test_marketing_campaign_brief_includes_execution_plan_and_fact_guardrails(self):
+        prompt = build_visual_planning_prompt(
+            "publicidade", "Crie uma campanha publicitária criativa da Nexuscore para Instagram"
+        )
+        self.assertIn("campaign_objective", prompt)
+        self.assertIn("execution_steps", prompt)
+        self.assertIn("content_calendar", prompt)
+        self.assertIn("Não invente clientes", prompt)
+        self.assertIn("hipóteses a validar", prompt)
+
+    def test_marketing_campaign_request_triggers_image_generation_only_in_marketing(self):
+        request = "Crie uma campanha publicitária criativa da Nexuscore para Instagram."
+        self.assertTrue(is_marketing_campaign_image_request(request, "publicidade"))
+        self.assertTrue(is_marketing_campaign_image_request(request, "marketing"))
+        self.assertFalse(is_marketing_campaign_image_request(request, "geral"))
+        self.assertFalse(is_marketing_campaign_image_request("Como criar uma campanha publicitária?", "publicidade"))
+
+    def test_marketing_campaign_response_contains_execution_and_measurement(self):
+        from backend.visual_prompt import format_marketing_campaign_response
+        response = format_marketing_campaign_response({
+            "campaign_name": "Nexuscore em ação",
+            "campaign_objective": "Apresentar a plataforma",
+            "target_audience": "Empresas interessadas em IA",
+            "key_message": "Inteligência central",
+            "campaign_explanation": "Mostrar uma situação real de uso",
+            "execution_steps": ["Produzir arte", "Revisar alegações", "Publicar e acompanhar"],
+            "content_calendar": ["Carrossel de apresentação", "Stories com demonstração"],
+            "success_metrics": ["Cliques", "Contatos qualificados"],
+            "cta_strategy": "Conheça a plataforma",
+        })
+        self.assertIn("**Como executar**", response)
+        self.assertIn("Produzir arte", response)
+        self.assertIn("**Plano de conteúdo**", response)
+        self.assertIn("**Como medir**", response)
+        self.assertIn("\\n", response)
 
     def test_department_visual_briefs_apply_specialties(self):
         marketing = build_visual_planning_prompt("publicidade", "Cria uma imagem publicitária da Nexuscore")

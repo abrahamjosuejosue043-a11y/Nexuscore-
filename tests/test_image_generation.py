@@ -22,10 +22,26 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertTrue(is_explicit_image_generation_request("Pode criar uma imagem de uma casa inteligente?"))
         self.assertTrue(is_explicit_image_generation_request("Gere um logotipo minimalista para a empresa"))
 
+    def test_standalone_english_visual_prompt_is_routed_to_image_provider(self):
+        prompt = (
+            "Futuristic night cityscape with towering skyscrapers illuminated "
+            "in blue and violet neon, sleek flying cars weaving between the "
+            "buildings, cinematic lighting, ultra-realistic, high detail."
+        )
+        self.assertTrue(is_explicit_image_generation_request(prompt))
+
+    def test_standalone_portuguese_visual_prompt_is_routed_to_image_provider(self):
+        prompt = (
+            "Cidade futurista à noite, arranha-céus iluminados, carros voadores "
+            "e iluminação cinematográfica em estilo ultra realista."
+        )
+        self.assertTrue(is_explicit_image_generation_request(prompt))
+
     def test_non_creation_requests_do_not_trigger_visual_generation(self):
         self.assertFalse(is_explicit_image_generation_request("Pode analisar esta imagem?"))
         self.assertFalse(is_explicit_image_generation_request("Como funciona a geração de imagens?"))
         self.assertFalse(is_explicit_image_generation_request("Explique o conceito do logo da Nexuscore"))
+        self.assertFalse(is_explicit_image_generation_request("What is a futuristic cityscape with neon lights?"))
 
     def test_generation_is_disabled_by_default(self):
         with patch.dict(os.environ, {}, clear=True):

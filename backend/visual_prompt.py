@@ -308,7 +308,7 @@ def build_visual_batch_planning_prompt(department: str, original_request: str, c
         + schema
         + " Responda somente JSON válido com assets como lista contendo exatamente "
         + str(count) + " objetos. Não inclua markdown nem texto fora do JSON. "
-        + "Pedido original (fonte de verdade):\\n" + request[:6000]
+        + "Pedido original (fonte de verdade):\n" + request[:6000]
     )
 
 

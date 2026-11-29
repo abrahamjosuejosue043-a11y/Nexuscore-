@@ -1100,7 +1100,7 @@ def is_engineering_visual_request(text: str, department: str) -> bool:
     normalized = normalize_project_reference(text)
     if not normalized or "?" in str(text or ""):
         return False
-    creation = r"\b(?:crie|criar|cria|gere|gerar|produza|produzir|desenvolva|desenvolver|make|create|generate|design)\b"
+    creation = r"\b(?:crie|criar|cria|gere|gerar|desenhe|desenhar|desenha|produza|produzir|desenvolva|desenvolver|make|create|generate|draw|design)\b"
     visual = r"\b(?:diagrama|diagramas|fluxograma|fluxogramas|arquitetura visual|mapa de arquitetura|topologia|sequencia visual|visualizacao tecnica)\b"
     return bool(re.search(creation, normalized) and re.search(visual, normalized))
 

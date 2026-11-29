@@ -12,7 +12,7 @@ DEPARTMENT_LABELS = {
 
 _DEPARTMENT_DIRECTIONS = {
     "geral": (
-        "Atue como diretor de arte sênior, não como gerador de imagens genéricas. "
+        "Atue como diretor de arte generalista sênior, não como gerador de imagens genéricas. "
         "Procure uma ideia visual memorável e específica para o pedido. Defina um "
         "conceito visual forte, um ponto focal claro, profundidade em primeiro plano, "
         "plano médio e fundo, iluminação intencional, materiais convincentes e uma "

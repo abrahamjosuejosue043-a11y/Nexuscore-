@@ -6,7 +6,8 @@ from io import BytesIO
 from PIL import Image
 from unittest.mock import patch
 
-from main import (is_explicit_image_generation_request, is_marketing_campaign_image_request,\n                  is_engineering_visual_request, requested_visual_batch_count)
+from main import (is_explicit_image_generation_request, is_marketing_campaign_image_request,
+                  is_engineering_visual_request, requested_visual_batch_count)
 
 from backend.visual_prompt import (
     VisualPromptError, build_visual_planning_prompt, compose_visual_prompt,

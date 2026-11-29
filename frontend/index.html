@@ -432,11 +432,18 @@ nav button[data-view="diretoria"],nav button[data-view="programacao"],nav button
  </div>
  <div class="panel" id="engineering-proposal-panel">
   <h3>Proposta de correção da Engenharia</h3>
-  <p class="muted">A IA pode preparar um diff para revisão. Nesta fase, a proposta é apenas uma prévia: não cria branch, não grava no GitHub, não executa testes e não publica alterações.</p>
+  <p class="muted">A IA prepara um diff e, após validação estrutural, registra a proposta no banco para revisão da Diretoria. Nenhuma alteração é aplicada ao GitHub, nenhum código é executado e nenhum PR é criado automaticamente.</p>
   <div class="actions"><button class="btn primary" id="run-engineering-proposal">Gerar proposta de alteração</button></div>
   <div id="engineering-proposal-status" class="hint" aria-live="polite"></div>
   <pre id="engineering-proposal-result" class="notice" style="display:none;white-space:pre-wrap;overflow-wrap:anywhere;max-height:520px;overflow:auto"></pre>
  </div>
+
+  <div class="panel" id="engineering-review-panel">
+   <div class="view-head"><div><h3>Fila de revisão da Diretoria</h3><p>Propostas persistidas que aguardam aprovação ou rejeição.</p></div><button class="btn" id="load-engineering-proposals" type="button">Atualizar fila</button></div>
+   <p class="muted">Aprovar autoriza somente avançar para a próxima etapa controlada. Não aplica o diff, não cria branch ou PR e não executa código.</p>
+   <div id="engineering-proposal-queue-status" class="hint" role="status" aria-live="polite"></div>
+   <div id="engineering-proposal-queue" class="list"><div class="empty">Entre na sessão administrativa para consultar propostas.</div></div>
+  </div>
  <div class="panel" id="manual-plan-panel">
   <h3>Gerar plano com a Diretoria</h3>
   <div class="field"><label for="plan-project">Projeto</label><select id="plan-project"><option value="">Carregando projetos...</option></select></div>
@@ -633,7 +640,7 @@ addComposerTools();
 function detailMessage(detail){if(typeof detail==="string")return detail;if(detail&&typeof detail==="object"){const bits=[detail.mensagem,...(detail.motivos||[]),detail.orientacao].filter(Boolean);return bits.join("\n")||JSON.stringify(detail);}return "O servidor retornou um erro sem explicação.";}
 const API_BASE=window.Capacitor?.isNativePlatform?.()?"https://nexuscore-1-ljbi.onrender.com":"";
 async function api(url,options={}){const response=await fetch(API_BASE+url,{...options,credentials:"include",headers:{...headers(options.body!==undefined),...(options.headers||{})}});const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{};}catch(e){data={detail:raw||"Resposta inválida do servidor."};}if(response.status===401){adminAuthenticated=false;const status=$("token-status");if(status)status.textContent="Sessão administrativa expirada ou inválida. Entre novamente.";}if(!response.ok)throw new Error(detailMessage(data.detail)||("Falha HTTP "+response.status));return data;}
-function showView(name){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+name));document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===name));if(name==="historico")loadHistory();if(name==="tarefas"){loadTasks();loadPlans();}if(name==="memoria")loadMemory();if(name==="ideias")loadIdeas();if(name==="projeto")loadProjects();if(name==="arquivos")loadArtifacts();if(CHAT_TYPES.includes(name))restoreActiveConversation(name);}document.querySelectorAll("[data-open-view]").forEach(el=>el.addEventListener("click",()=>showView(el.dataset.openView)));
+function showView(name){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+name));document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===name));if(name==="historico")loadHistory();if(name==="tarefas"){loadTasks();loadPlans();loadEngineeringProposals();}if(name==="memoria")loadMemory();if(name==="ideias")loadIdeas();if(name==="projeto")loadProjects();if(name==="arquivos")loadArtifacts();if(CHAT_TYPES.includes(name))restoreActiveConversation(name);}document.querySelectorAll("[data-open-view]").forEach(el=>el.addEventListener("click",()=>showView(el.dataset.openView)));
 document.querySelectorAll(".nav button").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
 function addBubble(chat,text,kind="assistant",meta=""){const empty=chat.querySelector(".welcome");if(empty)empty.remove();const el=document.createElement("div");el.className="bubble "+kind;el.textContent=text;if(meta){const m=document.createElement("small");m.className="meta";m.textContent=meta;el.appendChild(m);}chat.appendChild(el);chat.scrollTop=chat.scrollHeight;return el;}
 function renderAssistantText(target,raw){
@@ -790,7 +797,7 @@ async function saveAdminToken(){
   const data=await api("/api/auth/login",{method:"POST",body:JSON.stringify({token})});
   adminAuthenticated=!!data.authenticated;$("admin-token").value="";
   status.textContent="Sessão ativa por 48 horas. Expira em "+new Date(data.expires_at*1000).toLocaleString("pt-BR")+".";
-  await runDiagnostic();await refreshProjectSelectors();await loadDashboard();
+  await runDiagnostic();await refreshProjectSelectors();await loadDashboard();await loadEngineeringProposals();
  }catch(error){adminAuthenticated=false;status.textContent=error.message;}
  finally{button.disabled=false;}
 }
@@ -1069,12 +1076,56 @@ $("run-engineering-proposal").addEventListener("click",async()=>{
    "\n\nRISCOS\n"+(riscos||"Não informados.")+
    "\n\nARQUIVOS-BASE\n"+fontes.join("\n");
   result.style.display="block";
-  status.textContent=data.status==="proposta_validada_para_revisao"
-   ?"Proposta validada estruturalmente. Ainda não foi aplicada nem testada."
+  status.textContent=data.proposal_id
+   ?"Proposta #"+data.proposal_id+" registrada no banco e aguardando revisão da Diretoria. Nenhum código foi aplicado ou testado."
    :"A Engenharia não propôs alterações. Nenhum arquivo foi modificado.";
+  if(data.proposal_id)await loadEngineeringProposals();
  }catch(error){status.textContent="Falha ao gerar proposta: "+error.message;}
  finally{button.disabled=false;button.textContent="Gerar proposta de alteração";}
 });
+
+async function loadEngineeringProposals(){
+ const box=$("engineering-proposal-queue"),status=$("engineering-proposal-queue-status");
+ if(!box)return;
+ if(!adminAuthenticated){box.replaceChildren();const empty=document.createElement("div");empty.className="empty";empty.textContent="Entre na sessão administrativa em Conexões para revisar propostas.";box.appendChild(empty);if(status)status.textContent="Acesso administrativo necessário.";return;}
+ box.replaceChildren();const loading=document.createElement("div");loading.className="empty";loading.textContent="Carregando propostas pendentes...";box.appendChild(loading);
+ try{
+  const data=await api("/api/engenharia/propostas?status=aguardando_revisao&limit=50");
+  const items=data.items||[];box.replaceChildren();
+  if(!items.length){const empty=document.createElement("div");empty.className="empty";empty.textContent="Não há propostas aguardando revisão.";box.appendChild(empty);if(status)status.textContent="Fila vazia.";return;}
+  if(status)status.textContent=items.length+" proposta(s) aguardando decisão.";
+  items.forEach(item=>{
+   const card=document.createElement("article");card.className="item";
+   const title=document.createElement("strong");title.textContent="Proposta #"+item.id+" · "+(item.summary||"Sem resumo");
+   const meta=document.createElement("small");meta.textContent="Criada em "+(item.created_at||"data não informada")+" · Modelo "+(item.model||"não informado");
+   const objective=document.createElement("p");objective.textContent=item.objective||"Objetivo não informado.";
+   const sourceList=document.createElement("p");sourceList.textContent="Arquivos-base: "+(item.fontes||[]).map(source=>source.path+" · SHA "+(source.sha||"não informado")).join("; ");
+   const tests=document.createElement("p");tests.textContent="Testes sugeridos: "+((item.testes_sugeridos||[]).join("; ")||"Não informados.");
+   const risks=document.createElement("p");risks.textContent="Riscos: "+((item.riscos||[]).join("; ")||"Não informados.");
+   const diffDetails=document.createElement("details");const diffSummary=document.createElement("summary");diffSummary.textContent="Revisar diff proposto";const diff=document.createElement("pre");diff.textContent=item.diff||"Diff vazio.";diff.style.whiteSpace="pre-wrap";diff.style.overflowWrap="anywhere";diff.style.maxHeight="420px";diff.style.overflow="auto";diffDetails.append(diffSummary,diff);
+   const note=document.createElement("textarea");note.rows=2;note.maxLength=2000;note.placeholder="Observação da Diretoria (opcional)";note.setAttribute("aria-label","Observação da revisão da proposta "+item.id);
+   const actions=document.createElement("div");actions.className="actions";
+   const approve=document.createElement("button");approve.type="button";approve.className="btn primary";approve.textContent="Aprovar para próxima etapa";
+   approve.addEventListener("click",()=>decideEngineeringProposal(item.id,"aprovar",note.value,approve));
+   const reject=document.createElement("button");reject.type="button";reject.className="btn";reject.textContent="Rejeitar";
+   reject.addEventListener("click",()=>decideEngineeringProposal(item.id,"rejeitar",note.value,reject));
+   actions.append(approve,reject);card.append(title,meta,objective,sourceList,tests,risks,diffDetails,note,actions);box.appendChild(card);
+  });
+ }catch(error){box.replaceChildren();const problem=document.createElement("div");problem.className="notice error";problem.textContent=error.message;box.appendChild(problem);if(status)status.textContent="Falha ao carregar a fila.";}
+}
+async function decideEngineeringProposal(id,decision,note,button){
+ const action=decision==="aprovar"?"aprovar esta proposta para a próxima etapa":"rejeitar esta proposta";
+ const warning=decision==="aprovar"?" A aprovação não aplica código nem cria branch ou PR.":"";
+ if(!window.confirm("Deseja "+action+"?"+warning))return;
+ const old=button.textContent;button.disabled=true;button.textContent="Registrando decisão...";
+ try{
+  await api("/api/engenharia/propostas/"+id+"/decisao",{method:"POST",body:JSON.stringify({decisao:decision,observacao:note||""})});
+  if($("engineering-proposal-queue-status"))$("engineering-proposal-queue-status").textContent="Decisão registrada para a proposta #"+id+".";
+  await loadEngineeringProposals();
+ }catch(error){alert("Não foi possível registrar a decisão: "+error.message);button.disabled=false;button.textContent=old;}
+}
+$("load-engineering-proposals").addEventListener("click",loadEngineeringProposals);
+
 async function loadTasks(){
  const box=$("task-list");
  if(!box)return;

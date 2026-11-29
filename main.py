@@ -40,6 +40,9 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from backend import storage
+from backend.image_generation import (
+    ImageGenerationError, generate_image, image_generation_status,
+)
 from backend.progress import calculate_project_progress
 from backend.agent_tools import configured_groq_tools, agent_tools_status
 from backend.github_app import GitHubAppReadOnlyClient, GitHubIntegrationError
@@ -61,7 +64,7 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 logger = logging.getLogger("nexuscore")
 
 APP_NAME = "Nexuscore AI"
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.7.0"
 
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
@@ -210,6 +213,12 @@ class ArtifactRequest(BaseModel):
     titulo: str = Field(..., min_length=1, max_length=160)
     instrucoes: str = Field(..., min_length=1, max_length=12000)
     formato: str = Field(default="docx", max_length=10)
+
+
+class ImageGenerationRequest(BaseModel):
+    titulo: str = Field(..., min_length=2, max_length=120)
+    prompt: str = Field(..., min_length=20, max_length=6000)
+    aspect_ratio: str = Field(default="16:9", max_length=8)
 
 
 class EmailRequest(BaseModel):
@@ -1389,11 +1398,13 @@ async def saude():
         "provedores_configurados": {
             "groq": bool(get_secret("GROQ_API_KEY")),
             "groq_vision": bool(get_secret("GROQ_API_KEY")),
+            "image_generation": image_generation_status()["available"],
         },
         "provedor_principal": "groq",
         "ferramentas_agente": agent_tools_status(model=GROQ_MODEL),
         "modelo_principal": GROQ_MODEL,
         "modelo_vision": GROQ_VISION_MODEL,
+        "geracao_visual": image_generation_status(),
         "modelo_groq_confirmado_por_resposta": False,
         "execucao_automatica": {
             "ativa": automatic_execution_enabled(),
@@ -1677,6 +1688,7 @@ async def diagnostico(x_admin_token: Optional[str] = Header(default=None)):
             "GROQ_VISION_MODEL": GROQ_VISION_MODEL,
             "FERRAMENTAS_AGENTE": agent_tools_status(model=GROQ_MODEL),
             "PROVEDOR_PRINCIPAL": "Groq",
+            "GERACAO_VISUAL": image_generation_status(),
         },
         "observacao": (
             "A presença de uma chave não garante que ela seja válida. "
@@ -2211,6 +2223,51 @@ async def atualizar_projeto(project_id: int, request: dict, x_admin_token: Optio
     if not storage.update_project(project_id, status):
         raise HTTPException(status_code=404, detail="Projeto não encontrado.")
     return {"id": project_id, "status": status}
+
+@app.get("/api/imagens/status")
+async def status_geracao_visual(x_admin_token: Optional[str] = Header(default=None)):
+    require_admin_token(x_admin_token)
+    return image_generation_status()
+
+
+@app.post("/api/imagens/gerar")
+async def gerar_imagem_visual(
+    request: ImageGenerationRequest,
+    x_admin_token: Optional[str] = Header(default=None),
+):
+    """Gera uma imagem sob demanda, somente com recurso habilitado e sessão administrativa."""
+    require_admin_token(x_admin_token)
+    title = request.titulo.strip()
+    prompt = request.prompt.strip()
+    if not title or len(prompt) < 20:
+        raise HTTPException(status_code=422, detail="Informe um título e uma descrição visual com pelo menos 20 caracteres.")
+    try:
+        generated = await generate_image(prompt, aspect_ratio=request.aspect_ratio)
+    except ImageGenerationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    extensions = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
+    extension = extensions.get(generated["mime_type"])
+    if not extension:
+        raise HTTPException(status_code=502, detail="O provedor retornou um formato de imagem não suportado.")
+    safe_title = re.sub(r"[^a-zA-Z0-9_-]+", "-", title).strip("-_").lower()[:64] or "conceito-visual"
+    filename = f"{safe_title}.{extension}"
+    try:
+        artifact_id = storage.save_artifact(
+            title, filename, extension, generated["mime_type"], generated["content"]
+        )
+    except Exception as exc:
+        logger.exception("Falha ao persistir imagem gerada.")
+        raise HTTPException(status_code=500, detail="A imagem foi gerada, mas não pôde ser salva no banco de arquivos.") from exc
+    return {
+        "status": "gerada_e_salva",
+        "artifact_id": artifact_id,
+        "filename": filename,
+        "mime_type": generated["mime_type"],
+        "modelo": generated["model"],
+        "url": f"/api/arquivos/{artifact_id}/download",
+        "custo_estimado_usd": image_generation_status()["estimated_cost_usd"],
+    }
+
 
 @app.get("/api/arquivos")
 async def listar_arquivos(limit: int = 50, x_admin_token: Optional[str] = Header(default=None)):

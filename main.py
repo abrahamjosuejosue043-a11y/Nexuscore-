@@ -1100,8 +1100,8 @@ def is_engineering_visual_request(text: str, department: str) -> bool:
     normalized = normalize_project_reference(text)
     if not normalized or "?" in str(text or ""):
         return False
-    creation = r"\\b(?:crie|criar|cria|gere|gerar|produza|produzir|desenvolva|desenvolver|make|create|generate|design)\\b"
-    visual = r"\\b(?:diagrama|diagramas|fluxograma|fluxogramas|arquitetura visual|mapa de arquitetura|topologia|sequencia visual|visualizacao tecnica)\\b"
+    creation = r"\b(?:crie|criar|cria|gere|gerar|produza|produzir|desenvolva|desenvolver|make|create|generate|design)\\b"
+    visual = r"\b(?:diagrama|diagramas|fluxograma|fluxogramas|arquitetura visual|mapa de arquitetura|topologia|sequencia visual|visualizacao tecnica)\\b"
     return bool(re.search(creation, normalized) and re.search(visual, normalized))
 
 
@@ -1111,11 +1111,11 @@ def requested_visual_batch_count(text: str, department: str, marketing_campaign:
     dept = normalize_visual_department(department)
     if dept not in {"publicidade", "programacao"}:
         return 0
-    quantity = re.search(r"\\b([2-6])\\s*(?:imagens?|artes?|pecas?|pecas visuais|diagramas?|visualizacoes?)\\b", normalized)
+    quantity = re.search(r"\b([2-6])\\s*(?:imagens?|artes?|pecas?|pecas visuais|diagramas?|visualizacoes?)\\b", normalized)
     if quantity:
         return int(quantity.group(1))
     multi_intent = bool(re.search(
-        r"\\b(?:varias|varios|multiplas|multiplos|em lote|conjunto|serie de|sequencia de|carrossel|"
+        r"\b(?:varias|varios|multiplas|multiplos|em lote|conjunto|serie de|sequencia de|carrossel|"
         r"varias imagens|varios diagramas|multiplas imagens|multiple images|several images|batch)\\b",
         normalized,
     ))
@@ -2567,7 +2567,7 @@ async def chat(request: ChatRequest, http_request: Request):
                 "imagem": None, "imagens": [], "geracao_visual": {"enabled": False, "available": False},
             }
         try:
-            is_logo = bool(re.search(r"\\b(?:logo|logotipo|icone)\\b", normalize_project_reference(request.texto)))
+            is_logo = bool(re.search(r"\b(?:logo|logotipo|icone)\\b", normalize_project_reference(request.texto)))
             if batch_mode:
                 planning_prompt = build_visual_batch_planning_prompt(
                     visual_department, request.texto, batch_count

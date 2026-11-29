@@ -230,3 +230,97 @@ def format_marketing_campaign_response(plan: dict) -> str:
         f"**Chamada para ação**\n{cta_strategy}\n\n"
         "_As metas e hipóteses devem ser validadas com dados reais antes de virar promessa publicitária._"
     )
+
+
+
+def build_visual_batch_planning_prompt(department: str, original_request: str, count: int) -> str:
+    """Ask the art director for independent concepts in one bounded batch brief."""
+    normalized = normalize_visual_department(department)
+    if normalized not in {"publicidade", "programacao"}:
+        raise VisualPromptError("A geração múltipla está restrita a Marketing e Engenharia.")
+    count = max(2, min(6, int(count)))
+    request = " ".join(str(original_request or "").split()).strip()
+    if not request:
+        raise VisualPromptError("O pedido original está vazio.")
+    specialty = _DEPARTMENT_DIRECTIONS[normalized]
+    if normalized == "publicidade":
+        extra = (
+            "A campanha deve ter uma narrativa visual coerente, mas cada peça precisa de "
+            "conceito, ponto focal, enquadramento, perspectiva e composição próprios. "
+            "Use a identidade conhecida Nexuscore e o acento #0F766E sem presumir um logotipo "
+            "oficial. Cada peça deve conter copy_headline, copy_support, copy_cta e layout. "
+            "Não repita títulos, ganchos, metáforas ou layouts. Inclua também campaign_name, "
+            "campaign_objective, target_audience, key_message, campaign_explanation, "
+            "execution_steps, content_calendar, success_metrics e cta_strategy. "
+            "Não invente clientes, cases, funcionalidades, preços, resultados ou métricas."
+        )
+    else:
+        extra = (
+            "Cada visualização deve mostrar um aspecto técnico diferente do pedido, como "
+            "arquitetura em camadas, fluxo de dados, sequência, topologia ou componentes, "
+            "conforme pertinente. Priorize precisão, legibilidade, relações e rótulos curtos. "
+            "Não repita diagramas, estruturas ou enquadramentos. Não invente tecnologias, "
+            "serviços, integrações ou código como fatos. Inclua em cada peça um title e "
+            "description explicando o que ela representa."
+        )
+    return (
+        "Você é um diretor de arte sênior e deve planejar um conjunto de imagens distintas. "
+        + specialty + " " + extra
+        + f" Gere exatamente {count} peças. A identidade do conjunto pode ser consistente, "
+        "mas nenhuma peça pode ser uma variação superficial da anterior. Alterne deliberadamente "
+        "metáfora visual, escala, ângulo, distância, organização espacial, iluminação e uso "
+        "de espaço negativo. Cada final_prompt deve descrever uma imagem completa e autônoma, "
+        "sem pedir que o modelo escreva palavras. Responda somente JSON válido com "
+        "assets como uma lista contendo exatamente "
+        + str(count)
+        + " objetos. Cada objeto deve ter concept, creative_direction, visual_hook, "
+        "final_prompt, title, description, copy_headline, copy_support, copy_cta e layout. "
+        "Use layout entre left-rail, right-rail, top-banner, bottom-banner e poster. "
+        "Os campos de copy devem ser strings curtas em português brasileiro. "
+        "Inclua os campos estratégicos de campanha no nível superior quando o departamento "
+        "for Marketing. Não inclua markdown nem texto fora do JSON. "
+        "Pedido original (fonte de verdade):\n" + request[:6000]
+    )
+
+
+def normalize_visual_batch_plan(plan: dict, count: int, department: str) -> list[dict]:
+    """Validate count, uniqueness and required content before any provider calls."""
+    normalized = normalize_visual_department(department)
+    if normalized not in {"publicidade", "programacao"}:
+        raise VisualPromptError("A geração múltipla está restrita a Marketing e Engenharia.")
+    if not isinstance(plan, dict) or not isinstance(plan.get("assets"), list):
+        raise VisualPromptError("O planejamento em lote não retornou uma lista de peças.")
+    expected = max(2, min(6, int(count)))
+    assets = plan["assets"]
+    if len(assets) != expected:
+        raise VisualPromptError(f"O planejamento deve conter exatamente {expected} peças.")
+    concepts = set()
+    hooks = set()
+    prompts = set()
+    cleaned = []
+    for index, item in enumerate(assets, start=1):
+        if not isinstance(item, dict):
+            raise VisualPromptError(f"A peça {index} está em formato inválido.")
+        final_prompt = str(item.get("final_prompt") or "").strip()
+        concept = " ".join(str(item.get("concept") or item.get("title") or "").lower().split())
+        hook = " ".join(str(item.get("visual_hook") or "").lower().split())
+        if len(final_prompt) < 30 or not concept or not hook:
+            raise VisualPromptError(f"A peça {index} não contém conceito, gancho e descrição suficientes.")
+        if concept in concepts or hook in hooks or final_prompt.lower() in prompts:
+            raise VisualPromptError("O planejamento repetiu conceitos ou descrições; nenhuma imagem foi gerada.")
+        concepts.add(concept)
+        hooks.add(hook)
+        prompts.add(final_prompt.lower())
+        cleaned.append(dict(item))
+    return cleaned
+
+
+def format_engineering_visual_response(assets: list[dict]) -> str:
+    """Explain a technical visual set and its intended reading order."""
+    lines = ["**Conjunto de visualizações de Engenharia**", ""]
+    for index, item in enumerate(assets, start=1):
+        title = " ".join(str(item.get("title") or item.get("concept") or f"Visualização {index}").split())[:120]
+        description = " ".join(str(item.get("description") or item.get("visual_hook") or "").split())[:400]
+        lines.extend([f"**{index}. {title}**", description or "Visualização técnica do pedido original.", ""])
+    lines.append("Use as peças na ordem apresentada como sequência de leitura. Revise nomes, relações e detalhes técnicos antes de incorporá-las à documentação oficial.")
+    return "\n".join(lines).strip()

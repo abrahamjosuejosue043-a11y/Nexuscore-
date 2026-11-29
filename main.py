@@ -2464,7 +2464,7 @@ async def chat(request: ChatRequest, http_request: Request):
             }
             storage.save_message("assistant", agent_type, answer, "Nexuscore Visual", conversation_id=conversa_id)
             return {
-                "resposta": answer, "origem": "gemini", "cerebro": "Nexuscore Visual",
+                "resposta": answer, "origem": visual_status.get("provider", "cloudflare"), "cerebro": "Nexuscore Visual",
                 "modelo": generated["model"], "tempo_ms": 0,
                 "conversa_id": conversa_id, "titulo_conversa": session.get("title") if session else "Nova conversa",
                 "imagem": image_data, "geracao_visual": {"enabled": True, "available": True},

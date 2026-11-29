@@ -297,6 +297,7 @@ def normalize_visual_batch_plan(plan: dict, count: int, department: str) -> list
     concepts = set()
     hooks = set()
     prompts = set()
+    layouts = set()
     cleaned = []
     for index, item in enumerate(assets, start=1):
         if not isinstance(item, dict):
@@ -311,6 +312,13 @@ def normalize_visual_batch_plan(plan: dict, count: int, department: str) -> list
         concepts.add(concept)
         hooks.add(hook)
         prompts.add(final_prompt.lower())
+        if normalized == "publicidade":
+            layout = str(item.get("layout") or "").strip().lower()
+            if layout not in {"left-rail", "right-rail", "top-banner", "bottom-banner", "poster"} or layout in layouts:
+                raise VisualPromptError("Cada peça publicitária precisa de um layout distinto e válido.")
+            layouts.add(layout)
+            if not all(str(item.get(key) or "").strip() for key in ("copy_headline", "copy_support", "copy_cta")):
+                raise VisualPromptError(f"A peça publicitária {index} está sem texto ou chamada para ação.")
         cleaned.append(dict(item))
     return cleaned
 

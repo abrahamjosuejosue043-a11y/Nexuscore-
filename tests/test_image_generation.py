@@ -5,7 +5,10 @@ from unittest.mock import patch
 
 from main import is_explicit_image_generation_request
 
-from backend.visual_prompt import VisualPromptError, compose_visual_prompt
+from backend.visual_prompt import (
+    VisualPromptError, build_visual_planning_prompt, compose_visual_prompt,
+    normalize_visual_department,
+)
 
 from backend.image_generation import (
     ImageGenerationError,
@@ -29,6 +32,20 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertIn("majestic lion", prompt)
         self.assertIn("Preserve the user's requested subject", prompt)
         self.assertLessEqual(len(prompt), 1900)
+
+    def test_department_visual_briefs_apply_specialties(self):
+        marketing = build_visual_planning_prompt("publicidade", "Cria uma imagem publicitária da Nexuscore")
+        engineering = build_visual_planning_prompt("programacao", "Mostre a arquitetura de software")
+        director = build_visual_planning_prompt("diretoria", "Crie um mapa estratégico")
+        team = build_visual_planning_prompt("geral", "Uma paisagem natural")
+        self.assertIn("campanhas e crescimento", marketing)
+        self.assertIn("Nexuscore", marketing)
+        self.assertIn("#0F766E", marketing)
+        self.assertIn("engenharia de software", engineering)
+        self.assertIn("Não invente indicadores", director)
+        self.assertIn("diretor de arte generalista", team)
+        self.assertEqual(normalize_visual_department("marketing"), "publicidade")
+        self.assertEqual(normalize_visual_department("equipe"), "geral")
 
     def test_visual_brief_rejects_missing_final_prompt(self):
         with self.assertRaises(VisualPromptError):

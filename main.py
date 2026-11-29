@@ -48,7 +48,10 @@ from backend.agent_tools import configured_groq_tools, agent_tools_status
 from backend.github_app import GitHubAppReadOnlyClient, GitHubIntegrationError
 from backend.engineering import build_engineering_diagnosis_prompt
 from backend.engineering_patch import build_patch_proposal_prompt, validate_unified_diff
-from backend.visual_prompt import VisualPromptError, compose_visual_prompt
+from backend.visual_prompt import (
+    VisualPromptError, build_visual_planning_prompt, compose_visual_prompt,
+    normalize_visual_department, DEPARTMENT_LABELS,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -2487,21 +2490,7 @@ async def chat(request: ChatRequest, http_request: Request):
             is_logo = bool(re.search(r"\b(?:logo|logotipo|icone)\b", normalize_project_reference(request.texto)))
             # Converte ideias incompletas em um briefing visual estruturado.
             # O modelo retorna apenas especificações visuais concisas, nunca cadeia de pensamento.
-            planning_prompt = (
-                "Você é o diretor de arte e especialista em composição visual da Nexuscore. "
-                "Transforme o pedido do usuário em um briefing visual claro e depois em um prompt "
-                "final de alta qualidade para um modelo de geração de imagens. "
-                "Preserve o tema, os objetos, as relações e as restrições explicitamente pedidos. "
-                "Quando houver lacunas, use escolhas estéticas coerentes e discretas, sem alterar "
-                "a intenção central. Defina sujeito, ambiente, composição/enquadramento, perspectiva, "
-                "iluminação, paleta, estilo, materiais/texturas e nível de detalhe quando forem relevantes. "
-                "Não exponha raciocínio interno nem etapas de pensamento. Não invente texto, marcas, "
-                "logotipos ou elementos narrativos não solicitados. "
-                "Responda somente JSON válido com as chaves: conceito, sujeito, ambiente, composicao, "
-                "iluminacao, paleta, estilo, detalhes, final_prompt. O campo final_prompt deve conter "
-                "um único prompt visual completo, direto e pronto para o gerador, com no máximo 1500 caracteres. "
-                "Pedido original do usuário (fonte de verdade):\\n" + request.texto.strip()
-            )
+            planning_prompt = build_visual_planning_prompt(agent_type, request.texto)
             try:
                 raw_plan, _planner_model = await chamar_groq(planning_prompt, json_mode=True)
                 visual_plan = json.loads(raw_plan)
@@ -2535,8 +2524,11 @@ async def chat(request: ChatRequest, http_request: Request):
                 raise ImageGenerationError("O provedor retornou um formato de imagem não suportado.")
             safe_title = re.sub(r"[^a-zA-Z0-9_-]+", "-", request.texto[:70]).strip("-_").lower() or "imagem-gerada"
             filename = f"{safe_title}.{extension}"
+            visual_department = normalize_visual_department(agent_type)
+            department_label = DEPARTMENT_LABELS[visual_department]
+            visual_concept = str(visual_plan.get("conceito") or "Imagem gerada").strip()[:100]
             artifact_id = storage.save_artifact(
-                "Imagem gerada a partir do chat", filename, extension,
+                f"{department_label} · {visual_concept}", filename, extension,
                 generated["mime_type"], generated["content"],
             )
             answer = "Imagem criada e salva nos arquivos da Nexuscore."
@@ -2545,6 +2537,7 @@ async def chat(request: ChatRequest, http_request: Request):
                 "mime_type": generated["mime_type"], "modelo": generated["model"],
                 "url": f"/api/arquivos/{artifact_id}/download",
                 "custo_estimado_usd": visual_status.get("estimated_cost_usd"),
+                "departamento": visual_department,
             }
             storage.save_message("assistant", agent_type, answer, "Nexuscore Visual", conversation_id=conversa_id)
             return {

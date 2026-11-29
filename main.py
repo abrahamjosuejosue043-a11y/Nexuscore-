@@ -474,7 +474,7 @@ async def generate_and_dispatch_director_plan(
     raw_items = data.get("tarefas")
     if not title or not summary or not isinstance(raw_items, list) or not 3 <= len(raw_items) <= 8:
         raise ProviderError("Groq", "O plano não atende à estrutura exigida de 3 a 8 tarefas.", 502)
-    departments = {"programacao", "publicidade", "geral"}
+    departments = {"diretoria", "programacao", "publicidade", "geral"}
     priorities = {"alta", "media", "baixa"}
     items = []
     for item in raw_items:

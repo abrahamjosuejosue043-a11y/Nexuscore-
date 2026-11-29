@@ -39,11 +39,11 @@ _DEPARTMENT_DIRECTIONS = {
         "verde-petróleo #0F766E, com base visual contemporânea e profissional. Não invente "
         "logotipo gráfico, funcionalidades, preços, depoimentos, clientes, métricas ou "
         "promessas de desempenho. Se o usuário não fornecer uma oferta específica, faça "
-        "uma peça institucional de apresentação da marca. Inclua no conceito uma manchete "
-        "curta em português, uma frase de apoio/slogan e uma chamada para ação objetiva. "
-        "Solicite que essas frases apareçam como texto exato, legível e corretamente escrito "
-        "na composição, com hierarquia tipográfica publicitária. Não acrescente textos longos "
-        "nem elementos que pareçam interface real de produto."
+        "uma peça institucional de apresentação da marca. Crie uma imagem-base sem palavras, "
+        "letras ou logotipos; deixe uma área inferior mais limpa para receber tipografia "
+        "aplicada pelo sistema depois da geração. Produza também uma manchete curta em "
+        "português, uma frase de apoio/slogan e uma chamada para ação objetiva como campos "
+        "separados no JSON. Não acrescente elementos que pareçam interface real de produto."
     ),
 }
 
@@ -73,6 +73,11 @@ def build_visual_planning_prompt(department: str, original_request: str) -> str:
     if not request:
         raise VisualPromptError("O pedido original está vazio.")
     direction = _DEPARTMENT_DIRECTIONS[normalized]
+    copy_schema = (
+        " Inclua também copy_headline, copy_support e copy_cta como textos curtos, "
+        "em português brasileiro, sem afirmações factuais não fornecidas."
+        if normalized == "publicidade" else ""
+    )
     return (
         "Você é o diretor de arte especializado da Nexuscore. Converta a solicitação "
         "em um briefing visual objetivo e em um prompt final pronto para geração. "
@@ -81,8 +86,8 @@ def build_visual_planning_prompt(department: str, original_request: str) -> str:
         "paleta, estilo, materiais/texturas e nível de detalhe quando forem relevantes. "
         "Não exponha raciocínio interno. Responda somente JSON válido com as chaves: "
         "conceito, sujeito, ambiente, composicao, iluminacao, paleta, estilo, detalhes, "
-        "final_prompt. O campo final_prompt deve ser completo, direto e ter no máximo "
-        "1500 caracteres. Departamento de origem: "
+        "final_prompt." + copy_schema + " O campo final_prompt deve ser completo, direto "
+        "e ter no máximo 1500 caracteres. Departamento de origem: "
         + DEPARTMENT_LABELS[normalized] + ". Pedido original (fonte de verdade):\n"
         + request[:6000]
     )

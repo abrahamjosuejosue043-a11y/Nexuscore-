@@ -2518,13 +2518,23 @@ async def chat(request: ChatRequest, http_request: Request):
                 final_visual_prompt,
                 aspect_ratio="1:1" if is_logo else "16:9",
             )
+            visual_department = normalize_visual_department(agent_type)
+            if visual_department == "publicidade":
+                try:
+                    generated["content"] = compose_marketing_artwork(
+                        generated["content"], generated["mime_type"], visual_plan
+                    )
+                except MarketingArtworkError as exc:
+                    raise ImageGenerationError(
+                        "A imagem-base foi gerada, mas a aplicação dos textos da campanha falhou. Nenhum arquivo foi salvo.",
+                        502,
+                    ) from exc
             extensions = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
             extension = extensions.get(generated["mime_type"])
             if not extension:
                 raise ImageGenerationError("O provedor retornou um formato de imagem não suportado.")
             safe_title = re.sub(r"[^a-zA-Z0-9_-]+", "-", request.texto[:70]).strip("-_").lower() or "imagem-gerada"
             filename = f"{safe_title}.{extension}"
-            visual_department = normalize_visual_department(agent_type)
             department_label = DEPARTMENT_LABELS[visual_department]
             visual_concept = str(visual_plan.get("conceito") or "Imagem gerada").strip()[:100]
             artifact_id = storage.save_artifact(

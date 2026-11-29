@@ -1008,27 +1008,48 @@ def build_conversation_title(text: str) -> str:
 
 
 def is_explicit_image_generation_request(text: str) -> bool:
-    """Detects image commands and standalone visual prompts in natural language."""
+    """Detects natural-language requests to create an image, in Portuguese, Spanish or English."""
     normalized = normalize_project_reference(text)
     if not normalized:
         return False
 
+    creation_intent = (
+        r"\b(?:crie|criar|cria|gere|gerar|gera|desenhe|desenhar|desenha|"
+        r"produza|produzir|faca|fazer|faz|ilustre|ilustrar|pinte|pintar|"
+        r"renderize|renderizar|quero|queria|gostaria|preciso|"
+        r"haz|hacer|crea|crear|dibuja|dibujar|quiero|quisiera|"
+        r"create|generate|draw|make|illustrate|paint)\b"
+    )
+    image_subject = (
+        r"\b(?:imagem|imagens|foto|fotografia|figura|ilustracao|desenho|"
+        r"arte|logo|logotipo|icone|render|image|images|picture|photo|"
+        r"illustration|artwork|icon|imagen|imagenes|dibujo)\b"
+    )
+    if re.search(creation_intent, normalized) and (
+        re.search(image_subject, normalized)
+        or re.search(
+            r"\b(?:desenhe|desenhar|desenha|ilustre|ilustrar|pinte|pintar|"
+            r"renderize|renderizar|dibuja|dibujar|draw|illustrate|paint)\b",
+            normalized,
+        )
+    ):
+        return True
+
     if re.search(
-        r"\b(?:crie|criar|cria|gere|gerar|gera|desenhe|desenhar|desenha|produza|produzir|faca|fazer|faz|pode criar|pode gerar|create|generate|draw|make)\b.{0,100}\b(?:imagem|imagens|logo|logotipo|ilustracao|desenho|arte|render|image|images|illustration|artwork)\b|"
-        r"\b(?:imagem|logo|logotipo|ilustracao|desenho|arte|render|image|images)\b.{0,100}\b(?:crie|criar|cria|gere|gerar|gera|desenhe|desenhar|desenha|create|generate|draw)\b",
+        r"\b(?:quero|queria|gostaria|preciso|haz|quiero|quisiera|"
+        r"i want|i need|can you make|could you make)\b.{0,80}"
+        r"\b(?:imagem|foto|fotografia|ilustracao|desenho|arte|logo|"
+        r"image|picture|photo|illustration|artwork|imagen|dibujo)\b",
         normalized,
     ):
         return True
 
-    # Many image models accept a visual description directly, without a leading
-    # "generate/create" verb. Route clearly visual, non-question prompts to the
-    # image provider instead of asking the chat model to rewrite the prompt.
     if len(normalized) < 30 or "?" in str(text or ""):
         return False
     non_visual_intent = (
         r"\b(?:explique|explica|analisar|analise|descreva|descrever|"
         r"translate|traduzir|traduza|resuma|resumir|what|why|how|"
-        r"como|porque|por que|qual|quais)\b"
+        r"como|porque|por que|qual|quais|explain|describe|analyze)\b"
     )
     if re.search(non_visual_intent, normalized):
         return False
@@ -1040,8 +1061,7 @@ def is_explicit_image_generation_request(text: str) -> bool:
         "cinematografica", "ultra realista", "fotorealista", "retrato",
         "ilustracao", "arte digital", "visual 3d",
     )
-    matches = sum(marker in normalized for marker in visual_markers)
-    return matches >= 2
+    return sum(marker in normalized for marker in visual_markers) >= 2
 
 async def orquestrador(
     pedido: str,

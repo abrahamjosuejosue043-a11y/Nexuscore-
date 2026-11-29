@@ -1,6 +1,9 @@
 import base64
 import os
 import unittest
+from io import BytesIO
+
+from PIL import Image
 from unittest.mock import patch
 
 from main import is_explicit_image_generation_request
@@ -10,6 +13,7 @@ from backend.visual_prompt import (
     normalize_visual_department,
 )
 
+from backend.marketing_artwork import compose_marketing_artwork
 from backend.image_generation import (
     ImageGenerationError,
     build_cloudflare_payload,
@@ -46,6 +50,30 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertIn("diretor de arte generalista", team)
         self.assertEqual(normalize_visual_department("marketing"), "publicidade")
         self.assertEqual(normalize_visual_department("equipe"), "geral")
+
+    def test_marketing_artwork_adds_exact_copy_and_preserves_dimensions(self):
+        source = BytesIO()
+        Image.new("RGB", (640, 640), (90, 110, 130)).save(source, format="JPEG")
+        original = source.getvalue()
+        composed = compose_marketing_artwork(
+            original,
+            "image/jpeg",
+            {
+                "copy_headline": "Conheça a Nexuscore",
+                "copy_support": "Inteligência para transformar ideias em projetos.",
+                "copy_cta": "Saiba mais",
+            },
+        )
+        self.assertNotEqual(composed, original)
+        with Image.open(BytesIO(composed)) as result:
+            self.assertEqual(result.size, (640, 640))
+            self.assertEqual(result.format, "JPEG")
+
+    def test_marketing_artwork_uses_safe_copy_defaults(self):
+        source = BytesIO()
+        Image.new("RGB", (640, 640), (90, 110, 130)).save(source, format="JPEG")
+        composed = compose_marketing_artwork(source.getvalue(), "image/jpeg", {})
+        self.assertTrue(composed)
 
     def test_visual_brief_rejects_missing_final_prompt(self):
         with self.assertRaises(VisualPromptError):

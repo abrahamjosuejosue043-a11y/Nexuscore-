@@ -549,7 +549,7 @@ class SharedPromptTests(unittest.TestCase):
     def test_engineering_proposal_persists_and_allows_one_decision(self):
         proposal_id = self.storage.save_engineering_proposal(
             "Corrigir validação de fluxo", "A proposta corrige o fluxo.",
-            "--- a/backend/example.py\\n+++ b/backend/example.py\\n@@ -1 +1 @@\\n-old\\n+new\\n",
+            "--- a/backend/example.py\n+++ b/backend/example.py\n@@ -1 +1 @@\n-old\n+new\n",
             '[{"path":"backend/example.py","sha":"blob123"}]',
             '["Executar testes unitários"]',
             '["Risco de compatibilidade"]',

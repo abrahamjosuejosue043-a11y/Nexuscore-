@@ -93,6 +93,8 @@ def build_visual_planning_prompt(department: str, original_request: str) -> str:
         "target_audience, key_message, campaign_explanation, execution_steps, "
         "content_calendar, success_metrics e cta_strategy. execution_steps, "
         "content_calendar e success_metrics devem ser listas de textos curtos. "
+        "Monte um calendário de publicação para quatro semanas, com pelo menos 10 entradas, " 
+        "indicando semana, formato (feed, carrossel, Stories ou Reels), tema e chamada para ação. " 
         "Explique como produzir, publicar e acompanhar a campanha. Não invente clientes, "
         "cases, funcionalidades, preços, resultados, números históricos ou métricas reais. "
         "Se sugerir metas numéricas, identifique-as explicitamente como hipóteses a validar."
@@ -201,10 +203,20 @@ def format_marketing_campaign_response(plan: dict) -> str:
     calendar = items(
         "content_calendar",
         [
-            "Post 1: apresentação da marca e proposta de valor.",
-            "Post 2: demonstração de um fluxo real da plataforma, com dados autorizados.",
-            "Stories: bastidores, pergunta ao público e convite para conhecer a Nexuscore.",
+            "Semana 1 · Feed: apresentação da marca e proposta de valor; Stories: enquete para conhecer as dores do público.",
+            "Semana 1 · Reel: demonstração curta de um fluxo real, com dados autorizados.",
+            "Semana 2 · Feed: carrossel educativo sobre o problema que a plataforma pretende resolver.",
+            "Semana 2 · Stories: bastidores e caixa de perguntas.",
+            "Semana 2 · Reel: demonstração de um recurso confirmado e disponível.",
+            "Semana 3 · Feed: caso de uso conceitual, claramente identificado como demonstração.",
+            "Semana 3 · Stories: respostas às dúvidas mais frequentes.",
+            "Semana 3 · Reel: processo ou fluxo de trabalho em destaque.",
+            "Semana 4 · Feed: resumo dos principais diferenciais comprovados.",
+            "Semana 4 · Stories: convite para conhecer a plataforma.",
+            "Semana 4 · Reel: recapitulação da campanha e chamada para ação.",
+            "Fim do mês · Feed: síntese dos aprendizados e convite para o próximo passo.",
         ],
+        12,
     )
     metrics = items(
         "success_metrics",
@@ -275,7 +287,7 @@ def build_visual_batch_planning_prompt(department: str, original_request: str, c
         + str(count)
         + " objetos. Cada objeto deve ter concept, creative_direction, visual_hook, "
         "final_prompt, title, description, copy_headline, copy_support, copy_cta e layout. "
-        "Use layout entre left-rail, right-rail, top-banner, bottom-banner e poster. "
+        "Use layout entre left-rail, right-rail, top-banner, bottom-banner, poster e center-panel. "
         "Os campos de copy devem ser strings curtas em português brasileiro. "
         "Inclua os campos estratégicos de campanha no nível superior quando o departamento "
         "for Marketing. Não inclua markdown nem texto fora do JSON. "
@@ -314,7 +326,7 @@ def normalize_visual_batch_plan(plan: dict, count: int, department: str) -> list
         prompts.add(final_prompt.lower())
         if normalized == "publicidade":
             layout = str(item.get("layout") or "").strip().lower()
-            if layout not in {"left-rail", "right-rail", "top-banner", "bottom-banner", "poster"} or layout in layouts:
+            if layout not in {"left-rail", "right-rail", "top-banner", "bottom-banner", "poster", "center-panel"} or layout in layouts:
                 raise VisualPromptError("Cada peça publicitária precisa de um layout distinto e válido.")
             layouts.add(layout)
             if not all(str(item.get(key) or "").strip() for key in ("copy_headline", "copy_support", "copy_cta")):

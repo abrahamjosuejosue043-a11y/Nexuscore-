@@ -5,6 +5,8 @@ from unittest.mock import patch
 
 from main import is_explicit_image_generation_request
 
+from backend.visual_prompt import VisualPromptError, compose_visual_prompt
+
 from backend.image_generation import (
     ImageGenerationError,
     build_cloudflare_payload,
@@ -17,6 +19,21 @@ from backend.image_generation import (
 
 
 class ImageGenerationTests(unittest.TestCase):
+    def test_visual_brief_composes_bounded_final_prompt(self):
+        plan = {
+            "conceito": "Cena cinematográfica",
+            "sujeito": "Leão com armadura dourada",
+            "final_prompt": "A majestic lion wearing ornate golden armor, standing before a medieval castle at sunset, cinematic composition, realistic materials and detailed fur.",
+        }
+        prompt = compose_visual_prompt(plan, "Quero uma imagem de um leão com armadura dourada")
+        self.assertIn("majestic lion", prompt)
+        self.assertIn("Preserve the user's requested subject", prompt)
+        self.assertLessEqual(len(prompt), 1900)
+
+    def test_visual_brief_rejects_missing_final_prompt(self):
+        with self.assertRaises(VisualPromptError):
+            compose_visual_prompt({"conceito": "ideia"}, "Criar uma imagem")
+
     def test_explicit_image_creation_requests_are_routed_to_visual_provider(self):
         self.assertTrue(is_explicit_image_generation_request("Cria uma imagem do logo da Nexuscore em alta resolução"))
         self.assertTrue(is_explicit_image_generation_request("Pode criar uma imagem de uma casa inteligente?"))

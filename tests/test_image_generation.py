@@ -5,7 +5,10 @@ from unittest.mock import patch
 
 from main import is_explicit_image_generation_request
 
-from backend.visual_prompt import (\n    VisualPromptError, build_visual_planning_prompt, compose_visual_prompt,\n    normalize_visual_department,\n)
+from backend.visual_prompt import (
+    VisualPromptError, build_visual_planning_prompt, compose_visual_prompt,
+    normalize_visual_department,
+)
 
 from backend.image_generation import (
     ImageGenerationError,

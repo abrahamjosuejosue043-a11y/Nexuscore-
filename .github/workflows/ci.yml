@@ -4,18 +4,33 @@ on:
     branches: [main, "fix/**"]
   pull_request:
     branches: [main]
+
+# CI executes repository code. Give its token the minimum permission needed.
+permissions:
+  contents: read
+
+concurrency:
+  group: nexuscore-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   compile:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Compile Python modules
         run: python -m compileall -q main.py backend scripts
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install --no-cache-dir -r requirements.txt
       - name: Test SQLite persistence
         run: python -m unittest discover -s tests -v
       - name: Check frontend JavaScript syntax

@@ -227,6 +227,11 @@ class EngineeringDiagnosisRequest(BaseModel):
     arquivos: list[str] = Field(..., min_length=1, max_length=4)
 
 
+class EngineeringProposalDecisionRequest(BaseModel):
+    decisao: str = Field(..., min_length=1, max_length=40)
+    observacao: str = Field(default="", max_length=2000)
+
+
 # ---------------------------------------------------------------------------
 # Erros controlados dos provedores
 # ---------------------------------------------------------------------------
@@ -1533,8 +1538,23 @@ async def engenharia_propor_alteracao(
     else:
         validation = {"files": [], "characters": 0}
         proposal_status = "sem_alteracao_proposta"
+    proposal_id = None
+    if diff.strip():
+        sources = [
+            {"path": item["path"], "sha": item.get("sha"), "html_url": item.get("html_url")}
+            for item in files
+        ]
+        proposal_id = storage.save_engineering_proposal(
+            request.objetivo, summary, diff,
+            json.dumps(sources, ensure_ascii=False),
+            json.dumps([str(item)[:500] for item in tests[:12]], ensure_ascii=False),
+            json.dumps([str(item)[:500] for item in risks[:12]], ensure_ascii=False),
+            model,
+        )
+        proposal_status = "aguardando_revisao_humana"
     return {
         "status": proposal_status,
+        "proposal_id": proposal_id,
         "modo": "proposta_sem_aplicacao",
         "execucao_de_codigo": False,
         "alteracoes_no_repositorio": False,
@@ -1551,6 +1571,70 @@ async def engenharia_propor_alteracao(
             {"path": item["path"], "sha": item.get("sha"), "html_url": item.get("html_url")}
             for item in files
         ],
+    }
+
+
+@app.get("/api/engenharia/propostas")
+async def engenharia_listar_propostas(
+    limit: int = 50,
+    status: Optional[str] = None,
+    x_admin_token: Optional[str] = Header(default=None),
+):
+    """Lista propostas persistidas para revisão administrativa."""
+    require_admin_token(x_admin_token)
+    allowed_statuses = {None, "aguardando_revisao", "aprovada_para_proxima_etapa", "rejeitada"}
+    if status not in allowed_statuses:
+        raise HTTPException(status_code=422, detail="Filtro de status inválido.")
+    items = storage.engineering_proposals(limit, status)
+    for item in items:
+        item["fontes"] = json.loads(item.pop("sources_json") or "[]")
+        item["testes_sugeridos"] = json.loads(item.pop("tests_json") or "[]")
+        item["riscos"] = json.loads(item.pop("risks_json") or "[]")
+    return {"items": items}
+
+
+@app.get("/api/engenharia/propostas/{proposal_id}")
+async def engenharia_obter_proposta(
+    proposal_id: int,
+    x_admin_token: Optional[str] = Header(default=None),
+):
+    require_admin_token(x_admin_token)
+    item = storage.engineering_proposal(proposal_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Proposta não encontrada.")
+    item["fontes"] = json.loads(item.pop("sources_json") or "[]")
+    item["testes_sugeridos"] = json.loads(item.pop("tests_json") or "[]")
+    item["riscos"] = json.loads(item.pop("risks_json") or "[]")
+    return item
+
+
+@app.post("/api/engenharia/propostas/{proposal_id}/decisao")
+async def engenharia_decidir_proposta(
+    proposal_id: int,
+    request: EngineeringProposalDecisionRequest,
+    x_admin_token: Optional[str] = Header(default=None),
+):
+    """Aprova ou rejeita uma proposta; nunca aplica código ou cria PR."""
+    require_admin_token(x_admin_token)
+    decisions = {"aprovar": "aprovada_para_proxima_etapa", "rejeitar": "rejeitada"}
+    decision = decisions.get(request.decisao.strip().lower())
+    if not decision:
+        raise HTTPException(status_code=422, detail="Use decisao 'aprovar' ou 'rejeitar'.")
+    if not storage.engineering_proposal(proposal_id):
+        raise HTTPException(status_code=404, detail="Proposta não encontrada.")
+    changed = storage.decide_engineering_proposal(
+        proposal_id, decision, request.observacao, actor="ceo"
+    )
+    if not changed:
+        raise HTTPException(status_code=409, detail="A proposta já recebeu uma decisão ou não está aguardando revisão.")
+    return {
+        "proposal_id": proposal_id,
+        "status": decision,
+        "decidido_por": "ceo",
+        "aplicada": False,
+        "branch_criada": False,
+        "pull_request_criado": False,
+        "observacao": request.observacao[:2000],
     }
 
 

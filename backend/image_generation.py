@@ -1,4 +1,4 @@
-"""Optional, disabled-by-default Gemini image generation adapter for Nexuscore."""
+"""Optional image generation adapters for Nexuscore (Cloudflare default, Gemini opt-in)."""
 from __future__ import annotations
 
 import base64
@@ -9,8 +9,10 @@ from typing import Any
 import httpx
 
 GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
-DEFAULT_MODEL = "gemini-3.1-flash-image"
-ESTIMATED_COST_USD_1K = 0.067
+CLOUDFLARE_API_URL = "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
+GEMINI_DEFAULT_MODEL = "gemini-3.1-flash-image"
+CLOUDFLARE_DEFAULT_MODEL = "@cf/black-forest-labs/flux-1-schnell"
+GEMINI_ESTIMATED_COST_USD_1K = 0.067
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
 ALLOWED_ASPECT_RATIOS = {"1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16"}
 
@@ -28,18 +30,47 @@ def _enabled() -> bool:
     }
 
 
+def _provider() -> str:
+    selected = os.getenv("NEXUSCORE_IMAGE_PROVIDER", "cloudflare").strip().lower()
+    return selected if selected in {"cloudflare", "gemini"} else "cloudflare"
+
+
+def _cloudflare_model() -> str:
+    return os.getenv("CLOUDFLARE_IMAGE_MODEL", CLOUDFLARE_DEFAULT_MODEL).strip() or CLOUDFLARE_DEFAULT_MODEL
+
+
 def image_generation_status() -> dict[str, Any]:
+    provider = _provider()
+    enabled_flag = _enabled()
+    if provider == "cloudflare":
+        configured = bool(
+            os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+            and os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+        )
+        return {
+            "provider": "cloudflare",
+            "model": _cloudflare_model(),
+            "configured": configured,
+            "enabled": enabled_flag and configured,
+            "feature_enabled": enabled_flag,
+            "available": enabled_flag and configured,
+            "resolution": "padrão do modelo",
+            "estimated_cost_usd": 0.0,
+            "billing": "free_tier_quota",
+            "aspect_ratios": [],
+            "quota_note": "Uso sujeito à cota gratuita diária da Cloudflare; chamadas podem falhar quando a cota acabar.",
+        }
+
     configured = bool(os.getenv("GEMINI_API_KEY", "").strip())
-    enabled = _enabled()
     return {
         "provider": "gemini",
-        "model": os.getenv("GEMINI_IMAGE_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL,
+        "model": os.getenv("GEMINI_IMAGE_MODEL", GEMINI_DEFAULT_MODEL).strip() or GEMINI_DEFAULT_MODEL,
         "configured": configured,
-        "enabled": enabled and configured,
-        "feature_enabled": enabled,
-        "available": enabled and configured,
+        "enabled": enabled_flag and configured,
+        "feature_enabled": enabled_flag,
+        "available": enabled_flag and configured,
         "resolution": "1K",
-        "estimated_cost_usd": ESTIMATED_COST_USD_1K,
+        "estimated_cost_usd": GEMINI_ESTIMATED_COST_USD_1K,
         "billing": "paid_api",
         "aspect_ratios": sorted(ALLOWED_ASPECT_RATIOS),
     }
@@ -53,7 +84,7 @@ def build_interaction_payload(prompt: str, aspect_ratio: str = "16:9") -> dict[s
     if len(clean_prompt) < 20 or len(clean_prompt) > 6000:
         raise ImageGenerationError("A descrição visual deve ter entre 20 e 6000 caracteres.", 422)
     return {
-        "model": os.getenv("GEMINI_IMAGE_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL,
+        "model": os.getenv("GEMINI_IMAGE_MODEL", GEMINI_DEFAULT_MODEL).strip() or GEMINI_DEFAULT_MODEL,
         "input": clean_prompt,
         "response_format": {
             "type": "image",
@@ -62,6 +93,27 @@ def build_interaction_payload(prompt: str, aspect_ratio: str = "16:9") -> dict[s
             "image_size": "1K",
         },
     }
+
+
+def build_cloudflare_payload(prompt: str) -> dict[str, Any]:
+    clean_prompt = str(prompt or "").strip()
+    if len(clean_prompt) < 20 or len(clean_prompt) > 2048:
+        raise ImageGenerationError("A descrição visual para FLUX deve ter entre 20 e 2048 caracteres.", 422)
+    return {"prompt": clean_prompt, "steps": 4}
+
+
+def _decode_image(encoded: Any, mime_type: str) -> tuple[bytes, str]:
+    if not isinstance(encoded, str) or not encoded:
+        raise ImageGenerationError("O provedor não retornou uma imagem. Nenhum arquivo foi salvo.")
+    if mime_type not in {"image/png", "image/jpeg", "image/webp"}:
+        raise ImageGenerationError("O provedor retornou um formato de imagem não permitido.")
+    try:
+        content = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError, TypeError):
+        raise ImageGenerationError("A imagem retornada pelo provedor está em formato inválido.")
+    if not content or len(content) > MAX_IMAGE_BYTES:
+        raise ImageGenerationError("A imagem retornada está vazia ou excede o limite de 15 MB.")
+    return content, mime_type
 
 
 def extract_generated_image(payload: dict[str, Any]) -> tuple[bytes, str]:
@@ -75,21 +127,57 @@ def extract_generated_image(payload: dict[str, Any]) -> tuple[bytes, str]:
         raise ImageGenerationError("O provedor não retornou uma imagem. Nenhum arquivo foi salvo.")
     encoded = output.get("data") or output.get("image") or ""
     mime_type = str(output.get("mime_type") or output.get("mimeType") or "image/png").lower()
-    if mime_type not in {"image/png", "image/jpeg", "image/webp"}:
-        raise ImageGenerationError("O provedor retornou um formato de imagem não permitido.")
+    return _decode_image(encoded, mime_type)
+
+
+def extract_cloudflare_image(payload: dict[str, Any]) -> tuple[bytes, str]:
+    result = payload.get("result")
+    if not isinstance(result, dict):
+        raise ImageGenerationError("A Cloudflare não retornou o resultado da imagem.")
+    return _decode_image(result.get("image"), "image/jpeg")
+
+
+async def _generate_cloudflare(prompt: str) -> dict[str, Any]:
+    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    api_token = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+    if not account_id or not api_token:
+        raise ImageGenerationError("Configure CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN no Render. Nenhuma chamada foi realizada.", 503)
+
+    model = _cloudflare_model()
+    url = CLOUDFLARE_API_URL.format(account_id=account_id, model=model)
+    payload = build_cloudflare_payload(prompt)
     try:
-        content = base64.b64decode(encoded, validate=True)
-    except (binascii.Error, ValueError, TypeError):
-        raise ImageGenerationError("A imagem retornada pelo provedor está em formato inválido.")
-    if not content or len(content) > MAX_IMAGE_BYTES:
-        raise ImageGenerationError("A imagem retornada está vazia ou excede o limite de 15 MB.")
-    return content, mime_type
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            response = await client.post(
+                url,
+                headers={"Authorization": f"Bearer {api_token}", "Content-Type": "application/json"},
+                json=payload,
+            )
+    except httpx.TimeoutException as exc:
+        raise ImageGenerationError("A geração visual excedeu o tempo limite. Tente novamente mais tarde.", 504) from exc
+    except httpx.HTTPError as exc:
+        raise ImageGenerationError("Não foi possível conectar à Cloudflare Workers AI.", 502) from exc
+
+    if response.status_code != 200:
+        if response.status_code == 429:
+            raise ImageGenerationError("Limite de uso ou cota da Cloudflare Workers AI atingido. Tente novamente após a renovação da cota.", 429)
+        if response.status_code in {401, 403}:
+            raise ImageGenerationError("A Cloudflare recusou o token ou suas permissões de Workers AI.", 502)
+        if response.status_code in {400, 404}:
+            raise ImageGenerationError("A Cloudflare recusou o modelo ou os parâmetros de geração configurados.", 502)
+        raise ImageGenerationError(f"A Cloudflare Workers AI retornou HTTP {response.status_code}.", 502)
+
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise ImageGenerationError("A Cloudflare retornou uma resposta inválida.") from exc
+    if data.get("success") is False:
+        raise ImageGenerationError("A Cloudflare não concluiu a geração da imagem.")
+    content, mime_type = extract_cloudflare_image(data)
+    return {"content": content, "mime_type": mime_type, "model": model}
 
 
-async def generate_image(prompt: str, aspect_ratio: str = "16:9") -> dict[str, Any]:
-    status = image_generation_status()
-    if not status["feature_enabled"]:
-        raise ImageGenerationError("A geração visual está desativada no servidor. Nenhuma cobrança foi realizada.", 503)
+async def _generate_gemini(prompt: str, aspect_ratio: str) -> dict[str, Any]:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise ImageGenerationError("GEMINI_API_KEY não está configurada. Nenhuma chamada foi realizada.", 503)
@@ -104,7 +192,7 @@ async def generate_image(prompt: str, aspect_ratio: str = "16:9") -> dict[str, A
     except httpx.TimeoutException as exc:
         raise ImageGenerationError("A geração visual excedeu o tempo limite. Tente novamente mais tarde.", 504) from exc
     except httpx.HTTPError as exc:
-        raise ImageGenerationError("Não foi possível conectar ao provedor de imagens.", 502) from exc
+        raise ImageGenerationError("Não foi possível conectar ao provedor Gemini.", 502) from exc
     if response.status_code != 200:
         if response.status_code == 429:
             raise ImageGenerationError("Limite de solicitações do provedor de imagens atingido. Tente mais tarde.", 429)
@@ -123,3 +211,18 @@ async def generate_image(prompt: str, aspect_ratio: str = "16:9") -> dict[str, A
         "mime_type": mime_type,
         "model": str(data.get("model") or request_payload["model"]),
     }
+
+
+async def generate_image(prompt: str, aspect_ratio: str = "16:9") -> dict[str, Any]:
+    status = image_generation_status()
+    if not status["feature_enabled"]:
+        raise ImageGenerationError("A geração visual está desativada no servidor. Nenhuma chamada ou cobrança foi realizada.", 503)
+    if not status["configured"]:
+        missing = (
+            "CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN"
+            if status["provider"] == "cloudflare" else "GEMINI_API_KEY"
+        )
+        raise ImageGenerationError(f"Configure {missing} no Render. Nenhuma chamada foi realizada.", 503)
+    if status["provider"] == "cloudflare":
+        return await _generate_cloudflare(prompt)
+    return await _generate_gemini(prompt, aspect_ratio)

@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f4f6fa"><meta name="description" content="Nexuscore AI — centro de comando"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="/assets/nexuscore-icon.svg">
+<meta name="theme-color" content="#07090f"><meta name="description" content="Nexuscore AI — centro de comando"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="/assets/nexuscore-icon.svg">
 <title>Nexuscore AI — Workspace</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230e7490'/%3E%3Cpath d='M18 46V18h7l14 17V18h7v28h-7L25 29v17z' fill='white'/%3E%3C/svg%3E">
 <style>
 :root{
- color-scheme:light;
+ color-scheme:dark;
  --bg:#f4f6fa;--surface:#fff;--surface-soft:#f8fafc;--surface-hover:#f1f5f9;
  --line:#e4e9f0;--line-strong:#d5dde8;--text:#172235;--muted:#66758b;
  --subtle:#8b98aa;--accent:#315fce;--accent-hover:#264fae;--accent-soft:#edf3ff;
@@ -614,13 +614,167 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
  #menu-toggle,.sidebar .nav button,#view-geral .composer>.send{transition:none}
 }
 
+
+/* NEXUSCORE OBSIDIAN — identidade escura de alto contraste */
+:root{
+ color-scheme:dark;
+ --bg:#070910;--surface:#101521;--surface-soft:#151d2b;--surface-hover:#1b2637;
+ --line:#253044;--line-strong:#34445d;--text:#f2f6ff;--muted:#a7b4c9;
+ --subtle:#7f8da5;--accent:#66d9ff;--accent-hover:#8be5ff;--accent-soft:#102b3b;
+ --teal:#4de0d0;--green:#52d6a0;--red:#ff7185;--amber:#f2c16d;
+ --radius:16px;--shadow:0 14px 44px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.025);
+}
+html,body{background:#070910!important;color:#f2f6ff!important}
+body{
+ background:
+ radial-gradient(ellipse at 50% -18%,rgba(53,104,166,.22),transparent 42%),
+ radial-gradient(ellipse at 100% 55%,rgba(77,52,145,.11),transparent 38%),
+ #070910!important;
+ color:#f2f6ff!important;
+}
+.shell{max-width:1600px;padding-inline:clamp(12px,2.8vw,42px)}
+.topbar{
+ position:relative;min-height:86px;margin-bottom:24px;border-bottom:1px solid rgba(123,161,202,.18);
+ background:linear-gradient(180deg,rgba(16,23,37,.9),rgba(8,12,21,.7));
+ border-radius:0 0 18px 18px;padding:0 18px;
+ box-shadow:0 14px 34px rgba(0,0,0,.2);
+ backdrop-filter:blur(18px);
+}
+.topbar:after{content:"";position:absolute;left:18px;right:18px;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,rgba(92,220,255,.55),rgba(154,119,255,.42),transparent)}
+#menu-toggle{border:1px solid #2d3b53!important;background:linear-gradient(145deg,#172337,#0d1421)!important;color:#eaf8ff!important;box-shadow:0 5px 18px #0008}
+.brand{gap:14px}
+.mark{
+ width:48px;height:48px;border-radius:15px!important;position:relative;overflow:hidden;
+ background:radial-gradient(circle at 28% 20%,#304c75,#121b2d 58%,#090f1b)!important;
+ border:1px solid rgba(115,218,255,.58)!important;
+ box-shadow:0 0 0 1px rgba(108,207,255,.12),0 0 24px rgba(59,190,255,.25),inset 0 1px 10px rgba(255,255,255,.12)!important;
+}
+.mark:before{content:"";position:absolute;inset:-30%;background:conic-gradient(from 30deg,transparent,rgba(89,223,255,.23),transparent,rgba(151,111,255,.22),transparent);animation:nc-orbit 12s linear infinite}
+.mark svg{position:relative;z-index:1;width:40px;height:40px;overflow:visible}
+@keyframes nc-orbit{to{transform:rotate(360deg)}}
+.brand strong{
+ color:#f5f9ff!important;font-size:clamp(16px,1.45vw,20px)!important;
+ letter-spacing:.18em!important;font-weight:820!important;
+ text-shadow:0 0 18px rgba(91,205,255,.23);
+}
+.brand span{color:#92a9c6!important;font-size:11px!important;letter-spacing:.055em}
+.status-pill{background:rgba(16,25,40,.86)!important;border-color:#2b3b53!important;color:#c1cee0!important}
+.dot.ok{box-shadow:0 0 12px rgba(82,214,160,.75)}
+.layout{gap:24px}
+.sidebar{
+ background:linear-gradient(165deg,rgba(18,27,43,.97),rgba(10,15,25,.97))!important;
+ border:1px solid #26354b!important;border-radius:17px!important;
+ box-shadow:0 18px 46px rgba(0,0,0,.28),inset 0 1px rgba(255,255,255,.035)!important;
+}
+.nav-label{color:#7389a8!important}
+.nav button{color:#aebbd0!important;border-radius:11px!important}
+.nav button:hover{background:#1a2638!important;color:#f4f8ff!important}
+.nav button.active{background:linear-gradient(100deg,rgba(45,151,190,.2),rgba(91,91,190,.14))!important;border-color:rgba(91,205,255,.28)!important;color:#8ce7ff!important;box-shadow:inset 3px 0 #63dcff,0 5px 18px rgba(0,0,0,.15)}
+.nav .ico{color:#8298b6!important}
+.nav button.active .ico{color:#79e1ff!important}
+.side-foot{border-color:#28364b!important;color:#8293ad!important}
+.workspace{color:#f2f6ff!important}
+.view-head h2,.dashboard-head h2{color:#f2f7ff!important}
+.view-head p,.dashboard-head p,.muted{color:#a7b4c9!important}
+.eyebrow{color:#79dfff!important}
+.tag{background:#151f30!important;border-color:#30435d!important;color:#b5c7df!important}
+.chat-shell,.panel,.metric-card,.status-card,.item,.agent-card{
+ background:linear-gradient(155deg,#141d2c,#0e1521)!important;
+ border:1px solid #2a394f!important;
+ box-shadow:0 14px 34px rgba(0,0,0,.22),inset 0 1px rgba(255,255,255,.025)!important;
+ color:#eaf1fc!important;
+}
+.chat-shell{border-radius:18px!important;overflow:hidden}
+.chat-toolbar{background:linear-gradient(90deg,#131e2e,#101827)!important;border-color:#29384d!important}
+.agent-avatar{background:radial-gradient(circle at 30% 20%,#315a78,#17253a)!important;color:#a5efff!important;border:1px solid #3a6682}
+.agent-meta strong,.panel h3,.item strong,.status-card strong,.agent-card strong{color:#eef5ff!important}
+.agent-meta small,.metric-card small,.metric-card span,.status-card small,.item small,.agent-card p{color:#91a3bd!important}
+.chat{background:radial-gradient(ellipse at 50% 0%,rgba(39,82,120,.15),transparent 54%),#0a101b!important}
+.welcome{color:#9babc2!important}
+.welcome h3{color:#f3f8ff!important}
+.welcome .welcome-icon{color:#7edfff!important;text-shadow:0 0 24px rgba(91,208,255,.38)}
+.bubble.user{background:linear-gradient(135deg,#167e9f,#425fc2 58%,#6b53b7)!important;border:1px solid rgba(128,216,255,.4)!important;color:#fff!important;box-shadow:0 8px 22px rgba(21,103,154,.2)!important}
+.bubble.assistant{background:linear-gradient(145deg,#172334,#111a28)!important;border:1px solid #2b3b51!important;color:#e1eaf7!important;box-shadow:0 8px 22px rgba(0,0,0,.17)!important}
+.bubble.assistant h3,.bubble.assistant h4{color:#f3f8ff!important}
+.bubble.assistant code{background:#22334a!important;color:#9de8ff!important}
+.bubble .meta{color:#8b9db7!important}
+.composer{background:linear-gradient(180deg,#111a29,#0c1420)!important;border-color:#2a394e!important}
+.composer>textarea,.field input,.field textarea,.field select,.token-row input{
+ background:#0a111d!important;border:1px solid #34445d!important;color:#f1f6ff!important;
+ box-shadow:inset 0 2px 8px rgba(0,0,0,.22)!important;
+}
+.composer>textarea::placeholder,.field input::placeholder,.field textarea::placeholder,input::placeholder,textarea::placeholder{color:#72839d!important}
+.composer>textarea:focus,.field input:focus,.field textarea:focus,.field select:focus{border-color:#58c9ef!important;box-shadow:0 0 0 3px rgba(75,194,239,.12)!important}
+.btn{background:linear-gradient(145deg,#1b293c,#121c2b)!important;border-color:#35465f!important;color:#d7e4f5!important}
+.btn:hover{background:#263951!important;border-color:#5a789d!important;color:#fff!important}
+.btn.primary,.send{background:linear-gradient(120deg,#147e9e,#3768c4 58%,#6951b5)!important;border:1px solid rgba(112,213,255,.48)!important;color:#fff!important;box-shadow:0 7px 22px rgba(37,130,185,.24)!important}
+.btn.primary:hover,.send:hover{filter:brightness(1.14)}
+.btn.danger{background:#351c29!important;border-color:#784050!important;color:#ff9cac!important}
+.tool-btn{background:#172336!important;border:1px solid #30435b!important;color:#c1d1e7!important}
+.tool-btn.active-tool{background:#123246!important;border-color:#3985a5!important;color:#8de7ff!important}
+.quick-actions button{background:#172336!important;border-color:#30435b!important;color:#c3d2e6!important}
+.quick-actions button:hover{background:#21354c!important;border-color:#4b7a9d!important;color:#a5edff!important}
+.notice{background:#30291d!important;border-color:#675334!important;color:#f2d69a!important}
+.notice.error{background:#321d28!important;border-color:#70404f!important;color:#ffabb8!important}
+.notice.success{background:#153027!important;border-color:#2d6853!important;color:#a3ebc7!important}
+.empty{background:#111a28!important;border-color:#34455c!important;color:#8ea1bb!important}
+.task-history{background:#101a28!important;border-color:#2a3b52!important}
+.history-event{border-color:#3c526e!important}
+.history-event strong{color:#dce8f7!important}
+.history-event small,.history-event p{color:#9aabc2!important}
+.footer{color:#667993!important}
+.dashboard-head .eyebrow{color:#80ddff!important}
+.metric-card strong{color:#f3f8ff!important}
+.agent-card span{color:#7ee1ff!important}
+.install-banner{background:#13253a!important;border-color:#315675!important;color:#c2eaff!important}
+.voice-recorder{background:#2a2025!important;border-color:#62404b!important}
+.voice-recorder-label{color:#ffb3bd!important}
+#drawer-backdrop{background:rgba(1,4,10,.76)!important;backdrop-filter:blur(7px)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid rgba(91,213,255,.48)!important;outline-offset:3px}
+@media(min-width:1200px){
+ .shell{padding-inline:clamp(28px,4vw,64px)}
+ .topbar{min-height:94px;padding-inline:24px}
+ .layout{grid-template-columns:238px minmax(0,1fr);gap:30px}
+ .workspace{max-width:1240px;width:100%;margin-inline:auto}
+ .chat-shell{min-height:min(78vh,900px)}
+ #view-geral .chat{height:min(64vh,700px);min-height:420px;padding:28px clamp(24px,5vw,76px)}
+ #view-geral .composer{padding:17px 22px}
+ #view-geral .bubble{font-size:14px;line-height:1.75}
+}
+@media(max-width:850px){
+ .shell{padding-inline:12px}
+ .topbar{min-height:72px;padding-inline:8px;margin-bottom:15px}
+ .layout{gap:12px}
+ .sidebar{background:rgba(13,20,32,.97)!important;border-color:#2c3b52!important;box-shadow:0 9px 28px rgba(0,0,0,.34)!important}
+ .nav button{background:transparent!important}
+ .nav button.active{background:linear-gradient(100deg,rgba(45,151,190,.24),rgba(91,91,190,.17))!important}
+ .chat{background:#0a101b!important}
+}
+@media(max-width:600px){
+ .shell{padding-inline:8px}
+ .topbar{min-height:66px;padding-inline:5px;gap:8px}
+ .mark{width:39px;height:39px;border-radius:12px!important}
+ .mark svg{width:34px;height:34px}
+ .brand{gap:9px}
+ .brand strong{font-size:13px!important;letter-spacing:.13em!important}
+ .brand span{font-size:9px!important;letter-spacing:0}
+ .top-actions .status-pill{max-width:112px}
+ #refresh-health{font-size:9px;padding:6px 7px}
+ .chat-shell{border-radius:14px!important}
+ #view-geral .chat{height:calc(100dvh - 285px);min-height:245px;padding:13px 10px}
+ #view-geral .composer{padding:9px}
+ .bubble{max-width:94%}
+ .panel,.metric-card,.status-card,.item,.agent-card{box-shadow:0 8px 24px rgba(0,0,0,.2)!important}
+}
+@media(prefers-reduced-motion:reduce){.mark:before{animation:none}}
+
 </style>
 </head>
 <body>
 <div class="shell">
 <header class="topbar">
  <button id="menu-toggle" type="button" aria-label="Abrir painel de navegação" aria-expanded="false" aria-controls="ceo-drawer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
- <div class="brand"><div class="mark" aria-label="Nexuscore"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 29V11h4.5l13 13V11H31v18h-4.5l-13-13v13Z" fill="currentColor"/><path d="M30 8h2v2h-2z" fill="#8dd6d0"/></svg></div><div><strong>NEXUSCORE AI</strong><span>Inteligência central · execução coordenada</span></div></div>
+ <div class="brand"><div class="mark" aria-label="Nexuscore AI"><svg viewBox="0 0 64 64" role="img" aria-label="Cérebro artificial Nexuscore"><defs><linearGradient id="ncBrain" x1="8" y1="8" x2="58" y2="58" gradientUnits="userSpaceOnUse"><stop stop-color="#f4fbff"/><stop offset=".42" stop-color="#63e6ff"/><stop offset="1" stop-color="#8a6cff"/></linearGradient><filter id="ncGlow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2.1" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g fill="none" stroke="url(#ncBrain)" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round" filter="url(#ncGlow)"><path d="M31.8 11.5c-4.6-5.4-13.7-2.5-13.9 4.6-6.5 1.1-8.5 9.2-3.8 13.4-4.5 5.7-.7 13.5 6.3 13.3 1.2 7.1 9.2 9.5 13.5 4.5V15.1c-.5-1.5-1.2-2.6-2.1-3.6Z"/><path d="M32.2 11.5c4.6-5.4 13.7-2.5 13.9 4.6 6.5 1.1 8.5 9.2 3.8 13.4 4.5 5.7.7 13.5-6.3 13.3-1.2 7.1-9.2 9.5-13.5 4.5V15.1c.5-1.5 1.2-2.6 2.1-3.6Z"/><path d="M19 18.5l7 5.1-4 7.1 8 5.4-7.1 7.1M45 18.5l-7 5.1 4 7.1-8 5.4 7.1 7.1M32 14v35M15 29h8m18 0h8M24 15l4 5m12-5-4 5"/></g><g fill="#e9fbff" filter="url(#ncGlow)"><circle cx="19" cy="18" r="2.1"/><circle cx="45" cy="18" r="2.1"/><circle cx="22" cy="31" r="2.1"/><circle cx="42" cy="31" r="2.1"/><circle cx="32" cy="36" r="2.4"/><circle cx="23" cy="43" r="1.8"/><circle cx="41" cy="43" r="1.8"/></g></svg></div><div><strong>NEXUSCORE AI</strong><span>Inteligência central · execução coordenada</span></div></div>
  <div class="top-actions"><div class="status-pill"><span class="dot" id="health-dot"></span><span id="health-label">Verificando sistema</span></div><button class="btn" id="refresh-health" type="button">Atualizar</button></div>
 </header>
 <button class="drawer-backdrop" id="drawer-backdrop" type="button" aria-label="Fechar painel de navegação" tabindex="-1"></button>

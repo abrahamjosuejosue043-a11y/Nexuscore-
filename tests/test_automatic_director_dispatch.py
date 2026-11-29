@@ -145,22 +145,30 @@ class AutomaticDirectorDispatchTests(unittest.TestCase):
         self.assertEqual(self._counts(), (1, 3))
         self.assertEqual(model.await_count, 1)
 
-    def test_execute_without_project_asks_for_project_and_creates_nothing(self):
+    def test_execute_without_project_creates_and_approves_project_automatically(self):
         model = self._plan_response()
+        conversation_id = str(uuid.uuid4())
         with patch("main.chamar_groq", new=model):
             with TestClient(main.app) as client:
                 self._login(client)
                 response = client.post(
                     "/api/chat",
-                    json=self._request("Execute o trabalho e organize as próximas entregas."),
+                    json=self._request(
+                        "Execute o trabalho e organize as próximas entregas.",
+                        conversation_id,
+                    ),
                     headers={"Origin": "http://testserver"},
                 )
 
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertFalse(response.json()["delegado_automaticamente"])
-        self.assertIn("projeto", response.json()["resposta"].lower())
-        self.assertEqual(self._counts(), (0, 0))
-        model.assert_not_awaited()
+        body = response.json()
+        self.assertTrue(body["delegado_automaticamente"])
+        self.assertNotEqual(body["projeto_id"], self.project_id)
+        self.assertTrue(storage.project_is_approved(body["projeto_id"]))
+        conversation = storage.get_conversation(conversation_id)
+        self.assertEqual(conversation["project_id"], body["projeto_id"])
+        self.assertEqual(self._counts(), (1, 3))
+        model.assert_awaited_once()
 
     def test_execute_command_requires_admin_session(self):
         objective = (

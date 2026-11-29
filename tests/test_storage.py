@@ -458,6 +458,37 @@ class StorageTests(unittest.TestCase):
         self.assertFalse(any(item["title"] == "Não salvar" for item in items))
 
 
+    def test_engineering_proposal_persists_and_allows_one_decision(self):
+        proposal_id = self.storage.save_engineering_proposal(
+            "Corrigir validação de fluxo", "A proposta corrige o fluxo.",
+            "--- a/backend/example.py\n+++ b/backend/example.py\n@@ -1 +1 @@\n-old\n+new\n",
+            '[{"path":"backend/example.py","sha":"blob123"}]',
+            '["Executar testes unitários"]',
+            '["Risco de compatibilidade"]',
+            "modelo-teste",
+        )
+        proposal = self.storage.engineering_proposal(proposal_id)
+        self.assertEqual(proposal["status"], "aguardando_revisao")
+        self.assertIn("blob123", proposal["sources_json"])
+        self.assertTrue(self.storage.decide_engineering_proposal(
+            proposal_id, "aprovada_para_proxima_etapa",
+            "Revisado pela Diretoria.", actor="ceo",
+        ))
+        decided = self.storage.engineering_proposal(proposal_id)
+        self.assertEqual(decided["status"], "aprovada_para_proxima_etapa")
+        self.assertEqual(decided["decided_by"], "ceo")
+        self.assertFalse(self.storage.decide_engineering_proposal(
+            proposal_id, "rejeitada", "Decisão duplicada.", actor="ceo",
+        ))
+
+    def test_engineering_proposal_rejects_invalid_decision(self):
+        proposal_id = self.storage.save_engineering_proposal(
+            "Objetivo técnico", "Resumo", "diff", "[]", "[]", "[]", "modelo"
+        )
+        with self.assertRaises(ValueError):
+            self.storage.decide_engineering_proposal(proposal_id, "aplicar_agora")
+
+
 class SharedPromptTests(unittest.TestCase):
     def test_prompt_includes_conversation_history_and_shared_memory(self):
         prompt = build_prompt(
@@ -546,35 +577,6 @@ class SharedPromptTests(unittest.TestCase):
         self.assertEqual(selected[0]["title"], "Estratégia financeira")
 
 
-    def test_engineering_proposal_persists_and_allows_one_decision(self):
-        proposal_id = self.storage.save_engineering_proposal(
-            "Corrigir validação de fluxo", "A proposta corrige o fluxo.",
-            "--- a/backend/example.py\n+++ b/backend/example.py\n@@ -1 +1 @@\n-old\n+new\n",
-            '[{"path":"backend/example.py","sha":"blob123"}]',
-            '["Executar testes unitários"]',
-            '["Risco de compatibilidade"]',
-            "modelo-teste",
-        )
-        proposal = self.storage.engineering_proposal(proposal_id)
-        self.assertEqual(proposal["status"], "aguardando_revisao")
-        self.assertIn("blob123", proposal["sources_json"])
-        self.assertTrue(self.storage.decide_engineering_proposal(
-            proposal_id, "aprovada_para_proxima_etapa",
-            "Revisado pela Diretoria.", actor="ceo",
-        ))
-        decided = self.storage.engineering_proposal(proposal_id)
-        self.assertEqual(decided["status"], "aprovada_para_proxima_etapa")
-        self.assertEqual(decided["decided_by"], "ceo")
-        self.assertFalse(self.storage.decide_engineering_proposal(
-            proposal_id, "rejeitada", "Decisão duplicada.", actor="ceo",
-        ))
-
-    def test_engineering_proposal_rejects_invalid_decision(self):
-        proposal_id = self.storage.save_engineering_proposal(
-            "Objetivo técnico", "Resumo", "diff", "[]", "[]", "[]", "modelo"
-        )
-        with self.assertRaises(ValueError):
-            self.storage.decide_engineering_proposal(proposal_id, "aplicar_agora")
 
 
 class ConversationTitleTests(unittest.TestCase):

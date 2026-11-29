@@ -290,7 +290,9 @@ def build_visual_batch_planning_prompt(department: str, original_request: str, c
         "Use layout entre left-rail, right-rail, top-banner, bottom-banner, poster e center-panel. "
         "Os campos de copy devem ser strings curtas em português brasileiro. "
         "Inclua os campos estratégicos de campanha no nível superior quando o departamento "
-        "for Marketing. Não inclua markdown nem texto fora do JSON. "
+        "for Marketing. Monte um calendário de publicação para quatro semanas, com pelo menos "
+        "10 entradas, indicando semana, formato (feed, carrossel, Stories ou Reels), tema e "
+        "chamada para ação. Não inclua markdown nem texto fora do JSON. "
         "Pedido original (fonte de verdade):\n" + request[:6000]
     )
 

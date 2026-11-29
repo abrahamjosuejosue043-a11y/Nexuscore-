@@ -136,10 +136,14 @@ class ImageGenerationTests(unittest.TestCase):
         }
         left = compose_marketing_artwork(original, "image/jpeg", {**base_plan, "layout": "left-rail"})
         poster = compose_marketing_artwork(original, "image/jpeg", {**base_plan, "layout": "poster"})
+        center = compose_marketing_artwork(original, "image/jpeg", {**base_plan, "layout": "center-panel"})
         self.assertNotEqual(left, poster)
+        self.assertNotEqual(center, poster)
         with Image.open(BytesIO(left)) as image:
             self.assertEqual(image.size, (768, 1024))
         with Image.open(BytesIO(poster)) as image:
+            self.assertEqual(image.size, (768, 1024))
+        with Image.open(BytesIO(center)) as image:
             self.assertEqual(image.size, (768, 1024))
 
     def test_visual_brief_rejects_missing_final_prompt(self):
@@ -278,6 +282,8 @@ class ImageGenerationTests(unittest.TestCase):
         engineering = build_visual_batch_planning_prompt("programacao", "Crie vários diagramas de arquitetura", 3)
         self.assertIn("exatamente 4", marketing)
         self.assertIn("Não repita títulos", marketing)
+        self.assertIn("pelo menos 10 entradas", marketing)
+        self.assertIn("center-panel", marketing)
         self.assertIn("exatamente 3", engineering)
         with self.assertRaises(VisualPromptError):
             build_visual_batch_planning_prompt("diretoria", "Crie imagens", 3)

@@ -90,6 +90,10 @@ def normalize_engineering_visual_spec(spec: dict) -> dict:
                 or not math.isfinite(x) or not math.isfinite(y)
                 or not 0.10 <= x <= 0.90 or not 0.24 <= y <= 0.82):
             raise EngineeringVisualError(f"O componente {index} possui dados ausentes ou posição fora da área útil.")
+        for previous in clean_nodes:
+            # The renderer uses 264x110 cards on a 1600x900 canvas.
+            if abs(x - previous["x"]) < 0.18 and abs(y - previous["y"]) < 0.14:
+                raise EngineeringVisualError("Dois componentes estão próximos demais e podem se sobrepor.")
         ids.add(node_id)
         clean_nodes.append({
             "id": node_id, "label": label, "detail": detail,

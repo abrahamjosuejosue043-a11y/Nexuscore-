@@ -2567,7 +2567,7 @@ async def chat(request: ChatRequest, http_request: Request):
                 "imagem": None, "imagens": [], "geracao_visual": {"enabled": False, "available": False},
             }
         try:
-            is_logo = bool(re.search(r"\b(?:logo|logotipo|icone)\\b", normalize_project_reference(request.texto)))
+            is_logo = bool(re.search(r"\b(?:logo|logotipo|icone)\b", normalize_project_reference(request.texto)))
             if batch_mode:
                 planning_prompt = build_visual_batch_planning_prompt(
                     visual_department, request.texto, batch_count
@@ -2634,7 +2634,7 @@ async def chat(request: ChatRequest, http_request: Request):
 
                 if visual_department == "publicidade":
                     answer = format_marketing_campaign_response(visual_plan)
-                    answer += f"\\n\\n**Peças criadas:** {len(saved_images)} imagens distintas, numeradas na ordem de publicação."
+                    answer += f"\n\n**Peças criadas:** {len(saved_images)} imagens distintas, numeradas na ordem de publicação."
                 else:
                     answer = format_engineering_visual_response(batch_assets)
                 storage.save_message("assistant", agent_type, answer, "Nexuscore Visual", conversation_id=conversa_id)

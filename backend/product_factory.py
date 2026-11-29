@@ -50,7 +50,7 @@ def build_product_blueprint_prompt(idea: str, project_context: str = "") -> str:
         '"modulos":[{"nome":"...","responsabilidade":"..."}],"mvp":["..."],'
         '"evolucoes_futuras":["..."],"criterios_aceitacao":["..."],'
         '"riscos":["..."],"dependencias_externas":["..."],"premissas":["..."],'
-        '"plano_validacao":["..."],"proximas_etapas":["..."]}. '
+        '"plano_validacao":["..."],"proximas_etapas":["..."],"simulacao":null}. '
         "Use 2 a 6 fluxos, 3 a 8 módulos, 3 a 8 itens de MVP e 3 a 8 critérios de aceitação. "
         "Para tipo_prototipo=simulador, simulacao é obrigatória e deve ser um modelo declarativo numérico, "
         "nunca código: {titulo,descricao,unidade_tempo,estado_inicial:{variavel:numero},"

@@ -768,6 +768,93 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 }
 @media(prefers-reduced-motion:reduce){.mark:before{animation:none}}
 
+
+/* CHAT IMMERSIVE + MEDIA CONTROLS + TRUE VERTICAL DRAWER */
+html,body{width:100%;height:100%;min-height:100%;overflow:hidden}
+body{overscroll-behavior:none}
+.shell{width:100%;max-width:none;height:100dvh;min-height:0;margin:0;padding:0;display:flex;flex-direction:column;overflow:hidden}
+.topbar{flex:0 0 76px;min-height:76px;margin:0;border-radius:0 0 16px 16px}
+.layout{display:flex;flex:1 1 auto;min-height:0;height:calc(100dvh - 76px);overflow:hidden}
+.workspace{display:flex;flex:1 1 auto;min-width:0;width:100%;height:100%;min-height:0;padding:0;overflow:hidden}
+.view{width:100%;height:100%;min-width:0;min-height:0;margin:0}
+.view.active{display:flex;flex-direction:column}
+#view-geral.view.active{display:flex;width:100%;height:100%;min-height:0;max-height:none;overflow:hidden}
+#view-geral .chat-shell{display:flex;flex:1 1 auto;width:100%;height:100%;min-height:0;max-height:none;margin:0;border-radius:0;overflow:hidden}
+#view-geral .chat-toolbar{width:100%;max-width:none;min-height:58px;padding:8px clamp(14px,3vw,38px);border-bottom:1px solid rgba(125,164,205,.12)}
+#view-geral .chat{flex:1 1 auto;width:100%;height:auto;min-height:0;max-height:none;padding:clamp(18px,3vh,34px) clamp(16px,5vw,76px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+#view-geral .composer{width:100%;max-width:1040px;padding:12px clamp(12px,3vw,28px) 4px;gap:9px}
+#view-geral .hint{width:100%;max-width:1040px;padding:4px 16px max(10px,env(safe-area-inset-bottom))}
+#view-geral .composer>textarea{min-height:58px;max-height:190px}
+#view-geral .composer-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:7px 2px 2px}
+#view-geral .tool-btn{
+ min-height:40px;padding:8px 13px;border:1px solid #30435b;border-radius:12px;
+ background:linear-gradient(145deg,#19283b,#111c2c);color:#d7e8fa;
+ font-size:12px;font-weight:650;gap:8px;transition:background-color .14s,border-color .14s,transform .14s;
+}
+#view-geral .tool-btn svg{width:18px;height:18px;color:#83ddff}
+#view-geral .tool-btn:hover{background:#203750;border-color:#4b789d}
+#view-geral .tool-btn:active{transform:scale(.97)}
+#view-geral .tool-btn.active-tool{background:linear-gradient(145deg,#123d4b,#202c55);border-color:#4fc8e9;color:#a6efff}
+#view-geral .project-context-select{min-height:40px;max-width:210px!important;padding:7px 30px 7px 10px;border:1px solid #30435b;border-radius:12px;background:#111c2c;color:#c9d8eb;font-size:11px}
+#view-geral .media-preview{flex:1 1 100%;min-height:14px;padding:3px 5px;color:#91a6c2}
+#view-geral .voice-recorder{background:#152334;border-color:#3c5a76;color:#d7e8fa}
+#view-geral .voice-recorder-label{color:#b9d5ec}
+#view-geral .voice-wave i{background:#65d8ff}
+#view-geral .voice-recorder-dot{box-shadow:0 0 0 4px rgba(255,100,130,.14)}
+/* Drawer sempre plano, vertical e ancorado à esquerda. */
+.sidebar{
+ position:fixed!important;top:0!important;bottom:0!important;left:0!important;right:auto!important;
+ width:min(340px,88vw)!important;height:100dvh!important;max-height:100dvh!important;
+ margin:0!important;padding:22px 16px!important;overflow-x:hidden!important;overflow-y:auto!important;
+ border:1px solid #2b3b52!important;border-left:0!important;border-radius:0 18px 18px 0!important;
+ transform:translate3d(-105%,0,0)!important;transform-origin:left center!important;
+ transition:transform .22s cubic-bezier(.2,.75,.25,1)!important;
+ perspective:none!important;clip-path:none!important;will-change:transform;
+}
+body.drawer-open .sidebar{transform:translate3d(0,0,0)!important}
+.drawer-backdrop{backdrop-filter:none!important;background:rgba(2,6,14,.72)!important}
+@media(min-width:851px){
+ .layout{height:calc(100dvh - 76px)}
+ #view-geral .chat{padding-inline:max(28px,calc((100% - 1050px)/2))}
+ #view-geral .composer{padding-inline:max(24px,calc((100% - 1040px)/2))}
+}
+@media(max-width:850px){
+ .topbar{flex-basis:66px;min-height:66px;padding-inline:12px}
+ .layout{height:calc(100dvh - 66px)}
+ .workspace{height:100%;overflow:hidden}
+ #view-geral.view.active{height:100%;min-height:0}
+ #view-geral .chat-toolbar{min-height:52px;padding:7px 13px}
+ #view-geral .chat{padding:16px 14px 20px}
+ #view-geral .composer{padding:9px 12px 3px}
+ #view-geral .composer-tools{gap:7px}
+ #view-geral .tool-btn{min-height:42px;padding:9px 12px}
+ .sidebar{width:min(330px,88vw)!important}
+}
+@media(max-width:600px){
+ .topbar{flex-basis:60px;min-height:60px;padding-inline:9px}
+ .layout{height:calc(100dvh - 60px)}
+ #view-geral .chat-shell{border-radius:0}
+ #view-geral .chat-toolbar{min-height:48px;padding:6px 10px}
+ #view-geral .chat{padding:12px 10px 16px;gap:12px}
+ #view-geral .composer{padding:8px 9px 2px;gap:7px}
+ #view-geral .composer>textarea{min-height:52px;max-height:140px;padding:12px 13px;font-size:14px}
+ #view-geral .composer>.send{width:44px;height:44px;min-height:44px;min-width:44px}
+ #view-geral .composer-tools{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;overflow-y:hidden;padding:5px 1px 7px;scrollbar-width:none;overscroll-behavior-x:contain}
+ #view-geral .composer-tools::-webkit-scrollbar{display:none}
+ #view-geral .tool-btn{flex:0 0 auto;width:43px;height:43px;min-width:43px;min-height:43px;padding:0;justify-content:center;border-radius:13px}
+ #view-geral .tool-btn span{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+ #view-geral .tool-btn svg{width:20px;height:20px}
+ #view-geral .project-context-select{flex:0 0 142px;width:142px;max-width:142px!important;min-height:43px;font-size:10px;margin-right:0!important}
+ #view-geral .media-preview{flex:1 0 100%;white-space:normal;overflow-wrap:anywhere}
+ #view-geral .voice-recorder{flex:1 0 100%;min-width:0}
+ #view-geral .hint{font-size:9px;padding:3px 8px max(8px,env(safe-area-inset-bottom))}
+ .sidebar{width:min(310px,86vw)!important;padding:18px 13px!important;border-radius:0 16px 16px 0!important}
+}
+@media(prefers-reduced-motion:reduce){
+ .sidebar{transition:none!important;will-change:auto}
+ #view-geral .tool-btn{transition:none}
+}
+
 </style>
 </head>
 <body>
@@ -972,7 +1059,7 @@ function safe(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;
 
 const AGENT_VOICE_PROFILE={geral:{pitch:1.02,rate:1.0},diretoria:{pitch:0.88,rate:0.94},programacao:{pitch:1.08,rate:0.98},publicidade:{pitch:1.18,rate:1.04}};
 let selectedMediaByForm={};
-function addComposerTools(){document.querySelectorAll("form.composer[data-chat]").forEach(form=>{if(form.querySelector(".composer-tools"))return;const type=form.dataset.chat,tools=document.createElement("div");tools.className="composer-tools";const projectSelect=document.createElement("select");projectSelect.className="project-context-select";projectSelect.title="Vincular esta conversa a um projeto";projectSelect.setAttribute("aria-label","Projeto desta conversa");projectSelect.style.maxWidth="210px";projectSelect.style.marginRight="8px";projectSelect.innerHTML='<option value="">Sem projeto vinculado</option>';projectSelect.value=getSelectedProject(type);projectSelect.addEventListener("change",async()=>{const previous=getSelectedProject(type),next=projectSelect.value;setSelectedProject(type,next);const conversationId=getActiveConversation(type);if(conversationId){try{await api("/api/conversas/"+encodeURIComponent(conversationId)+"/projeto",{method:"PATCH",body:JSON.stringify({project_id:next?Number(next):null})});}catch(error){setSelectedProject(type,previous);projectSelect.value=previous;alert("Não foi possível alterar o projeto desta conversa: "+error.message);}}});tools.appendChild(projectSelect);const icon=(name)=>({gallery:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>',camera:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3.5"/></svg>',mic:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg>',voice:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l5 4V6l-5 4H3Z"/><path d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/></svg>'})[name];const make=(label,title,name,fn)=>{const b=document.createElement("button");b.type="button";b.className="btn tool-btn";b.title=title;b.setAttribute("aria-label",title);b.innerHTML=icon(name)+'<span>'+label+'</span>';b.addEventListener("click",fn);tools.appendChild(b);return b;};const gallery=document.createElement("input");gallery.type="file";gallery.accept="image/*";gallery.multiple=true;gallery.hidden=true;const camera=document.createElement("input");camera.type="file";camera.accept="image/*";camera.capture="environment";camera.hidden=true;form.append(gallery,camera);make("Galeria","Escolher fotos e imagens","gallery",()=>gallery.click());make("Câmera","Abrir a câmera do celular","camera",()=>camera.click());const mic=make("Falar","Iniciar ou parar o ditado por voz","mic",()=>startDictation(type,mic));const voice=make("Voz desligada","Ativar leitura das respostas","voice",()=>{const on=voice.dataset.enabled!=="1";voice.dataset.enabled=on?"1":"0";voice.querySelector("span").textContent=on?"Voz ligada":"Voz desligada";voice.classList.toggle("active-tool",on);});const preview=document.createElement("div");preview.className="media-preview";tools.appendChild(preview);const recorder=document.createElement("div");recorder.className="voice-recorder";recorder.setAttribute("aria-live","polite");recorder.innerHTML='<span class="voice-recorder-dot"></span><span class="voice-recorder-label">Gravando sua voz…</span><div class="voice-wave" aria-label="Nível de áudio"></div>';recorder.querySelector(".voice-wave").innerHTML=Array.from({length:28},()=>'<i></i>').join("");form.appendChild(recorder);form.insertBefore(tools,form.querySelector(".send"));const update=()=>{const files=[...gallery.files,...camera.files].slice(0,3);selectedMediaByForm[type]=files;preview.textContent=files.length?files.map(f=>f.name).join(" · "):"Até 3 imagens por mensagem";};gallery.addEventListener("change",update);camera.addEventListener("change",update);form._mediaInputs={gallery,camera,voice,update,recorder};});}
+function addComposerTools(){document.querySelectorAll("form.composer[data-chat]").forEach(form=>{if(form.querySelector(".composer-tools"))return;const type=form.dataset.chat,tools=document.createElement("div");tools.className="composer-tools";const projectSelect=document.createElement("select");projectSelect.className="project-context-select";projectSelect.title="Vincular esta conversa a um projeto";projectSelect.setAttribute("aria-label","Projeto desta conversa");projectSelect.style.maxWidth="210px";projectSelect.style.marginRight="8px";projectSelect.innerHTML='<option value="">Sem projeto vinculado</option>';projectSelect.value=getSelectedProject(type);projectSelect.addEventListener("change",async()=>{const previous=getSelectedProject(type),next=projectSelect.value;setSelectedProject(type,next);const conversationId=getActiveConversation(type);if(conversationId){try{await api("/api/conversas/"+encodeURIComponent(conversationId)+"/projeto",{method:"PATCH",body:JSON.stringify({project_id:next?Number(next):null})});}catch(error){setSelectedProject(type,previous);projectSelect.value=previous;alert("Não foi possível alterar o projeto desta conversa: "+error.message);}}});tools.appendChild(projectSelect);const icon=(name)=>({gallery:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>',camera:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3.5"/></svg>',mic:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg>',voice:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l5 4V6l-5 4H3Z"/><path d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/></svg>'})[name];const make=(label,title,name,fn)=>{const b=document.createElement("button");b.type="button";b.className="btn tool-btn";b.title=title;b.setAttribute("aria-label",title);b.innerHTML=icon(name)+'<span>'+label+'</span>';b.addEventListener("click",fn);tools.appendChild(b);return b;};const gallery=document.createElement("input");gallery.type="file";gallery.accept="image/*";gallery.multiple=true;gallery.hidden=true;const camera=document.createElement("input");camera.type="file";camera.accept="image/*";camera.capture="environment";camera.hidden=true;form.append(gallery,camera);make("Galeria","Escolher fotos e imagens","gallery",()=>gallery.click());make("Câmera","Abrir a câmera do celular","camera",()=>camera.click());const mic=make("Áudio","Iniciar ou parar o ditado por áudio","mic",()=>startDictation(type,mic));const voice=make("Voz desligada","Ativar leitura das respostas","voice",()=>{const on=voice.dataset.enabled!=="1";voice.dataset.enabled=on?"1":"0";voice.querySelector("span").textContent=on?"Voz ligada":"Voz desligada";voice.classList.toggle("active-tool",on);});const preview=document.createElement("div");preview.className="media-preview";tools.appendChild(preview);const recorder=document.createElement("div");recorder.className="voice-recorder";recorder.setAttribute("aria-live","polite");recorder.innerHTML='<span class="voice-recorder-dot"></span><span class="voice-recorder-label">Gravando sua voz…</span><div class="voice-wave" aria-label="Nível de áudio"></div>';recorder.querySelector(".voice-wave").innerHTML=Array.from({length:28},()=>'<i></i>').join("");form.appendChild(recorder);form.insertBefore(tools,form.querySelector(".send"));const update=()=>{const files=[...gallery.files,...camera.files].slice(0,3);selectedMediaByForm[type]=files;preview.textContent=files.length?files.map(f=>f.name).join(" · "):"Até 3 imagens por mensagem";};gallery.addEventListener("change",update);camera.addEventListener("change",update);form._mediaInputs={gallery,camera,voice,update,recorder};});}
 const activeDictations=new Map();
 async function refreshProjectSelectors(){
  const selects=document.querySelectorAll(".project-context-select");

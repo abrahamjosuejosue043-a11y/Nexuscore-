@@ -855,6 +855,65 @@ body.drawer-open .sidebar{transform:translate3d(0,0,0)!important}
  #view-geral .tool-btn{transition:none}
 }
 
+
+/* Mobile CEO drawer: one continuous vertical navigation list. */
+@media (max-width: 850px) {
+  .sidebar {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    width: min(340px, 88vw) !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    padding: max(20px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom)) !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain !important;
+  }
+  .sidebar .nav-label {
+    display: block !important;
+    flex: 0 0 auto !important;
+    padding: 8px 10px 14px !important;
+    color: #8297b5 !important;
+    font-size: 10px !important;
+    letter-spacing: .14em !important;
+  }
+  .sidebar .nav {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-auto-flow: row !important;
+    align-items: stretch !important;
+    gap: 5px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    overflow: visible !important;
+    overscroll-behavior: auto !important;
+  }
+  .sidebar .nav button {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 48px !important;
+    justify-content: flex-start !important;
+    white-space: normal !important;
+    padding: 11px 13px !important;
+    text-align: left !important;
+    font-size: 13px !important;
+  }
+  .sidebar .nav .ico {
+    width: 22px !important;
+    flex: 0 0 22px !important;
+  }
+  .sidebar .side-foot {
+    display: block !important;
+    flex: 0 0 auto !important;
+    margin-top: 16px !important;
+    padding: 14px 10px 4px !important;
+    border-top: 1px solid #26354b !important;
+  }
+}
+
 </style>
 </head>
 <body>

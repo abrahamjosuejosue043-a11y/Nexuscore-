@@ -51,6 +51,8 @@ from backend.engineering_patch import build_patch_proposal_prompt, validate_unif
 from backend.visual_prompt import (
     VisualPromptError, build_visual_planning_prompt, compose_visual_prompt,
     format_marketing_campaign_response, normalize_visual_department, DEPARTMENT_LABELS,
+    build_visual_batch_planning_prompt, normalize_visual_batch_plan,
+    format_engineering_visual_response,
 )
 from backend.marketing_artwork import MarketingArtworkError, compose_marketing_artwork
 
@@ -1050,7 +1052,7 @@ def is_explicit_image_generation_request(text: str) -> bool:
     )
     image_subject = (
         r"\b(?:imagem|imagens|foto|fotografia|figura|ilustracao|desenho|"
-        r"arte|logo|logotipo|icone|render|image|images|picture|photo|"
+        r"artes?|logo|logotipo|icone|render|image|images|picture|photo|"
         r"illustration|artwork|icon|imagen|imagenes|dibujo)\b"
     )
     if re.search(creation_intent, normalized) and (
@@ -1090,6 +1092,52 @@ def is_explicit_image_generation_request(text: str) -> bool:
         "ilustracao", "arte digital", "visual 3d",
     )
     return sum(marker in normalized for marker in visual_markers) >= 2
+
+def is_engineering_visual_request(text: str, department: str) -> bool:
+    """Recognize explicit visual/diagram creation requests in Engineering only."""
+    if normalize_visual_department(department) != "programacao":
+        return False
+    normalized = normalize_project_reference(text)
+    if not normalized or "?" in str(text or ""):
+        return False
+    creation = r"\b(?:crie|criar|cria|gere|gerar|desenhe|desenhar|desenha|produza|produzir|desenvolva|desenvolver|make|create|generate|draw|design)\b"
+    visual = r"\b(?:diagrama|diagramas|fluxograma|fluxogramas|arquitetura visual|mapa de arquitetura|topologia|sequencia visual|visualizacao tecnica)\b"
+    return bool(re.search(creation, normalized) and re.search(visual, normalized))
+
+
+def requested_visual_batch_count(text: str, department: str, marketing_campaign: bool = False) -> int:
+    """Return 0 for single-image requests, otherwise a safe 2–6 image batch size."""
+    normalized = normalize_project_reference(text)
+    dept = normalize_visual_department(department)
+    if dept not in {"publicidade", "programacao"}:
+        return 0
+    quantity = re.search(r"\b([2-6])\s*(?:imagens?|artes?|pecas?|pecas visuais|diagramas?|visualizacoes?)\b", normalized)
+    if quantity:
+        return int(quantity.group(1))
+    multi_intent = bool(re.search(
+        r"\b(?:varias|varios|multiplas|multiplos|em lote|conjunto|serie de|sequencia de|carrossel|"
+        r"varias imagens|varios diagramas|multiplas imagens|multiple images|several images|batch)\b",
+        normalized,
+    ))
+    if marketing_campaign and dept == "publicidade":
+        return 4
+    return 4 if multi_intent else 0
+
+
+def is_batch_visual_request(text: str, department: str) -> bool:
+    dept = normalize_visual_department(department)
+    if dept == "publicidade":
+        return is_marketing_campaign_image_request(text, department) or (
+            is_explicit_image_generation_request(text)
+            and requested_visual_batch_count(text, department) >= 2
+        )
+    if dept == "programacao":
+        return is_engineering_visual_request(text, department) or (
+            is_explicit_image_generation_request(text)
+            and requested_visual_batch_count(text, department) >= 2
+        )
+    return False
+
 
 async def orquestrador(
     pedido: str,
@@ -2489,10 +2537,17 @@ async def chat(request: ChatRequest, http_request: Request):
         conversa_id = str(uuid.UUID(request.conversa_id)) if request.conversa_id else str(uuid.uuid4())
     except (ValueError, AttributeError):
         raise HTTPException(status_code=422, detail="Identificador de conversa inválido.")
-    if not request.imagens and (
+    visual_department = normalize_visual_department(request.tipo)
+    marketing_campaign = is_marketing_campaign_image_request(request.texto, request.tipo)
+    batch_count = requested_visual_batch_count(request.texto, request.tipo, marketing_campaign)
+    visual_request = (
         is_explicit_image_generation_request(request.texto)
-        or is_marketing_campaign_image_request(request.texto, request.tipo)
-    ):
+        or marketing_campaign
+        or is_engineering_visual_request(request.texto, request.tipo)
+    )
+    if not request.imagens and visual_request:
+        # A criação múltipla é uma capacidade exclusiva de Marketing e Engenharia.
+        batch_mode = batch_count >= 2 and visual_department in {"publicidade", "programacao"}
         agent_type = normalize_type(request.tipo)
         session = storage.ensure_conversation(
             conversa_id, build_conversation_title(request.texto), agent_type
@@ -2501,51 +2556,117 @@ async def chat(request: ChatRequest, http_request: Request):
         storage.save_message("user", agent_type, request.texto, conversation_id=conversa_id)
         if not visual_status.get("available"):
             answer = (
-                "Entendi que você quer uma imagem real, não um código SVG. "
-                "O gerador visual ainda está desativado neste servidor; por isso, não criei "
-                "nenhum arquivo e nenhuma cobrança foi realizada. A integração está preparada, "
-                "mas precisa ser habilitada pelo responsável antes de gerar imagens."
+                "Entendi que você quer criar material visual. O gerador ainda não está disponível; "
+                "nenhuma imagem foi criada ou salva."
             )
             storage.save_message("assistant", agent_type, answer, "Nexuscore", conversation_id=conversa_id)
             return {
                 "resposta": answer, "origem": "nexuscore", "cerebro": "Nexuscore Visual",
                 "modelo": visual_status.get("model"), "tempo_ms": 0,
                 "conversa_id": conversa_id, "titulo_conversa": session.get("title") if session else "Nova conversa",
-                "imagem": None, "geracao_visual": {"enabled": False, "available": False},
+                "imagem": None, "imagens": [], "geracao_visual": {"enabled": False, "available": False},
             }
         try:
             is_logo = bool(re.search(r"\b(?:logo|logotipo|icone)\b", normalize_project_reference(request.texto)))
-            # Converte ideias incompletas em um briefing visual estruturado.
-            # O modelo retorna apenas especificações visuais concisas, nunca cadeia de pensamento.
+            if batch_mode:
+                planning_prompt = build_visual_batch_planning_prompt(
+                    visual_department, request.texto, batch_count
+                )
+                try:
+                    raw_plan, _planner_model = await chamar_groq(planning_prompt, json_mode=True)
+                    visual_plan = json.loads(raw_plan)
+                    batch_assets = normalize_visual_batch_plan(
+                        visual_plan, batch_count, visual_department
+                    )
+                except ProviderError as exc:
+                    raise ImageGenerationError(
+                        "O planejamento do conjunto visual está temporariamente indisponível. Tente novamente.",
+                        exc.status_code,
+                    ) from exc
+                except (ValueError, TypeError, VisualPromptError) as exc:
+                    logger.warning("Planejamento visual em lote inválido: %s", type(exc).__name__)
+                    raise ImageGenerationError(
+                        "O planejador não produziu um conjunto suficientemente distinto e completo. Nenhuma imagem foi salva.",
+                        502,
+                    ) from exc
+
+                generated_assets = []
+                for index, asset_plan in enumerate(batch_assets, start=1):
+                    final_prompt = compose_visual_prompt(asset_plan, request.texto)
+                    generated = await generate_image(
+                        final_prompt,
+                        aspect_ratio="9:16" if visual_department == "publicidade" else "16:9",
+                    )
+                    if visual_department == "publicidade":
+                        try:
+                            generated["content"] = compose_marketing_artwork(
+                                generated["content"], generated["mime_type"],
+                                {**visual_plan, **asset_plan},
+                            )
+                        except MarketingArtworkError as exc:
+                            raise ImageGenerationError(
+                                f"A peça {index} foi gerada, mas a aplicação da copy falhou. Nenhum lote foi salvo.",
+                                502,
+                            ) from exc
+                    generated_assets.append((asset_plan, generated))
+
+                extensions = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
+                saved_images = []
+                for index, (asset_plan, generated) in enumerate(generated_assets, start=1):
+                    extension = extensions.get(generated["mime_type"])
+                    if not extension:
+                        raise ImageGenerationError("O provedor retornou um formato de imagem não suportado.")
+                    concept = str(asset_plan.get("title") or asset_plan.get("concept") or f"peca-{index}").strip()
+                    safe_title = re.sub(r"[^a-zA-Z0-9_-]+", "-", concept).strip("-_").lower()[:48] or f"peca-{index}"
+                    filename = f"{safe_title}-{uuid.uuid4().hex[:8]}.{extension}"
+                    artifact_title = f"{DEPARTMENT_LABELS[visual_department]} · {concept[:100]}"
+                    artifact_id = storage.save_artifact(
+                        artifact_title, filename, extension, generated["mime_type"], generated["content"]
+                    )
+                    saved_images.append({
+                        "artifact_id": artifact_id, "filename": filename,
+                        "mime_type": generated["mime_type"], "modelo": generated["model"],
+                        "url": f"/api/arquivos/{artifact_id}/download",
+                        "custo_estimado_usd": visual_status.get("estimated_cost_usd"),
+                        "departamento": visual_department,
+                        "titulo": concept[:120],
+                    })
+
+                if visual_department == "publicidade":
+                    answer = format_marketing_campaign_response(visual_plan)
+                    answer += f"\n\n**Peças criadas:** {len(saved_images)} imagens distintas, numeradas na ordem de publicação."
+                else:
+                    answer = format_engineering_visual_response(batch_assets)
+                storage.save_message("assistant", agent_type, answer, "Nexuscore Visual", conversation_id=conversa_id)
+                return {
+                    "resposta": answer, "origem": visual_status.get("provider", "cloudflare"),
+                    "cerebro": "Nexuscore Visual", "modelo": saved_images[0]["modelo"],
+                    "tempo_ms": 0, "conversa_id": conversa_id,
+                    "titulo_conversa": session.get("title") if session else "Nova conversa",
+                    "imagem": None, "imagens": saved_images,
+                    "geracao_visual": {"enabled": True, "available": True, "batch": True, "count": len(saved_images)},
+                }
+
+            # Fluxo unitário existente, preservado para não alterar os demais usos.
             planning_prompt = build_visual_planning_prompt(agent_type, request.texto)
             try:
                 raw_plan, _planner_model = await chamar_groq(planning_prompt, json_mode=True)
                 visual_plan = json.loads(raw_plan)
                 final_visual_prompt = compose_visual_prompt(visual_plan, request.texto)
             except ProviderError as exc:
-                logger.warning("Falha no serviço de planejamento visual: %s", exc.provider)
                 raise ImageGenerationError(
                     "O serviço de planejamento visual está temporariamente indisponível. Tente novamente.",
                     exc.status_code,
                 ) from exc
             except (ValueError, TypeError, VisualPromptError) as exc:
-                logger.warning("Planejamento visual inválido: %s", type(exc).__name__)
                 raise ImageGenerationError(
-                    "Não foi possível estruturar o rascunho visual. Reformule o pedido com mais detalhes e tente novamente.",
-                    502,
-                ) from exc
-            except Exception as exc:
-                logger.warning("Falha ao interpretar planejamento visual: %s", type(exc).__name__)
-                raise ImageGenerationError(
-                    "O planejamento visual não retornou um formato válido. Tente novamente.",
+                    "Não foi possível estruturar o rascunho visual. Reformule o pedido e tente novamente.",
                     502,
                 ) from exc
 
             generated = await generate_image(
-                final_visual_prompt,
-                aspect_ratio="1:1" if is_logo else "16:9",
+                final_visual_prompt, aspect_ratio="1:1" if is_logo else "16:9"
             )
-            visual_department = normalize_visual_department(agent_type)
             if visual_department == "publicidade":
                 try:
                     generated["content"] = compose_marketing_artwork(
@@ -2562,24 +2683,16 @@ async def chat(request: ChatRequest, http_request: Request):
                 raise ImageGenerationError("O provedor retornou um formato de imagem não suportado.")
             safe_title = re.sub(r"[^a-zA-Z0-9_-]+", "-", request.texto[:70]).strip("-_").lower() or "imagem-gerada"
             filename = f"{safe_title}.{extension}"
-            department_label = DEPARTMENT_LABELS[visual_department]
             visual_concept = str(visual_plan.get("conceito") or "Imagem gerada").strip()[:100]
             artifact_id = storage.save_artifact(
-                f"{department_label} · {visual_concept}", filename, extension,
+                f"{DEPARTMENT_LABELS[visual_department]} · {visual_concept}", filename, extension,
                 generated["mime_type"], generated["content"],
             )
-            if visual_department == "publicidade":
-                try:
-                    answer = format_marketing_campaign_response(visual_plan)
-                except VisualPromptError as exc:
-                    logger.warning("Falha ao formatar plano de campanha: %s", type(exc).__name__)
-                    answer = (
-                        "**Imagem publicitária criada e salva.**\n\n"
-                        "A imagem está disponível abaixo e nos Arquivos. "
-                        "O plano de execução detalhado não pôde ser formatado nesta resposta."
-                    )
-            else:
-                answer = "Imagem criada e salva nos arquivos da Nexuscore."
+            answer = (
+                format_marketing_campaign_response(visual_plan)
+                if visual_department == "publicidade"
+                else "Imagem criada e salva nos arquivos da Nexuscore."
+            )
             image_data = {
                 "artifact_id": artifact_id, "filename": filename,
                 "mime_type": generated["mime_type"], "modelo": generated["model"],
@@ -2589,19 +2702,23 @@ async def chat(request: ChatRequest, http_request: Request):
             }
             storage.save_message("assistant", agent_type, answer, "Nexuscore Visual", conversation_id=conversa_id)
             return {
-                "resposta": answer, "origem": visual_status.get("provider", "cloudflare"), "cerebro": "Nexuscore Visual",
-                "modelo": generated["model"], "tempo_ms": 0,
-                "conversa_id": conversa_id, "titulo_conversa": session.get("title") if session else "Nova conversa",
-                "imagem": image_data, "geracao_visual": {"enabled": True, "available": True},
+                "resposta": answer, "origem": visual_status.get("provider", "cloudflare"),
+                "cerebro": "Nexuscore Visual", "modelo": generated["model"], "tempo_ms": 0,
+                "conversa_id": conversa_id,
+                "titulo_conversa": session.get("title") if session else "Nova conversa",
+                "imagem": image_data, "imagens": [],
+                "geracao_visual": {"enabled": True, "available": True, "batch": False},
             }
         except ImageGenerationError as exc:
-            answer = "Não foi possível criar a imagem: " + exc.message + " Nenhum código foi apresentado como substituto."
+            answer = "Não foi possível criar o material visual: " + exc.message
             storage.save_message("assistant", agent_type, answer, "Nexuscore Visual", conversation_id=conversa_id)
             return {
                 "resposta": answer, "origem": "nexuscore", "cerebro": "Nexuscore Visual",
                 "modelo": visual_status.get("model"), "tempo_ms": 0,
-                "conversa_id": conversa_id, "titulo_conversa": session.get("title") if session else "Nova conversa",
-                "imagem": None, "geracao_visual": {"enabled": True, "available": False},
+                "conversa_id": conversa_id,
+                "titulo_conversa": session.get("title") if session else "Nova conversa",
+                "imagem": None, "imagens": [],
+                "geracao_visual": {"enabled": True, "available": False},
             }
 
     return await orquestrador(

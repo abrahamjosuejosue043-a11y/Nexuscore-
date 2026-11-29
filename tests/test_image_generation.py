@@ -6,11 +6,13 @@ from io import BytesIO
 from PIL import Image
 from unittest.mock import patch
 
-from main import is_explicit_image_generation_request, is_marketing_campaign_image_request
+from main import (is_explicit_image_generation_request, is_marketing_campaign_image_request,
+                  is_engineering_visual_request, requested_visual_batch_count)
 
 from backend.visual_prompt import (
     VisualPromptError, build_visual_planning_prompt, compose_visual_prompt,
-    normalize_visual_department,
+    normalize_visual_department, build_visual_batch_planning_prompt,
+    normalize_visual_batch_plan, format_engineering_visual_response,
 )
 
 from backend.marketing_artwork import compose_marketing_artwork
@@ -134,10 +136,14 @@ class ImageGenerationTests(unittest.TestCase):
         }
         left = compose_marketing_artwork(original, "image/jpeg", {**base_plan, "layout": "left-rail"})
         poster = compose_marketing_artwork(original, "image/jpeg", {**base_plan, "layout": "poster"})
+        center = compose_marketing_artwork(original, "image/jpeg", {**base_plan, "layout": "center-panel"})
         self.assertNotEqual(left, poster)
+        self.assertNotEqual(center, poster)
         with Image.open(BytesIO(left)) as image:
             self.assertEqual(image.size, (768, 1024))
         with Image.open(BytesIO(poster)) as image:
+            self.assertEqual(image.size, (768, 1024))
+        with Image.open(BytesIO(center)) as image:
             self.assertEqual(image.size, (768, 1024))
 
     def test_visual_brief_rejects_missing_final_prompt(self):
@@ -153,6 +159,7 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertTrue(is_explicit_image_generation_request("Quero uma imagem de um leão com armadura dourada diante de um castelo"))
         self.assertTrue(is_explicit_image_generation_request("Faz uma foto de uma casa moderna na praia"))
         self.assertTrue(is_explicit_image_generation_request("Desenha um dragão azul voando sobre uma montanha"))
+        self.assertTrue(is_explicit_image_generation_request("Crie várias artes para Instagram"))
 
     def test_natural_spanish_image_request_is_routed_to_visual_provider(self):
         self.assertTrue(is_explicit_image_generation_request("Quiero una imagen de un caballo negro en un bosque"))
@@ -269,6 +276,49 @@ class ImageGenerationTests(unittest.TestCase):
             with self.assertRaises(ImageGenerationError):
                 import asyncio
                 asyncio.run(generate_image("A detailed futuristic smart home concept."))
+
+    def test_batch_planner_is_limited_to_marketing_and_engineering(self):
+        marketing = build_visual_batch_planning_prompt("publicidade", "Crie campanha para Instagram", 4)
+        engineering = build_visual_batch_planning_prompt("programacao", "Crie vários diagramas de arquitetura", 3)
+        self.assertIn("exatamente 4", marketing)
+        self.assertIn("Não repita títulos", marketing)
+        self.assertIn("pelo menos 10 entradas", marketing)
+        self.assertIn("center-panel", marketing)
+        self.assertIn("exatamente 3", engineering)
+        with self.assertRaises(VisualPromptError):
+            build_visual_batch_planning_prompt("diretoria", "Crie imagens", 3)
+
+    def test_batch_plan_requires_exact_count_and_distinct_concepts(self):
+        assets = [
+            {"concept": "Arquitetura em camadas", "visual_hook": "camadas", "final_prompt": "A layered software architecture diagram with clear service boundaries and data flows."},
+            {"concept": "Fluxo de eventos", "visual_hook": "eventos", "final_prompt": "An event-driven sequence diagram showing independent producers and consumers."},
+        ]
+        self.assertEqual(len(normalize_visual_batch_plan({"assets": assets}, 2, "programacao")), 2)
+        with self.assertRaises(VisualPromptError):
+            normalize_visual_batch_plan({"assets": assets[:1]}, 2, "programacao")
+        duplicated = [assets[0], {**assets[1], "visual_hook": "camadas"}]
+        with self.assertRaises(VisualPromptError):
+            normalize_visual_batch_plan({"assets": duplicated}, 2, "programacao")
+
+    def test_engineering_visual_response_explains_each_piece(self):
+        response = format_engineering_visual_response([
+            {"title": "Arquitetura", "description": "Camadas e limites dos serviços."},
+            {"title": "Fluxo de dados", "description": "Entrada, processamento e saída."},
+        ])
+        self.assertIn("Arquitetura", response)
+        self.assertIn("Fluxo de dados", response)
+        self.assertIn("ordem apresentada", response)
+
+    def test_batch_visual_scope_and_count_are_department_specific(self):
+        campaign = "Crie uma campanha publicitária criativa da Nexuscore para Instagram"
+        engineering = "Crie vários diagramas para explicar a arquitetura do sistema"
+        self.assertEqual(requested_visual_batch_count(campaign, "publicidade", True), 4)
+        self.assertEqual(requested_visual_batch_count("Crie 3 imagens para a campanha", "publicidade"), 3)
+        self.assertEqual(requested_visual_batch_count(engineering, "programacao"), 4)
+        self.assertEqual(requested_visual_batch_count(engineering, "diretoria"), 0)
+        self.assertTrue(is_engineering_visual_request(engineering, "programacao"))
+        self.assertTrue(is_engineering_visual_request("Desenhe um fluxograma da arquitetura", "programacao"))
+        self.assertFalse(is_engineering_visual_request(engineering, "diretoria"))
 
 
 if __name__ == "__main__":

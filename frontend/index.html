@@ -790,14 +790,17 @@ async function sendChat(type,form){
   if(type==="diretoria"&&data.projeto_id)setDirectorProject(resolvedConversationId,data.projeto_id);
   restoredConversationIds.add(resolvedConversationId);
   renderAssistantText(pending,data.resposta||"O provedor respondeu sem conteúdo. Tente novamente.");
-  if(data.imagem?.artifact_id&&data.imagem.url){
-   const imageResponse=await fetch(API_BASE+data.imagem.url,{credentials:"include",headers:headers()});
-   if(!imageResponse.ok)throw new Error("A imagem foi criada, mas a prévia não pôde ser carregada. Consulte Arquivos para acessar o artefato.");
+  const generatedImages=Array.isArray(data.imagens)&&data.imagens.length?data.imagens:(data.imagem?[data.imagem]:[]);
+  for(let index=0;index<generatedImages.length;index++){
+   const item=generatedImages[index];
+   if(!item?.artifact_id||!item.url)continue;
+   const imageResponse=await fetch(API_BASE+item.url,{credentials:"include",headers:headers()});
+   if(!imageResponse.ok)throw new Error("Uma imagem foi criada, mas a prévia não pôde ser carregada. Consulte Arquivos para acessar os artefatos.");
    const imageBlob=await imageResponse.blob(),imageUrl=URL.createObjectURL(imageBlob);
-   const image=document.createElement("img");image.src=imageUrl;image.alt="Imagem gerada pela Nexuscore";image.loading="lazy";image.className="chat-generated-image";image.addEventListener("click",()=>openImageLightbox(imageUrl,image.alt));
+   const image=document.createElement("img");image.src=imageUrl;image.alt=item.titulo||("Imagem "+(index+1)+" gerada pela Nexuscore");image.loading="lazy";image.className="chat-generated-image";image.addEventListener("click",()=>openImageLightbox(imageUrl,image.alt));
    pending.appendChild(image);
    const imageMeta=document.createElement("small");imageMeta.className="meta";
-   imageMeta.textContent=data.imagem.filename+" · "+data.imagem.modelo+" · salva nos Arquivos · custo estimado US$ "+Number(data.imagem.custo_estimado_usd||0).toFixed(4);
+   imageMeta.textContent=(item.titulo||item.filename)+" · "+item.modelo+" · salva nos Arquivos · custo estimado US$ "+Number(item.custo_estimado_usd||0).toFixed(4);
    pending.appendChild(imageMeta);
   }
   const meta=[data.cerebro,data.modelo||"",data.origem,data.tempo_ms?data.tempo_ms+" ms":""].filter(Boolean).join(" · ");

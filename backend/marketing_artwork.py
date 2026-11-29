@@ -111,7 +111,7 @@ def compose_marketing_artwork(
     support = _clean_copy(plan.get("copy_support"), "Conheça o ecossistema Nexuscore.", 160)
     cta = _clean_copy(plan.get("copy_cta"), "Saiba mais", 32)
     layout = str(plan.get("layout") or "poster").strip().lower()
-    if layout not in {"left-rail", "right-rail", "top-banner", "bottom-banner", "poster"}:
+    if layout not in {"left-rail", "right-rail", "top-banner", "bottom-banner", "poster", "center-panel"}:
         layout = "poster"
 
     overlay = Image.new("RGBA", base.size, (0, 0, 0, 0))
@@ -134,6 +134,10 @@ def compose_marketing_artwork(
     elif layout == "bottom-banner":
         _gradient(draw, (0, int(height * 0.38), width, height), "bottom")
         text_left, text_top, text_width = margin, int(height * 0.52), width - margin * 2
+        align = "left"
+    elif layout == "center-panel":
+        _gradient(draw, (0, int(height * 0.22), width, int(height * 0.82)), "bottom")
+        text_left, text_top, text_width = margin, int(height * 0.30), width - margin * 2
         align = "left"
     else:
         _gradient(draw, (0, int(height * 0.32), width, height), "bottom")

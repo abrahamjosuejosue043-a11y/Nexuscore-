@@ -1010,7 +1010,7 @@ html,body{width:100%;height:100%;min-height:100%;overflow:hidden}
 
 
 /* Atividade permanece como monitor; criação manual de tarefas deixa de ser o fluxo principal. */
-#view-tarefas .task-create-panel{display:none!important}
+#view-tarefas #manual-plan-panel,#view-tarefas #manual-task-panel{display:none!important}
 </style>
 </head>
 <body>
@@ -1096,8 +1096,8 @@ html,body{width:100%;height:100%;min-height:100%;overflow:hidden}
  <div id="factory-result" class="factory-result" aria-live="polite"><div class="empty">O resultado da análise aparecerá aqui, com módulos, MVP, riscos e critérios de aceitação.</div></div>
 </section>
 <section class="view" id="view-tarefas">
- <div class="view-head"><div><h2>Execução e acompanhamento</h2><p>Acompanhe o trabalho distribuído pela Diretoria e os resultados de cada departamento.</p></div><button class="btn" id="load-tasks">Atualizar</button></div>
- <div class="notice">A Diretoria distribui tarefas automaticamente. O executor de IA produz entregas textuais e a Diretoria as revisa. Alterações de código, publicações, pagamentos e ações externas ficam bloqueadas até que as integrações e aprovações necessárias existam.</div><div id="execution-summary" class="status-grid" aria-live="polite"></div>
+ <div class="view-head"><div><h2>Execução e acompanhamento</h2><p>Acompanhe o trabalho distribuído automaticamente pelo Nexuscore e os resultados de cada área.</p></div><button class="btn" id="load-tasks">Atualizar</button></div>
+ <div class="notice">O Nexuscore distribui tarefas automaticamente. O executor de IA produz entregas textuais e valida os resultados antes de registrar a conclusão. Alterações de código, publicações, pagamentos e ações externas ficam bloqueadas até que as integrações e aprovações necessárias existam.</div><div id="execution-summary" class="status-grid" aria-live="polite"></div>
  <div class="panel" id="engineering-diagnosis-panel">
   <h3>Diagnóstico técnico da Engenharia</h3>
   <p class="muted">A IA consulta arquivos permitidos do repositório e apresenta evidências, hipótese de causa, plano de correção e testes recomendados. Esta etapa não altera código nem executa testes.</p>
@@ -1116,7 +1116,7 @@ html,body{width:100%;height:100%;min-height:100%;overflow:hidden}
  </div>
 
   <div class="panel" id="engineering-review-panel">
-   <div class="view-head"><div><h3>Fila de revisão da Diretoria</h3><p>Propostas persistidas que aguardam aprovação ou rejeição.</p></div><button class="btn" id="load-engineering-proposals" type="button">Atualizar fila</button></div>
+   <div class="view-head"><div><h3>Fila de revisão de propostas</h3><p>Propostas persistidas que aguardam revisão antes de qualquer alteração no repositório.</p></div><button class="btn" id="load-engineering-proposals" type="button">Atualizar fila</button></div>
    <p class="muted">Aprovar autoriza somente avançar para a próxima etapa controlada. Não aplica o diff, não cria branch ou PR e não executa código.</p>
    <div id="engineering-proposal-queue-status" class="hint" role="status" aria-live="polite"></div>
    <div id="engineering-proposal-queue" class="list"><div class="empty">Entre na sessão administrativa para consultar propostas.</div></div>
@@ -1128,7 +1128,7 @@ html,body{width:100%;height:100%;min-height:100%;overflow:hidden}
   <div class="actions"><button class="btn primary" id="generate-plan">Gerar plano para revisão</button></div>
   <div id="plan-generate-status" class="hint" aria-live="polite"></div>
  </div>
- <div class="view-head" style="margin-top:22px"><div><h2 style="font-size:17px">Planos e delegações</h2><p>Registro das distribuições realizadas pela Diretoria.</p></div><button class="btn" id="load-plans">Atualizar planos</button></div>
+ <div class="view-head" style="margin-top:22px"><div><h2 style="font-size:17px">Planos e automações</h2><p>Registro das distribuições realizadas pelo Nexuscore.</p></div><button class="btn" id="load-plans">Atualizar planos</button></div>
  <div id="plan-list" class="list"><div class="empty">Carregando planos...</div></div>
  <div class="panel" id="manual-task-panel">
   <h3>Encaminhar tarefa manualmente</h3>

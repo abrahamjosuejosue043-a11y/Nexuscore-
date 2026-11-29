@@ -355,6 +355,21 @@ form.composer[data-chat="diretoria"] .project-context-select{display:none!import
 .bubble.user{background:#0f766e;border-color:#0f766e}
 #manual-plan-panel,#manual-task-panel{display:none!important}
 nav button[data-view="diretoria"],nav button[data-view="programacao"],nav button[data-view="publicidade"],nav button[data-view="arquivos"],nav button[data-view="projeto"],nav button[data-view="tarefas"],nav button[data-view="historico"],nav button[data-view="memoria"],nav button[data-view="ideias"],nav button[data-view="email"],nav button[data-view="config"]{display:none!important}
+
+/* Visual Studio: imagem gerada como ativo de projeto, sem substituir o workspace existente. */
+.visual-studio{background:linear-gradient(145deg,#101a2b 0%,#17263d 58%,#243b5a 100%)!important;border-color:#263d5d!important;color:#eaf1fa}
+.visual-studio .view-head{border-color:rgba(219,231,247,.14)}
+.visual-studio .view-head h3,.visual-studio .view-head p{color:#eef4fc}
+.visual-studio .view-head p{opacity:.72}
+.visual-studio .view-head .tag{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.15);color:#d6e3f5}
+.visual-studio .field label{color:#d7e4f4}
+.visual-studio .field input,.visual-studio .field textarea,.visual-studio .field select{background:#f8fafc;border-color:#526985;color:#18283d}
+.visual-studio .notice{background:rgba(255,255,255,.07);border-color:rgba(210,225,245,.15);border-left-color:#9cb9df;color:#dce8f6}
+.visual-studio .hint{color:#dce8f6}
+.visual-preview{margin-top:16px;padding:10px;border:1px solid rgba(220,235,255,.18);border-radius:12px;background:rgba(255,255,255,.06)}
+.visual-result-image{display:block;width:100%;height:auto;max-height:620px;object-fit:contain;border-radius:8px;background:#0c1421}
+.visual-preview p{margin:9px 2px 2px;color:#dce8f6;font-size:11px}
+.visual-studio .btn.primary:disabled{opacity:.5;cursor:not-allowed}
 </style>
 </head>
 <body>
@@ -405,6 +420,16 @@ nav button[data-view="diretoria"],nav button[data-view="programacao"],nav button
   <div class="field"><label for="artifact-instructions">O que a IA deve criar?</label><textarea id="artifact-instructions" maxlength="12000" placeholder="Descreva o objetivo, o conteúdo, os dados disponíveis e o formato desejado."></textarea></div>
   <div class="field"><label for="artifact-format">Formato do arquivo</label><select id="artifact-format"><option value="docx">Word (.docx)</option><option value="pdf">PDF (.pdf)</option><option value="md">Markdown (.md)</option><option value="txt">Texto (.txt)</option><option value="csv">Planilha CSV (.csv)</option><option value="json">Dados JSON (.json)</option></select></div>
   <div class="actions"><button class="btn primary" id="generate-artifact">Criar arquivo com IA</button></div><div id="artifact-status" class="hint" role="status" aria-live="polite"></div>
+ </div>
+ <div class="panel visual-studio" id="visual-studio-panel">
+  <div class="view-head"><div><h3>Estúdio visual</h3><p>Crie conceitos de produtos, ambientes, interfaces e materiais de apresentação.</p></div><span class="tag">Gemini · opcional</span></div>
+  <div class="notice" id="visual-studio-status">A integração está preparada, mas permanece desativada. Nenhuma imagem será gerada ou cobrada até a ativação explícita no servidor.</div>
+  <div class="field"><label for="visual-title">Nome do conceito</label><input id="visual-title" maxlength="120" placeholder="Ex.: Casa inteligente IGNOVA XR"></div>
+  <div class="field"><label for="visual-prompt">Descrição visual</label><textarea id="visual-prompt" maxlength="6000" placeholder="Descreva o que deve aparecer, materiais, estilo, iluminação, perspectiva e nível de detalhe."></textarea></div>
+  <div class="field"><label for="visual-ratio">Formato da imagem</label><select id="visual-ratio"><option value="16:9">Paisagem · 16:9</option><option value="1:1">Quadrado · 1:1</option><option value="3:2">Paisagem · 3:2</option><option value="4:3">Paisagem · 4:3</option><option value="9:16">Vertical · 9:16</option><option value="3:4">Vertical · 3:4</option></select></div>
+  <div class="actions"><button class="btn primary" id="generate-visual" disabled>Gerar conceito visual</button></div>
+  <div id="visual-result" class="hint" role="status" aria-live="polite"></div>
+  <div id="visual-preview" class="visual-preview" hidden></div>
  </div>
  <div class="view-head" style="margin-top:22px"><div><h2 style="font-size:17px">Meus arquivos</h2><p>Documentos criados nesta instalação do Nexuscore.</p></div><button class="btn" id="load-artifacts">Atualizar</button></div>
  <div id="artifact-list" class="list"><div class="empty">Carregando arquivos...</div></div>
@@ -502,7 +527,7 @@ nav button[data-view="diretoria"],nav button[data-view="programacao"],nav button
 </section>
 <section class="view" id="view-config">
  <div class="view-head"><div><h2>Conexões e sistema</h2><p>Diagnóstico da API e acesso às funções administrativas.</p></div><button class="btn" id="run-diagnostic">Executar diagnóstico</button></div>
- <div class="status-grid"><div class="status-card"><small>API Nexuscore</small><strong id="api-state">Verificando...</strong></div><div class="status-card"><small>Inteligência principal</small><strong id="groq-state">Verificando Groq...</strong></div><div class="status-card"><small>Modelo de texto</small><strong id="text-model-state">—</strong></div><div class="status-card"><small>Modelo visual</small><strong id="vision-model-state">—</strong></div><div class="status-card"><small>Geração de imagens</small><strong>Não disponível na Groq API</strong></div></div>
+ <div class="status-grid"><div class="status-card"><small>API Nexuscore</small><strong id="api-state">Verificando...</strong></div><div class="status-card"><small>Inteligência principal</small><strong id="groq-state">Verificando Groq...</strong></div><div class="status-card"><small>Modelo de texto</small><strong id="text-model-state">—</strong></div><div class="status-card"><small>Modelo visual</small><strong id="vision-model-state">—</strong></div><div class="status-card"><small>Geração de imagens</small><strong id="image-generation-state">Integração opcional desativada</strong></div></div>
  <div class="panel"><h3>Acesso administrativo</h3><p class="muted" style="font-size:12px">Informe o token uma vez. O servidor cria uma sessão protegida por cookie, válida por 48 horas. O token não fica salvo no navegador nem acessível ao JavaScript.</p><div class="token-row"><input id="admin-token" type="password" autocomplete="current-password" placeholder="Token administrativo"><button class="btn" id="toggle-token">Mostrar</button><button class="btn primary" id="save-token">Entrar</button><button class="btn" id="logout-token">Sair</button></div><div id="token-status" class="hint"></div></div>
  <div class="panel" style="margin-top:14px"><h3>Diagnóstico detalhado</h3><div id="diagnostic-result" class="muted" style="font-size:13px">Execute o diagnóstico para verificar as conexões.</div></div>
  <div class="panel" style="margin-top:14px"><h3>Limites conhecidos do ambiente</h3><p class="muted" style="font-size:12px;margin-bottom:0">A Groq oferece análise visual, OCR e interpretação de imagens, mas sua API não gera imagens a partir de texto. O Nexuscore não usa outro provedor para geração de imagens. O serviço está no plano gratuito do Render. A persistência está configurada no Neon PostgreSQL; confira o estado da conexão no diagnóstico detalhado. Os perfis de Diretoria, Engenharia e Marketing usam instruções diferentes, mas ainda não formam uma cadeia multiagente autônoma.</p></div>
@@ -640,7 +665,7 @@ addComposerTools();
 function detailMessage(detail){if(typeof detail==="string")return detail;if(detail&&typeof detail==="object"){const bits=[detail.mensagem,...(detail.motivos||[]),detail.orientacao].filter(Boolean);return bits.join("\n")||JSON.stringify(detail);}return "O servidor retornou um erro sem explicação.";}
 const API_BASE=window.Capacitor?.isNativePlatform?.()?"https://nexuscore-1-ljbi.onrender.com":"";
 async function api(url,options={}){const response=await fetch(API_BASE+url,{...options,credentials:"include",headers:{...headers(options.body!==undefined),...(options.headers||{})}});const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{};}catch(e){data={detail:raw||"Resposta inválida do servidor."};}if(response.status===401){adminAuthenticated=false;const status=$("token-status");if(status)status.textContent="Sessão administrativa expirada ou inválida. Entre novamente.";}if(!response.ok)throw new Error(detailMessage(data.detail)||("Falha HTTP "+response.status));return data;}
-function showView(name){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+name));document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===name));if(name==="historico")loadHistory();if(name==="tarefas"){loadTasks();loadPlans();loadEngineeringProposals();}if(name==="memoria")loadMemory();if(name==="ideias")loadIdeas();if(name==="projeto")loadProjects();if(name==="arquivos")loadArtifacts();if(CHAT_TYPES.includes(name))restoreActiveConversation(name);}document.querySelectorAll("[data-open-view]").forEach(el=>el.addEventListener("click",()=>showView(el.dataset.openView)));
+function showView(name){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+name));document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===name));if(name==="historico")loadHistory();if(name==="tarefas"){loadTasks();loadPlans();loadEngineeringProposals();}if(name==="memoria")loadMemory();if(name==="ideias")loadIdeas();if(name==="projeto")loadProjects();if(name==="arquivos"){loadArtifacts();loadVisualStatus();}if(CHAT_TYPES.includes(name))restoreActiveConversation(name);}document.querySelectorAll("[data-open-view]").forEach(el=>el.addEventListener("click",()=>showView(el.dataset.openView)));
 document.querySelectorAll(".nav button").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
 function addBubble(chat,text,kind="assistant",meta=""){const empty=chat.querySelector(".welcome");if(empty)empty.remove();const el=document.createElement("div");el.className="bubble "+kind;el.textContent=text;if(meta){const m=document.createElement("small");m.className="meta";m.textContent=meta;el.appendChild(m);}chat.appendChild(el);chat.scrollTop=chat.scrollHeight;return el;}
 function renderAssistantText(target,raw){
@@ -773,6 +798,44 @@ async function loadArtifacts(){
   data.items.forEach(item=>{const card=document.createElement("article");card.className="item";const title=document.createElement("strong");title.textContent=item.title||item.filename;const meta=document.createElement("small");meta.textContent=(item.format||"arquivo").toUpperCase()+" · "+Math.max(1,Math.round((item.size||0)/1024))+" KB · "+(item.created_at||"");const action=document.createElement("button");action.type="button";action.className="btn primary";action.textContent="Baixar arquivo";action.addEventListener("click",()=>downloadArtifact(item.id,item.filename,action));card.append(title,meta,action);box.appendChild(card);});
  }catch(error){box.innerHTML="";const n=document.createElement("div");n.className="notice error";n.textContent=error.message;box.appendChild(n);}
 }
+async function loadVisualStatus(){
+ const status=$("visual-studio-status"),button=$("generate-visual");
+ if(!status||!button)return;
+ try{
+  const data=await api("/api/imagens/status");
+  const cost=Number(data.estimated_cost_usd||0).toFixed(4);
+  status.textContent=data.enabled
+   ?"Integração ativa · "+data.model+" · 1K · custo estimado por imagem: US$ "+cost+". Cada geração exige um clique explícito."
+   :(data.configured?"Chave detectada, mas a geração continua desativada por segurança.":"Integração preparada, sem chave configurada e desativada. Nenhuma cobrança ocorre.");
+  button.disabled=!data.enabled;
+ }catch(error){
+  status.textContent=error.message.includes("não autorizado")||error.message.includes("token")
+   ?"Entre na sessão administrativa para consultar e usar o Estúdio visual."
+   :"Não foi possível consultar o Estúdio visual: "+error.message;
+  button.disabled=true;
+ }
+}
+async function generateVisual(){
+ const title=$("visual-title").value.trim(),prompt=$("visual-prompt").value.trim(),ratio=$("visual-ratio").value;
+ const status=$("visual-result"),button=$("generate-visual"),preview=$("visual-preview");
+ if(!title||prompt.length<20){status.textContent="Informe o nome e uma descrição visual com pelo menos 20 caracteres.";return;}
+ button.disabled=true;button.textContent="Gerando...";
+ status.textContent="Solicitação enviada. A geração pode levar alguns segundos.";
+ preview.hidden=true;preview.replaceChildren();
+ try{
+  const data=await api("/api/imagens/gerar",{method:"POST",body:JSON.stringify({titulo:title,prompt,aspect_ratio:ratio})});
+  const response=await fetch(API_BASE+data.url,{credentials:"include"});
+  if(!response.ok)throw new Error("A imagem foi salva, mas a prévia não pôde ser carregada.");
+  const blob=await response.blob(),objectUrl=URL.createObjectURL(blob),img=document.createElement("img");
+  img.src=objectUrl;img.alt=title;img.loading="lazy";img.className="visual-result-image";
+  preview.appendChild(img);preview.hidden=false;
+  const meta=document.createElement("p");meta.textContent=data.filename+" · "+data.modelo+" · custo estimado: US$ "+Number(data.custo_estimado_usd||0).toFixed(4);preview.appendChild(meta);
+  status.textContent="Conceito visual gerado e salvo no banco de arquivos. ID #"+data.artifact_id+".";
+  $("visual-title").value="";
+ }catch(error){status.textContent=error.message;}
+ finally{button.disabled=false;button.textContent="Gerar conceito visual";await loadVisualStatus();}
+}
+$("generate-visual")?.addEventListener("click",generateVisual);
 async function downloadArtifact(id,filename,button){
  const old=button.textContent;button.disabled=true;button.textContent="Preparando...";
  try{const response=await fetch(API_BASE+"/api/arquivos/"+id+"/download",{headers:headers()});if(!response.ok){let detail="Não foi possível baixar o arquivo.";try{const d=await response.json();detail=detailMessage(d.detail)||detail;}catch(e){}throw new Error(detail);}
@@ -797,7 +860,7 @@ async function saveAdminToken(){
   const data=await api("/api/auth/login",{method:"POST",body:JSON.stringify({token})});
   adminAuthenticated=!!data.authenticated;$("admin-token").value="";
   status.textContent="Sessão ativa por 48 horas. Expira em "+new Date(data.expires_at*1000).toLocaleString("pt-BR")+".";
-  await runDiagnostic();await refreshProjectSelectors();await loadDashboard();await loadEngineeringProposals();
+  await runDiagnostic();await refreshProjectSelectors();await loadDashboard();await loadEngineeringProposals();await loadVisualStatus();
  }catch(error){adminAuthenticated=false;status.textContent=error.message;}
  finally{button.disabled=false;}
 }
@@ -815,7 +878,7 @@ async function checkAdminSession(){
 $("save-token").addEventListener("click",saveAdminToken);
 $("logout-token").addEventListener("click",logoutAdminSession);
 $("toggle-token").addEventListener("click",()=>{$("admin-token").type=$("admin-token").type==="password"?"text":"password";$("toggle-token").textContent=$("admin-token").type==="password"?"Mostrar":"Ocultar";});
-async function health(){try{const d=await api("/api/saude");$("health-label").textContent="API online";$("health-dot").className="dot ok";$("api-state").textContent="Online · v"+(d.versao||"?");$("groq-state").textContent=d.provedores_configurados?.groq?"Ativa · provedor único":"Chave ausente";$("text-model-state").textContent=d.modelo_principal||"Padrão Groq";$("vision-model-state").textContent=d.modelo_vision||"Modelo visual Groq";}catch(e){$("health-label").textContent="API indisponível";$("health-dot").className="dot bad";$("api-state").textContent="Indisponível";$("diagnostic-result").textContent=e.message;}}
+async function health(){try{const d=await api("/api/saude");$("health-label").textContent="API online";$("health-dot").className="dot ok";$("api-state").textContent="Online · v"+(d.versao||"?");$("groq-state").textContent=d.provedores_configurados?.groq?"Ativa · provedor principal":"Chave ausente";$("text-model-state").textContent=d.modelo_principal||"Padrão Groq";$("vision-model-state").textContent=d.modelo_vision||"Modelo visual Groq";if($("image-generation-state"))$("image-generation-state").textContent=d.geracao_visual?.enabled?"Ativa · "+(d.geracao_visual.model||"Gemini"):"Preparada · desativada";}catch(e){$("health-label").textContent="API indisponível";$("health-dot").className="dot bad";$("api-state").textContent="Indisponível";$("diagnostic-result").textContent=e.message;}}
 function formatStorageDiagnostic(info){
  if(!info||typeof info!=="object")return "Banco: não informado pela API.";
  const engine=String(info.engine||"desconhecido").toUpperCase();

@@ -15,7 +15,7 @@ DB_PATH = os.getenv("DATABASE_PATH") or os.getenv("DB_PATH") or str(
     Path(__file__).resolve().parent.parent / "data" / "nexuscore.db"
 )
 SQLITE_TIMEOUT_SECONDS = 30
-_ID_TABLES = {"conversations", "ideas", "projects", "artifacts", "email_log", "shared_memory", "department_tasks", "work_plans", "work_plan_items"}
+_ID_TABLES = {"conversations", "ideas", "projects", "artifacts", "email_log", "shared_memory", "department_tasks", "work_plans", "work_plan_items", "engineering_proposals"}
 
 
 def _database_url():
@@ -215,6 +215,15 @@ def initialize():
                 title TEXT NOT NULL, description TEXT NOT NULL,
                 assigned_department TEXT NOT NULL, priority TEXT NOT NULL DEFAULT 'media',
                 position INTEGER NOT NULL DEFAULT 0)""",
+            """CREATE TABLE IF NOT EXISTS engineering_proposals (
+                id BIGSERIAL PRIMARY KEY, objective TEXT NOT NULL, summary TEXT NOT NULL,
+                diff TEXT NOT NULL, sources_json TEXT NOT NULL, tests_json TEXT NOT NULL,
+                risks_json TEXT NOT NULL, model TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'aguardando_revisao', decision_note TEXT NOT NULL DEFAULT '',
+                decided_by TEXT, decided_at TIMESTAMPTZ,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
+            "CREATE INDEX IF NOT EXISTS idx_engineering_proposals_status ON engineering_proposals(status, created_at)",
             "ALTER TABLE work_plan_items ADD COLUMN IF NOT EXISTS weight DOUBLE PRECISION NOT NULL DEFAULT 2",
             "CREATE INDEX IF NOT EXISTS idx_conversations_created_at ON conversations(created_at)",
             "CREATE INDEX IF NOT EXISTS idx_conversations_thread ON conversations(conversation_id)",
@@ -339,6 +348,15 @@ def initialize():
             assigned_department TEXT NOT NULL, priority TEXT NOT NULL DEFAULT 'media',
             position INTEGER NOT NULL DEFAULT 0,
             FOREIGN KEY(plan_id) REFERENCES work_plans(id))""")
+        db.execute("""CREATE TABLE IF NOT EXISTS engineering_proposals (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, objective TEXT NOT NULL, summary TEXT NOT NULL,
+            diff TEXT NOT NULL, sources_json TEXT NOT NULL, tests_json TEXT NOT NULL,
+            risks_json TEXT NOT NULL, model TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'aguardando_revisao', decision_note TEXT NOT NULL DEFAULT '',
+            decided_by TEXT, decided_at TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_engineering_proposals_status ON engineering_proposals(status, created_at)")
         plan_item_columns = {row["name"] for row in db.execute("PRAGMA table_info(work_plan_items)").fetchall()}
         if "weight" not in plan_item_columns:
             db.execute("ALTER TABLE work_plan_items ADD COLUMN weight REAL NOT NULL DEFAULT 2")
@@ -1393,3 +1411,69 @@ def artifact(artifact_id):
     with connection() as db:
         row = db.execute("SELECT * FROM artifacts WHERE id=?", (int(artifact_id),)).fetchone()
     return dict(row) if row else None
+
+
+def save_engineering_proposal(objective, summary, diff, sources_json, tests_json, risks_json, model=""):
+    """Persiste uma proposta validada aguardando decisão explícita da Diretoria."""
+    with connection() as db:
+        cur = db.execute(
+            """INSERT INTO engineering_proposals
+               (objective, summary, diff, sources_json, tests_json, risks_json, model)
+               VALUES(?,?,?,?,?,?,?)""",
+            (str(objective)[:8000], str(summary)[:4000], str(diff)[:16000],
+             str(sources_json)[:12000], str(tests_json)[:12000],
+             str(risks_json)[:12000], str(model)[:200]),
+        )
+        return cur.lastrowid
+
+
+def engineering_proposals(limit=50, status=None):
+    """Lista propostas persistidas, mais recentes primeiro."""
+    bounded_limit = max(1, min(int(limit), 100))
+    with connection() as db:
+        if status:
+            rows = db.execute(
+                """SELECT id, objective, summary, diff, sources_json, tests_json,
+                          risks_json, model, status, decision_note, decided_by,
+                          decided_at, created_at, updated_at
+                   FROM engineering_proposals WHERE status=?
+                   ORDER BY id DESC LIMIT ?""",
+                (str(status), bounded_limit),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                """SELECT id, objective, summary, diff, sources_json, tests_json,
+                          risks_json, model, status, decision_note, decided_by,
+                          decided_at, created_at, updated_at
+                   FROM engineering_proposals ORDER BY id DESC LIMIT ?""",
+                (bounded_limit,),
+            ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def engineering_proposal(proposal_id):
+    with connection() as db:
+        row = db.execute(
+            """SELECT id, objective, summary, diff, sources_json, tests_json,
+                      risks_json, model, status, decision_note, decided_by,
+                      decided_at, created_at, updated_at
+               FROM engineering_proposals WHERE id=?""",
+            (int(proposal_id),),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def decide_engineering_proposal(proposal_id, decision, note="", actor="ceo"):
+    """Registra uma única decisão; não aplica o diff nem cria branch/PR."""
+    allowed = {"aprovada_para_proxima_etapa", "rejeitada"}
+    if decision not in allowed:
+        raise ValueError("Decisão de proposta inválida.")
+    with connection() as db:
+        cur = db.execute(
+            """UPDATE engineering_proposals
+               SET status=?, decision_note=?, decided_by=?, decided_at=CURRENT_TIMESTAMP,
+                   updated_at=CURRENT_TIMESTAMP
+               WHERE id=? AND status='aguardando_revisao'""",
+            (decision, str(note or "")[:2000], str(actor or "ceo")[:80], int(proposal_id)),
+        )
+        return cur.rowcount == 1

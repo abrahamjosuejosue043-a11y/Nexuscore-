@@ -31,7 +31,10 @@ class SimulationError(ValueError):
 def _number(value: Any, field: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise SimulationError(f"Valor numérico inválido: {field}.")
-    result = float(value)
+    try:
+        result = float(value)
+    except (OverflowError, ValueError) as exc:
+        raise SimulationError(f"Valor fora do limite permitido: {field}.") from exc
     if not math.isfinite(result) or abs(result) > MAX_ABSOLUTE_VALUE:
         raise SimulationError(f"Valor fora do limite permitido: {field}.")
     return result
@@ -105,7 +108,7 @@ def normalize_simulation_model(payload: Any) -> dict[str, Any]:
             raise SimulationError("Regra de simulação inválida.")
         target = _key(item.get("alvo"), f"regras[{index}].alvo")
         operation = item.get("operacao")
-        if target not in initial_state or operation not in _OPERATIONS:
+        if target not in initial_state or not isinstance(operation, str) or operation not in _OPERATIONS:
             raise SimulationError(f"Alvo ou operação não permitida na regra {index + 1}.")
         source = item.get("origem")
         literal = item.get("valor")
@@ -126,7 +129,7 @@ def normalize_simulation_model(payload: Any) -> dict[str, Any]:
                 raise SimulationError("Condição de regra inválida.")
             variable = _key(condition.get("variavel"), f"regras[{index}].condicao.variavel")
             comparator = condition.get("operador")
-            if variable not in available_keys or comparator not in _COMPARATORS:
+            if variable not in available_keys or not isinstance(comparator, str) or comparator not in _COMPARATORS:
                 raise SimulationError(f"Condição não permitida na regra {index + 1}.")
             normalized_rule["condicao"] = {
                 "variavel": variable,

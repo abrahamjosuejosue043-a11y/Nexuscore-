@@ -555,6 +555,7 @@ nav button[data-view="diretoria"],nav button[data-view="programacao"],nav button
 </main></div>
 <div class="footer">Nexuscore AI · Interface operacional · Não compartilhe chaves de API ou senhas no chat.</div>
 </div>
+<div class="image-lightbox" id="image-lightbox" role="dialog" aria-modal="true" aria-label="Visualização da imagem" aria-hidden="true"><button type="button" id="image-lightbox-close">Fechar ✕</button><img id="image-lightbox-image" alt="Imagem ampliada"></div>
 <script>
 const $=id=>document.getElementById(id);
 const CHAT_TYPES=["geral","diretoria","programacao","publicidade"];
@@ -1524,5 +1525,4 @@ window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();ins
 $("install-app").addEventListener("click",async()=>{if(!installPrompt){alert("No Chrome, abra o menu ⋮ e escolha Instalar aplicativo ou Adicionar à tela inicial.");return;}installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;$("install-banner").classList.remove("show");});
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(()=>{}));}
 </script>
-<div class="image-lightbox" id="image-lightbox" role="dialog" aria-modal="true" aria-label="Visualização da imagem" aria-hidden="true"><button type="button" id="image-lightbox-close">Fechar ✕</button><img id="image-lightbox-image" alt="Imagem ampliada"></div>
 </body></html>

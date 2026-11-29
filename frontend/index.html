@@ -950,6 +950,64 @@ body.drawer-open .sidebar{transform:translate3d(0,0,0)!important}
 @media(max-width:650px){.factory-grid{grid-template-columns:1fr}.factory-hero{padding:16px}.factory-hero h3{font-size:19px}}
 
 
+
+
+/* Nexuscore simplificado: navegação estável e rolagem correta em Android/WebView. */
+html,body{width:100%;height:100%;min-height:100%;overflow:hidden}
+.shell{height:100vh;height:100dvh;min-height:0;overflow:hidden}
+.topbar{flex:0 0 68px;min-height:68px;margin:0;padding-inline:clamp(8px,2vw,22px)}
+.layout{display:flex;flex:1 1 auto;width:100%;height:auto;min-height:0;overflow:hidden}
+.workspace{display:block;flex:1 1 auto;width:100%;height:100%;min-width:0;min-height:0;padding:0;overflow:hidden}
+.view{display:none;width:100%;height:100%;min-width:0;min-height:0;margin:0}
+.view.active{display:flex;flex-direction:column;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+#view-geral.view.active{display:flex;overflow:hidden}
+#view-geral .chat-shell{min-height:0}
+#view-programacao .chat-shell,#view-publicidade .chat-shell{display:flex;flex:1 1 auto;min-height:0;overflow:hidden}
+#view-programacao .chat,#view-publicidade .chat{flex:1 1 auto;height:auto;min-height:180px;max-height:none;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#view-programacao .composer,#view-publicidade .composer{flex:0 0 auto}
+.sidebar .nav{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-flow:row;overflow:visible}
+.sidebar .nav button{width:100%;min-height:46px;white-space:normal;justify-content:flex-start}
+@media(max-width:850px){
+ html,body{height:100%;overflow:hidden}
+ .shell{height:100vh;height:100dvh;padding:0;overflow:hidden}
+ .topbar{flex-basis:60px;min-height:60px;padding:0 9px;gap:7px}
+ .layout{height:auto;min-height:0;flex:1 1 auto;overflow:hidden}
+ .workspace{height:100%;min-height:0;overflow:hidden}
+ .view.active{height:100%;min-height:0;overflow-x:hidden;overflow-y:auto;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+ #view-geral.view.active{overflow:hidden;padding-bottom:0}
+ #view-geral .chat-shell{height:100%;min-height:0}
+ #view-geral .chat{min-height:0;scrollbar-gutter:auto;scroll-behavior:auto}
+ #view-programacao .chat-shell,#view-publicidade .chat-shell{height:100%;min-height:0}
+ #view-programacao .chat,#view-publicidade .chat{min-height:0;padding:12px 10px;scroll-behavior:auto}
+ .sidebar{position:fixed!important;inset:0 auto 0 0!important;width:min(320px,88vw)!important;height:100vh!important;height:100dvh!important;max-height:none!important;padding:max(18px,env(safe-area-inset-top)) 13px max(16px,env(safe-area-inset-bottom))!important;overflow-x:hidden!important;overflow-y:auto!important;display:flex!important;flex-direction:column!important;transform:translate3d(-105%,0,0)!important;will-change:transform}
+ body.drawer-open .sidebar{transform:translate3d(0,0,0)!important}
+ .sidebar .nav{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:5px!important;width:100%!important;overflow:visible!important}
+ .sidebar .nav button{display:flex!important;width:100%!important;min-height:46px!important;flex:0 0 auto!important;white-space:normal!important}
+ .sidebar .nav-label,.sidebar .side-foot{display:block!important}
+ .drawer-backdrop{position:fixed;inset:0;width:100%;height:100%;backdrop-filter:none!important}
+ .chat-toolbar{flex:0 0 auto}
+ .view-head{flex-wrap:wrap}
+}
+@media(max-width:600px){
+ .brand span{display:none}
+ .brand strong{font-size:12px!important;letter-spacing:.1em!important}
+ .top-actions{gap:3px}
+ .top-actions .status-pill{max-width:92px;overflow:hidden;white-space:nowrap}
+ #refresh-health{width:34px;min-width:34px;overflow:hidden;font-size:0;padding:0}
+ #refresh-health:after{content:"↻";font-size:17px}
+ .chat-shell{border-radius:0!important}
+ #view-geral .chat-toolbar{min-height:46px;padding:5px 9px}
+ #view-geral .chat{padding:10px 9px 12px;gap:9px}
+ #view-geral .composer{padding:7px 8px max(5px,env(safe-area-inset-bottom));gap:6px}
+ #view-geral .composer>textarea{min-height:48px;max-height:116px;font-size:14px}
+ #view-geral .composer-tools{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain}
+ #view-geral .tool-btn{flex:0 0 42px;width:42px;height:42px;min-width:42px;min-height:42px}
+ #view-geral .composer>.send{width:42px;height:42px;min-width:42px;min-height:42px}
+ .view-head{padding-inline:10px}
+}
+@supports not (height:100dvh){.shell,.sidebar{height:100vh}}
+@media(prefers-reduced-motion:reduce){.sidebar{transition:none!important;will-change:auto}}
+
 </style>
 </head>
 <body>
@@ -965,26 +1023,22 @@ body.drawer-open .sidebar{transform:translate3d(0,0,0)!important}
 <aside class="sidebar" id="ceo-drawer" aria-label="Painel de navegação">
  <div class="nav-label">Espaço de trabalho</div>
  <nav class="nav" aria-label="Navegação principal">
-  <button data-view="dashboard"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.8"/><rect x="13" y="3" width="8" height="5" rx="1.8"/><rect x="13" y="10" width="8" height="11" rx="1.8"/><rect x="3" y="13" width="8" height="8" rx="1.8"/></svg></span>Painel do CEO</button><button class="active" data-view="geral"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11h8M8 14h5"/></svg></span>Nexuscore</button>
-  <button data-view="diretoria"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.5"/></svg></span>Diretoria</button>
-  <button data-view="programacao"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-5 4 5 4M16 8l5 4-5 4M14 4l-4 16"/></svg></span>Engenharia</button><button data-view="arquivos"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10Z"/><path d="M13 3v7h7M8 14h8M8 17h6"/></svg></span>Arquivos</button>
-  <button data-view="publicidade"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14V9a2 2 0 0 1 2-2h3l9-4v17l-9-4H6a2 2 0 0 1-2-2Z"/><path d="m8 16 2 5h4l-3-5M21 9v5"/></svg></span>Marketing</button>
-  <button data-view="projeto"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4V2h8v2M7 9h10M7 13h6M7 17h4"/></svg></span>Projetos</button>
-  <button data-view="fabrica"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4m0 10v4M3 12h4m10 0h4M5.6 5.6l2.8 2.8m7.2 7.2 2.8 2.8m0-12.8-2.8 2.8m-7.2 7.2-2.8 2.8"/><circle cx="12" cy="12" r="4"/></svg></span>Fábrica de Produtos</button>
-  <button data-view="tarefas"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg></span>Execução</button>
-  <button data-view="historico"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2M4 5l2 2"/></svg></span>Conversas</button>
-  <button data-view="memoria"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>Memória compartilhada</button>
-  <button data-view="ideias"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 22h4M8.5 14.5A7 7 0 1 1 15.5 14.5c-.9.7-1.5 1.6-1.5 2.5h-4c0-.9-.6-1.8-1.5-2.5Z"/><path d="M12 3v2M4.9 5.9l1.4 1.4M19.1 5.9l-1.4 1.4"/></svg></span>Banco de ideias</button>
-  <button data-view="email"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span>E-mail</button>
-  <button data-view="config"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1 1.2.9-1.2 2.1-1.5-.5a8 8 0 0 1-1.6.9l-.3 1.5h-2.4l-.3-1.5a8 8 0 0 1-1.7-.9l-1.4.5-1.2-2.1 1.2-.9a7 7 0 0 1 0-1.9l-1.2-.9 1.2-2.1 1.5.5a8 8 0 0 1 1.6-.9l.3-1.5h2.4l.3 1.5a8 8 0 0 1 1.7.9l1.4-.5 1.2 2.1-1.2.9a7 7 0 0 1 0 1.9Z"/></svg></span>Conexões</button>
+  <button class="active" data-view="geral"><span class="ico">◈</span>Nexuscore</button>
+  <button data-view="programacao"><span class="ico">⌘</span>Engenharia</button>
+  <button data-view="publicidade"><span class="ico">✳</span>Marketing</button>
+  <button data-view="fabrica"><span class="ico">✧</span>Fábrica de Produtos</button>
+  <button data-view="projeto"><span class="ico">▤</span>Projetos</button>
+  <button data-view="arquivos"><span class="ico">▧</span>Arquivos</button>
+  <button data-view="historico"><span class="ico">◷</span>Conversas</button>
+  <button data-view="config"><span class="ico">⚙</span>Acesso e sistema</button>
  </nav>
  <div class="side-foot">Nexuscore AI · Ambiente de produção<br>Os recursos externos dependem das credenciais configuradas.</div>
 </aside>
 <main class="workspace">
 <section class="view" id="view-dashboard"><div class="dashboard-head"><div><div class="eyebrow">Gestão executiva</div><h2>Painel do CEO</h2><p id="dashboard-date">Visão consolidada da Ignova XR e do Nexuscore</p></div><button class="btn" id="refresh-dashboard">Atualizar painel</button></div><div class="dashboard-grid"><div class="metric-card"><small>Conversas</small><strong id="metric-messages">—</strong><span>Assuntos organizados</span></div><div class="metric-card"><small>Projetos ativos</small><strong id="metric-projects">—</strong><span>Em acompanhamento</span></div><div class="metric-card"><small>Ideias</small><strong id="metric-ideas">—</strong><span>Banco de ideias</span></div><div class="metric-card"><small>Plataforma</small><strong id="metric-health">—</strong><span id="metric-provider">Verificando</span></div></div><div class="panel"><h3>Seus agentes</h3><p class="muted">Acesse cada área de trabalho.</p><div class="agent-cards"><div class="agent-card" data-open-view="diretoria"><strong>Diretoria</strong><p>Estratégia, prioridades e decisões.</p><span>Abrir agente →</span></div><div class="agent-card" data-open-view="programacao"><strong>Engenharia</strong><p>Programação e validação técnica.</p><span>Abrir agente →</span></div><div class="agent-card" data-open-view="publicidade"><strong>Marketing</strong><p>Marca, campanhas e crescimento.</p><span>Abrir agente →</span></div></div></div><div class="panel ceo-management-panel"><h3>Gestão do CEO</h3><p class="muted">Acesse projetos, execução, memória, relatórios e configurações em um único lugar.</p><div class="quick-actions ceo-management-actions"><button data-open-view="projeto">Projetos e aprovações</button><button data-open-view="tarefas">Execução e departamentos</button><button data-open-view="historico">Conversas e histórico</button><button data-open-view="memoria">Memória compartilhada</button><button data-open-view="ideias">Banco de ideias</button><button data-open-view="arquivos">Relatórios e arquivos</button><button data-open-view="email">Central de e-mail</button><button data-open-view="config">Conexões e integrações</button></div></div><div class="dashboard-columns"><div class="panel"><h3>Acesso rápido</h3><div class="quick-actions"><button data-open-view="geral">Conversar com Nexuscore</button><button data-open-view="projeto">Projetos</button><button data-open-view="ideias">Registrar ideia</button><button data-open-view="historico">Histórico</button></div></div><div class="panel"><h3>Atividade recente</h3><div id="dashboard-activity" class="list"><div class="empty">Carregando...</div></div></div></div></section><section class="view active" id="view-geral">
- <div class="view-head"><div><h2>Converse com o Nexuscore</h2><p>Descreva o resultado que deseja. A Diretoria organiza o trabalho e encaminha as próximas etapas.</p></div><span class="tag">Agente central</span></div>
+ <div class="view-head"><div><h2>Converse com o Nexuscore</h2><p>Descreva o resultado que deseja. O Nexuscore entende o objetivo, coordena Engenharia e Marketing e acompanha as entregas.</p></div><span class="tag">Agente central</span></div>
  <div class="chat-shell"><div class="chat-toolbar"><div class="agent-meta"><div class="agent-avatar">N</div><div><strong>Nexuscore · Assistente central</strong><small>Um único ponto de entrada para todos os departamentos</small></div></div><button class="btn" data-new-chat="geral" type="button">Nova conversa</button></div>
- <div class="chat" id="chat-geral"><div class="welcome"><div class="welcome-icon">◈</div><h3>O que precisamos realizar?</h3><div>Explique seu objetivo em linguagem natural. Quando disser para executar, a Diretoria cria o plano e encaminha as tarefas automaticamente para o projeto aprovado.</div></div></div>
+ <div class="chat" id="chat-geral"><div class="welcome"><div class="welcome-icon">◈</div><h3>O que precisamos realizar?</h3><div>Explique o resultado desejado. O Nexuscore organiza o trabalho, cria o projeto quando necessário e distribui as etapas automaticamente.</div></div></div>
  <form class="composer" data-chat="geral"><textarea id="texto-geral" rows="1" placeholder="Descreva o resultado que você quer alcançar..." aria-label="Mensagem para o Nexuscore"></textarea><button class="send" type="submit">Enviar ↗</button></form><div class="hint">Enter envia · Shift + Enter cria uma nova linha</div></div>
 </section>
 <section class="view" id="view-diretoria">
@@ -1261,7 +1315,19 @@ addComposerTools();
 function detailMessage(detail){if(typeof detail==="string")return detail;if(detail&&typeof detail==="object"){const bits=[detail.mensagem,...(detail.motivos||[]),detail.orientacao].filter(Boolean);return bits.join("\n")||JSON.stringify(detail);}return "O servidor retornou um erro sem explicação.";}
 const API_BASE=window.Capacitor?.isNativePlatform?.()?"https://nexuscore-1-ljbi.onrender.com":"";
 async function api(url,options={}){const response=await fetch(API_BASE+url,{...options,credentials:"include",headers:{...headers(options.body!==undefined),...(options.headers||{})}});const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{};}catch(e){data={detail:raw||"Resposta inválida do servidor."};}if(response.status===401){adminAuthenticated=false;const status=$("token-status");if(status)status.textContent="Sessão administrativa expirada ou inválida. Entre novamente.";}if(!response.ok)throw new Error(detailMessage(data.detail)||("Falha HTTP "+response.status));return data;}
-function showView(name){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+name));document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===name));if(name==="historico")loadHistory();if(name==="tarefas"){loadTasks();loadPlans();loadEngineeringProposals();}if(name==="memoria")loadMemory();if(name==="ideias")loadIdeas();if(name==="projeto")loadProjects();if(name==="fabrica"){}if(name==="arquivos"){loadArtifacts();loadVisualStatus();}if(CHAT_TYPES.includes(name))restoreActiveConversation(name);}document.querySelectorAll("[data-open-view]").forEach(el=>el.addEventListener("click",()=>showView(el.dataset.openView)));
+function showView(name){
+ const target=$("view-"+name);
+ if(!target){name="geral";}
+ document.querySelectorAll(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));
+ document.querySelectorAll(".sidebar .nav button").forEach(button=>button.classList.toggle("active",button.dataset.view===name));
+ const active=$("view-"+name);
+ if(active)active.scrollTop=0;
+ if(typeof setDrawerOpen==="function")setDrawerOpen(false);
+ if(name==="historico")loadHistory();
+ if(name==="projeto")loadProjects();
+ if(name==="arquivos"){loadArtifacts();loadVisualStatus();}
+ if(CHAT_TYPES.includes(name))restoreActiveConversation(name);
+}document.querySelectorAll("[data-open-view]").forEach(el=>el.addEventListener("click",()=>showView(el.dataset.openView)));
 document.querySelectorAll(".nav button").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
 $("image-lightbox-close")?.addEventListener("click",closeImageLightbox);$("image-lightbox")?.addEventListener("click",event=>{if(event.target.id==="image-lightbox")closeImageLightbox();});document.addEventListener("keydown",event=>{if(event.key==="Escape")closeImageLightbox();});
 function addBubble(chat,text,kind="assistant",meta=""){const empty=chat.querySelector(".welcome");if(empty)empty.remove();const el=document.createElement("div");el.className="bubble "+kind;el.textContent=text;if(meta){const m=document.createElement("small");m.className="meta";m.textContent=meta;el.appendChild(m);}chat.appendChild(el);chat.scrollTop=chat.scrollHeight;return el;}

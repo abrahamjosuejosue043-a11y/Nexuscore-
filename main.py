@@ -31,7 +31,7 @@ from io import BytesIO
 from html import escape as html_escape
 from collections import OrderedDict, deque
 from threading import Lock
-from typing import Optional
+from typing import Any, Optional
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -58,6 +58,9 @@ from backend.marketing_artwork import MarketingArtworkError, compose_marketing_a
 from backend.engineering_visuals import render_engineering_diagram
 from backend.product_factory import (
     build_product_blueprint_prompt, normalize_product_blueprint,
+)
+from backend.simulation_engine import (
+    SimulationError, normalize_simulation_model, run_simulation,
 )
 
 
@@ -234,6 +237,12 @@ class ImageGenerationRequest(BaseModel):
 class ProductBlueprintRequest(BaseModel):
     ideia: str = Field(..., min_length=20, max_length=8000)
     projeto_id: Optional[int] = Field(default=None, ge=1)
+
+
+class ProductSimulationRunRequest(BaseModel):
+    modelo: dict
+    passos: int = Field(default=120, ge=0, le=500)
+    parametros: dict[str, Any] = Field(default_factory=dict)
 
 
 class EmailRequest(BaseModel):
@@ -2482,6 +2491,48 @@ async def fabricar_blueprint_produto(
         "codigo_executado": False,
         "integracoes_externas_ativas": False,
         "blueprint": blueprint,
+    }
+
+
+
+@app.post("/api/fabrica/simulacao/executar")
+async def executar_simulacao_produto(
+    request: ProductSimulationRunRequest,
+    x_admin_token: Optional[str] = Header(default=None),
+):
+    """Executa um modelo declarativo validado, sem código arbitrário ou efeitos externos."""
+    require_admin_token(x_admin_token)
+    try:
+        model = normalize_simulation_model(request.modelo)
+        result = run_simulation(model, steps=request.passos, parameters=request.parametros)
+    except SimulationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    artifact_payload = {
+        "tipo": "resultado_simulacao",
+        "criado_em": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "modelo": model,
+        "resultado": result,
+    }
+    safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "-", model["titulo"]).strip("-_").lower()[:48] or "simulacao"
+    filename = f"simulacao-{safe_name}.json"
+    try:
+        artifact_id = storage.save_artifact(
+            f"Simulação — {model['titulo']}",
+            filename,
+            "json",
+            "application/json; charset=utf-8",
+            (json.dumps(artifact_payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+        )
+    except Exception as exc:
+        logger.exception("Falha ao persistir resultado da simulação.")
+        raise HTTPException(status_code=500, detail="A simulação foi calculada, mas o resultado não pôde ser salvo.") from exc
+
+    return {
+        "status": "simulacao_concluida_e_salva",
+        "artifact_id": artifact_id,
+        "url": f"/api/arquivos/{artifact_id}/download",
+        "resultado": result,
     }
 
 

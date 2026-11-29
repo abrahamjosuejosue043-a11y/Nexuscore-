@@ -1052,7 +1052,7 @@ def is_explicit_image_generation_request(text: str) -> bool:
     )
     image_subject = (
         r"\b(?:imagem|imagens|foto|fotografia|figura|ilustracao|desenho|"
-        r"arte|logo|logotipo|icone|render|image|images|picture|photo|"
+        r"artes?|logo|logotipo|icone|render|image|images|picture|photo|"
         r"illustration|artwork|icon|imagen|imagenes|dibujo)\b"
     )
     if re.search(creation_intent, normalized) and (

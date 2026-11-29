@@ -37,7 +37,7 @@ _DEPARTMENT_DIRECTIONS = {
         "genérica. Não invente nomes de serviços, tecnologias ou código como fatos."
     ),
     "publicidade": (
-        "Atue como diretor criativo de uma agência de publicidade de alto nível. "
+        "Atue como diretor criativo de campanhas e crescimento em uma agência de publicidade de alto nível. "
         "Transforme o pedido curto em uma campanha visual com ideia central memorável, "
         "conceito criativo, gancho visual, composição editorial ousada e acabamento "
         "profissional. Não produza apenas um fundo genérico com um painel de texto. "
@@ -131,7 +131,7 @@ def compose_visual_prompt(plan: dict, original_request: str) -> str:
         "materials, refined lighting, rich but controlled detail and professional "
         "composition. Avoid generic stock-photo aesthetics, template layouts, random "
         "floating icons, repetitive centered compositions and visual clichés. "
-        "Preserve the exact requested subject and essential relationships."
+        "Preserve the user's requested subject and essential relationships exactly."
     )
     composed = " ".join(part for part in (final_prompt, art_direction, quality) if part)
     if len(composed) > MAX_PROVIDER_PROMPT_CHARS:

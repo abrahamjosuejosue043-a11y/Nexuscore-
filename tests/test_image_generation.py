@@ -22,6 +22,14 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertTrue(is_explicit_image_generation_request("Pode criar uma imagem de uma casa inteligente?"))
         self.assertTrue(is_explicit_image_generation_request("Gere um logotipo minimalista para a empresa"))
 
+    def test_natural_portuguese_image_requests_are_routed_to_visual_provider(self):
+        self.assertTrue(is_explicit_image_generation_request("Quero uma imagem de um leão com armadura dourada diante de um castelo"))
+        self.assertTrue(is_explicit_image_generation_request("Faz uma foto de uma casa moderna na praia"))
+        self.assertTrue(is_explicit_image_generation_request("Desenha um dragão azul voando sobre uma montanha"))
+
+    def test_natural_spanish_image_request_is_routed_to_visual_provider(self):
+        self.assertTrue(is_explicit_image_generation_request("Quiero una imagen de un caballo negro en un bosque"))
+
     def test_standalone_english_visual_prompt_is_routed_to_image_provider(self):
         prompt = (
             "Futuristic night cityscape with towering skyscrapers illuminated "

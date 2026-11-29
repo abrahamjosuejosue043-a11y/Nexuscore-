@@ -48,7 +48,10 @@ from backend.agent_tools import configured_groq_tools, agent_tools_status
 from backend.github_app import GitHubAppReadOnlyClient, GitHubIntegrationError
 from backend.engineering import build_engineering_diagnosis_prompt
 from backend.engineering_patch import build_patch_proposal_prompt, validate_unified_diff
-from backend.visual_prompt import (\n    VisualPromptError, build_visual_planning_prompt, compose_visual_prompt,\n    normalize_visual_department, DEPARTMENT_LABELS,\n)
+from backend.visual_prompt import (
+    VisualPromptError, build_visual_planning_prompt, compose_visual_prompt,
+    normalize_visual_department, DEPARTMENT_LABELS,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -2355,7 +2358,8 @@ async def gerar_arquivo(request: ArtifactRequest, x_admin_token: Optional[str] =
         "Seja claro, organizado e objetivo. Não invente dados, fontes, números, nomes ou fatos. "
         "Quando faltar informação, sinalize como 'A confirmar'. Não inclua comentários sobre o processo. "
         + fmt_prompt + "\n\nTítulo: " + titulo
-        + "\n\nInstruções e contexto do usuário:\            planning_prompt = build_visual_planning_prompt(agent_type, request.texto)\n            try:
+        + "\n\nInstruções e contexto do usuário:\            planning_prompt = build_visual_planning_prompt(agent_type, request.texto)
+            try:
                 raw_plan, _planner_model = await chamar_groq(planning_prompt, json_mode=True)
                 visual_plan = json.loads(raw_plan)
                 final_visual_prompt = compose_visual_prompt(visual_plan, request.texto)

@@ -2044,8 +2044,8 @@ function renderFactorySimulation(root,model){
   }
   progress.textContent="Passo "+index+" de "+Math.max(0,history.length-1)+". "+(index===history.length-1?"Simulação concluída.":"Reprodução da simulação em andamento.");
  }
- function stop(){if(timer!==null){clearInterval(timer);timer=null;}pause.disabled=true;}
- function play(){if(!history.length||index>=history.length-1)return;pause.disabled=false;timer=setInterval(()=>{if(index<history.length-1){index++;paint();}else{stop();}},90);}
+ function stop(){if(timer!==null){clearInterval(timer);timer=null;}pause.disabled=true;pause.textContent="Pausar";}
+ function play(){if(!history.length||index>=history.length-1)return;pause.disabled=false;pause.textContent="Pausar";timer=setInterval(()=>{if(index<history.length-1){index++;paint();if(index>=history.length-1){clearInterval(timer);timer=null;pause.disabled=true;}}else{stop();}},90);}
  run.addEventListener("click",async()=>{
   stop();run.disabled=true;pause.disabled=true;reset.disabled=true;artifact.hidden=true;progress.textContent="Validando o modelo e executando os cenários...";
   try{
@@ -2057,7 +2057,7 @@ function renderFactorySimulation(root,model){
   }catch(error){progress.textContent="A simulação não foi concluída: "+error.message;}
   finally{run.disabled=false;}
  });
- pause.addEventListener("click",()=>{stop();progress.textContent="Simulação pausada no passo "+index+".";});
+ pause.addEventListener("click",()=>{if(timer!==null){clearInterval(timer);timer=null;pause.textContent="Continuar";progress.textContent="Simulação pausada no passo "+index+".";}else{play();}});
  reset.addEventListener("click",()=>{stop();index=0;paint();});
 }
 function renderFactoryBlueprint(data){

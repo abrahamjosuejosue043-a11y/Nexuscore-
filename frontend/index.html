@@ -1028,7 +1028,7 @@ body.drawer-open .sidebar{transform:translate3d(0,0,0)!important}
 </section>
 <section class="view" id="view-fabrica">
  <div class="view-head"><div><h2>Fábrica de Produtos</h2><p>Transforme uma ideia em uma especificação técnica estruturada, com critérios verificáveis.</p></div><span class="tag">Pesquisa · Produto · Engenharia</span></div>
- <div class="notice">Esta primeira versão analisa a ideia, organiza o produto e salva um blueprint no banco de arquivos. Ela ainda não constrói nem executa o protótipo. Essa distinção será mantida no histórico de cada entrega.</div>
+ <div class="notice">A Fábrica transforma ideias em especificações e pode executar modelos numéricos de simulação validados. Ela ainda não gera aplicações executáveis arbitrárias nem ativa integrações externas.</div>
  <div class="panel">
   <h3>Nova ideia de produto</h3>
   <div class="field"><label for="factory-idea">Descreva o que deseja construir</label><textarea id="factory-idea" maxlength="8000" rows="7" placeholder="Explique o problema, o que o produto deve fazer, quem vai usar e como você imagina o funcionamento. Pode começar com uma ideia incompleta."></textarea></div>
@@ -2084,7 +2084,7 @@ function renderFactoryBlueprint(data){
  if(Array.isArray(bp.fluxos_principais)&&bp.fluxos_principais.length){const card=factoryNode("section","factory-card");card.appendChild(factoryNode("h4","","Fluxos principais"));bp.fluxos_principais.forEach(flow=>{const block=factoryNode("div","factory-flow");block.appendChild(factoryNode("strong","",flow.nome||"Fluxo"));const ol=factoryNode("ol");(flow.etapas||[]).forEach(step=>ol.appendChild(factoryNode("li","",step)));block.appendChild(ol);card.appendChild(block);});root.appendChild(card);}
  if(bp.simulacao)renderFactorySimulation(root,bp.simulacao);
  const actions=factoryNode("div","factory-actions");const link=factoryNode("a","factory-download","Baixar blueprint completo (JSON)");link.href=API_BASE+(data.url||"");link.target="_blank";link.rel="noopener noreferrer";actions.appendChild(link);
- const state=factoryNode("span","hint","Especificação salva. Protótipo ainda não gerado; nenhum código foi executado.");actions.appendChild(state);root.appendChild(actions);
+ const state=factoryNode("span","hint",bp.simulacao?"Modelo de simulação validado e pronto para execução controlada. Nenhum código arbitrário foi executado.":"Especificação salva. Protótipo ainda não gerado; nenhum código foi executado.");actions.appendChild(state);root.appendChild(actions);
 }
 $("factory-plan")?.addEventListener("click",async()=>{
  const idea=$("factory-idea")?.value.trim()||"",status=$("factory-status"),button=$("factory-plan"),result=$("factory-result");

@@ -268,32 +268,47 @@ def build_visual_batch_planning_prompt(department: str, original_request: str, c
         )
     else:
         extra = (
-            "Cada visualização deve mostrar um aspecto técnico diferente do pedido, como "
-            "arquitetura em camadas, fluxo de dados, sequência, topologia ou componentes, "
-            "conforme pertinente. Priorize precisão, legibilidade, relações e rótulos curtos. "
-            "Não repita diagramas, estruturas ou enquadramentos. Não invente tecnologias, "
-            "serviços, integrações ou código como fatos. Inclua em cada peça um title e "
-            "description explicando o que ela representa."
+            "Para Engenharia, NÃO gere uma imagem artística por difusão. Gere uma especificação "
+            "estruturada que será desenhada deterministicamente pelo sistema. Cada visualização "
+            "deve representar um aspecto diferente que esteja explicitamente no pedido. "
+            "Retorne em cada asset um objeto visual_spec com title, thesis, nodes, edges e assumptions. "
+            "nodes deve conter de 3 a 10 componentes; cada componente tem id único, label curto, "
+            "detail factual e coordenadas x e y normalizadas entre 0 e 1. Posicione os componentes "
+            "sem sobreposição: distribua-os em uma grade clara, respeitando x entre 0.10 e 0.90 "
+            "e y entre 0.24 e 0.82. edges deve listar somente relações justificadas pelo pedido; "
+            "cada conexão tem from, to e label, e os ids devem existir em nodes. assumptions deve "
+            "explicitar qualquer detalhe inferido; se não houver base para uma relação, não a invente. "
+            "Não use tecnologias, serviços, nomes de APIs, protocolos, bancos ou integrações que "
+            "não tenham sido citados pelo usuário ou fornecidos no contexto. Não presuma a arquitetura "
+            "interna da Nexuscore. Se o pedido for amplo, represente somente o que é conhecido e "
+            "marque o restante como premissa. Não gere final_prompt, title ou description separados: "
+            "o título e a explicação serão derivados de visual_spec para garantir correspondência exata."
         )
+    schema = (
+        "Cada asset deve conter concept, creative_direction, visual_hook, final_prompt, "
+        "title, description, copy_headline, copy_support, copy_cta e layout. "
+        "Use layout entre left-rail, right-rail, top-banner, bottom-banner, poster e center-panel. "
+        "Inclua no nível superior campaign_name, campaign_objective, target_audience, key_message, "
+        "campaign_explanation, execution_steps, content_calendar, success_metrics e cta_strategy. "
+        "O calendário deve cobrir quatro semanas e conter pelo menos 10 entradas. "
+        if normalized == "publicidade" else
+        "Cada asset deve conter somente concept, visual_hook e visual_spec. Não inclua final_prompt. "
+        "visual_spec deve conter title, thesis, nodes, edges e assumptions. "
+        "nodes: 3 a 10 itens com id, label, detail, x, y e group. "
+        "x e y são números entre 0 e 1; distribua os componentes em uma grade sem sobreposição, "
+        "com x entre 0.10 e 0.90 e y entre 0.24 e 0.82. "
+        "edges: lista de objetos from, to, label; use somente relações fundamentadas no pedido. "
+        "assumptions: lista curta de premissas explícitas. O sistema desenhará o diagrama e "
+        "escreverá a explicação a partir desse mesmo visual_spec."
+    )
     return (
         "Você é um diretor de arte sênior e deve planejar um conjunto de imagens distintas. "
-        + specialty + " " + extra
-        + f" Gere exatamente {count} peças. A identidade do conjunto pode ser consistente, "
-        "mas nenhuma peça pode ser uma variação superficial da anterior. Alterne deliberadamente "
-        "metáfora visual, escala, ângulo, distância, organização espacial, iluminação e uso "
-        "de espaço negativo. Cada final_prompt deve descrever uma imagem completa e autônoma, "
-        "sem pedir que o modelo escreva palavras. Responda somente JSON válido com "
-        "assets como uma lista contendo exatamente "
-        + str(count)
-        + " objetos. Cada objeto deve ter concept, creative_direction, visual_hook, "
-        "final_prompt, title, description, copy_headline, copy_support, copy_cta e layout. "
-        "Use layout entre left-rail, right-rail, top-banner, bottom-banner, poster e center-panel. "
-        "Os campos de copy devem ser strings curtas em português brasileiro. "
-        "Inclua os campos estratégicos de campanha no nível superior quando o departamento "
-        "for Marketing. Monte um calendário de publicação para quatro semanas, com pelo menos "
-        "10 entradas, indicando semana, formato (feed, carrossel, Stories ou Reels), tema e "
-        "chamada para ação. Não inclua markdown nem texto fora do JSON. "
-        "Pedido original (fonte de verdade):\n" + request[:6000]
+        + specialty + " " + extra + " "
+        + f"Gere exatamente {count} peças independentes, sem repetir o mesmo aspecto técnico. "
+        + schema
+        + " Responda somente JSON válido com assets como lista contendo exatamente "
+        + str(count) + " objetos. Não inclua markdown nem texto fora do JSON. "
+        + "Pedido original (fonte de verdade):\n" + request[:6000]
     )
 
 
@@ -317,15 +332,31 @@ def normalize_visual_batch_plan(plan: dict, count: int, department: str) -> list
         if not isinstance(item, dict):
             raise VisualPromptError(f"A peça {index} está em formato inválido.")
         final_prompt = str(item.get("final_prompt") or "").strip()
-        concept = " ".join(str(item.get("concept") or item.get("title") or "").lower().split())
-        hook = " ".join(str(item.get("visual_hook") or "").lower().split())
-        if len(final_prompt) < 30 or not concept or not hook:
-            raise VisualPromptError(f"A peça {index} não contém conceito, gancho e descrição suficientes.")
-        if concept in concepts or hook in hooks or final_prompt.lower() in prompts:
+        if normalized == "programacao":
+            from backend.engineering_visuals import (
+                EngineeringVisualError, normalize_engineering_visual_spec,
+            )
+            try:
+                item["visual_spec"] = normalize_engineering_visual_spec(item.get("visual_spec"))
+            except EngineeringVisualError as exc:
+                raise VisualPromptError(f"A especificação técnica da peça {index} é inválida: {exc}") from exc
+            item["title"] = item["visual_spec"]["title"]
+            item["description"] = item["visual_spec"]["thesis"]
+            concept = " ".join(item["visual_spec"]["title"].lower().split())
+            hook = " ".join(item["visual_spec"]["thesis"].lower().split())
+            if not concept or not hook:
+                raise VisualPromptError(f"A peça {index} não contém título e síntese técnica.")
+        else:
+            concept = " ".join(str(item.get("concept") or item.get("title") or "").lower().split())
+            hook = " ".join(str(item.get("visual_hook") or "").lower().split())
+            if len(final_prompt) < 30 or not concept or not hook:
+                raise VisualPromptError(f"A peça {index} não contém conceito, gancho e descrição suficientes.")
+        if concept in concepts or hook in hooks or (final_prompt and final_prompt.lower() in prompts):
             raise VisualPromptError("O planejamento repetiu conceitos ou descrições; nenhuma imagem foi gerada.")
         concepts.add(concept)
         hooks.add(hook)
-        prompts.add(final_prompt.lower())
+        if final_prompt:
+            prompts.add(final_prompt.lower())
         if normalized == "publicidade":
             layout = str(item.get("layout") or "").strip().lower()
             if layout not in {"left-rail", "right-rail", "top-banner", "bottom-banner", "poster", "center-panel"} or layout in layouts:
@@ -340,9 +371,5 @@ def normalize_visual_batch_plan(plan: dict, count: int, department: str) -> list
 def format_engineering_visual_response(assets: list[dict]) -> str:
     """Explain a technical visual set and its intended reading order."""
     lines = ["**Conjunto de visualizações de Engenharia**", ""]
-    for index, item in enumerate(assets, start=1):
-        title = " ".join(str(item.get("title") or item.get("concept") or f"Visualização {index}").split())[:120]
-        description = " ".join(str(item.get("description") or item.get("visual_hook") or "").split())[:400]
-        lines.extend([f"**{index}. {title}**", description or "Visualização técnica do pedido original.", ""])
-    lines.append("Use as peças na ordem apresentada como sequência de leitura. Revise nomes, relações e detalhes técnicos antes de incorporá-las à documentação oficial.")
-    return "\n".join(lines).strip()
+    from backend.engineering_visuals import format_engineering_visual_response as _format
+    return _format(assets)

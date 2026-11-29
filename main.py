@@ -55,6 +55,7 @@ from backend.visual_prompt import (
     format_engineering_visual_response,
 )
 from backend.marketing_artwork import MarketingArtworkError, compose_marketing_artwork
+from backend.engineering_visuals import render_engineering_diagram
 
 
 # ---------------------------------------------------------------------------
@@ -2554,7 +2555,7 @@ async def chat(request: ChatRequest, http_request: Request):
         )
         visual_status = image_generation_status()
         storage.save_message("user", agent_type, request.texto, conversation_id=conversa_id)
-        if not visual_status.get("available"):
+        if not visual_status.get("available") and not (batch_mode and visual_department == "programacao"):
             answer = (
                 "Entendi que você quer criar material visual. O gerador ainda não está disponível; "
                 "nenhuma imagem foi criada ou salva."
@@ -2592,11 +2593,15 @@ async def chat(request: ChatRequest, http_request: Request):
 
                 generated_assets = []
                 for index, asset_plan in enumerate(batch_assets, start=1):
-                    final_prompt = compose_visual_prompt(asset_plan, request.texto)
-                    generated = await generate_image(
-                        final_prompt,
-                        aspect_ratio="9:16" if visual_department == "publicidade" else "16:9",
-                    )
+                    if visual_department == "programacao":
+                        generated = {
+                            "content": render_engineering_diagram(asset_plan["visual_spec"]),
+                            "mime_type": "image/png",
+                            "model": "Nexuscore Engineering Diagram Renderer",
+                        }
+                    else:
+                        final_prompt = compose_visual_prompt(asset_plan, request.texto)
+                        generated = await generate_image(final_prompt, aspect_ratio="9:16")
                     if visual_department == "publicidade":
                         try:
                             generated["content"] = compose_marketing_artwork(

@@ -145,7 +145,7 @@ def normalize_simulation_model(payload: Any) -> dict[str, Any]:
             raise SimulationError("Métrica inválida.")
         key = _key(item.get("chave"), "metricas.chave")
         variable = _key(item.get("variavel"), f"metricas.{key}.variavel")
-        if key in metric_keys or variable not in available_keys:
+        if key in metric_keys or variable not in initial_state:
             raise SimulationError("Métrica duplicada ou variável desconhecida.")
         metric_keys.add(key)
         metrics.append({

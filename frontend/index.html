@@ -1008,6 +1008,9 @@ html,body{width:100%;height:100%;min-height:100%;overflow:hidden}
 @supports not (height:100dvh){.shell,.sidebar{height:100vh}}
 @media(prefers-reduced-motion:reduce){.sidebar{transition:none!important;will-change:auto}}
 
+
+/* Atividade permanece como monitor; criação manual de tarefas deixa de ser o fluxo principal. */
+#view-tarefas .task-create-panel{display:none!important}
 </style>
 </head>
 <body>
@@ -1027,9 +1030,9 @@ html,body{width:100%;height:100%;min-height:100%;overflow:hidden}
   <button data-view="programacao"><span class="ico">⌘</span>Engenharia</button>
   <button data-view="publicidade"><span class="ico">✳</span>Marketing</button>
   <button data-view="fabrica"><span class="ico">✧</span>Fábrica de Produtos</button>
-  <button data-view="projeto"><span class="ico">▤</span>Projetos</button>
+  <button data-view="tarefas"><span class="ico">◷</span>Atividade e execução</button>
   <button data-view="arquivos"><span class="ico">▧</span>Arquivos</button>
-  <button data-view="historico"><span class="ico">◷</span>Conversas</button>
+  <button data-view="historico"><span class="ico">◴</span>Conversas</button>
   <button data-view="config"><span class="ico">⚙</span>Acesso e sistema</button>
  </nav>
  <div class="side-foot">Nexuscore AI · Ambiente de produção<br>Os recursos externos dependem das credenciais configuradas.</div>
@@ -1590,7 +1593,7 @@ async function runDiagnostic(){
 $("refresh-health").addEventListener("click",health);$("run-diagnostic").addEventListener("click",runDiagnostic);
 function renderItems(box,items,kind){box.innerHTML="";if(!items?.length){box.innerHTML='<div class="empty">Nenhum registro encontrado.</div>';return;}items.forEach(item=>{const el=document.createElement("article");el.className="item";const title=document.createElement("strong");title.textContent=kind==="history"?(item.role+" · "+item.agent):(item.title||"Registro");const p=document.createElement("p");p.textContent=kind==="history"?item.content:item.summary;const small=document.createElement("small");small.textContent=kind==="history"?(item.created_at||""):"Prioridade: "+(item.priority||"média")+" · "+(item.created_at||"");el.append(title,p,small);box.appendChild(el);});}
 function agentLabel(type){
- return ({geral:"Nexuscore",diretoria:"Diretoria",programacao:"Engenharia",publicidade:"Marketing"})[type]||"Nexuscore";
+ return ({geral:"Nexuscore",diretoria:"Nexuscore",programacao:"Engenharia",publicidade:"Marketing"})[type]||"Nexuscore";
 }
 function formatConversationDate(value){
  if(!value)return "";
@@ -1684,7 +1687,7 @@ async function loadHistory(){
 }
 $("new-conversation").addEventListener("click",()=>startNewChat("geral"));
 function taskDepartmentLabel(value){
- return ({geral:"Nexuscore",diretoria:"Diretoria",programacao:"Engenharia",publicidade:"Marketing"})[value]||value||"Sem departamento";
+ return ({geral:"Nexuscore",diretoria:"Nexuscore",programacao:"Engenharia",publicidade:"Marketing"})[value]||value||"Sem departamento";
 }
 function taskStatusLabel(value){
  return ({pendente:"Pendente",em_andamento:"Em andamento",em_revisao:"Em revisão",bloqueada:"Bloqueada",concluida:"Concluída",cancelada:"Cancelada"})[value]||value||"Pendente";
@@ -2262,7 +2265,7 @@ async function loadProjects(){
 }
 $("load-projects")?.addEventListener("click",loadProjects);
 $("save-project").addEventListener("click",async()=>{const status=$("project-status");try{const title=$("project-title").value.trim(),summary=$("project-summary").value.trim();if(!title||!summary)throw new Error("Preencha o nome e a descrição do projeto.");await api("/api/projetos",{method:"POST",body:JSON.stringify({titulo:title,resumo:summary})});status.textContent="Projeto enviado para a fila de aprovação do CEO.";status.style.color="var(--green)";$("project-title").value="";$("project-summary").value="";loadProjects();}catch(e){status.textContent=e.message;status.style.color="var(--red)";}});
-$("project-to-director").addEventListener("click",()=>{const title=$("project-title").value.trim(),summary=$("project-summary").value.trim();if(!title||!summary){$("project-status").textContent="Preencha o nome e a descrição primeiro.";return;}showView("diretoria");$("texto-diretoria").value="Analise este projeto, proponha etapas, riscos, prioridades e próximos passos.\nProjeto: "+title+"\nDescrição: "+summary;$("texto-diretoria").focus();});
+$("project-to-director").addEventListener("click",()=>{const title=$("project-title").value.trim(),summary=$("project-summary").value.trim();if(!title||!summary){$("project-status").textContent="Preencha o nome e a descrição primeiro.";return;}showView("geral");$("texto-geral").value="Analise este projeto, proponha etapas, riscos, prioridades e próximos passos.\nProjeto: "+title+"\nDescrição: "+summary;$("texto-geral").focus();});
 $("send-email").addEventListener("click",async()=>{const s=$("email-status");s.textContent="Enviando...";try{const d=await api("/api/email/enviar",{method:"POST",body:JSON.stringify({destinatario:$("email-to").value,assunto:$("email-subject").value,texto:$("email-body").value})});s.textContent="E-mail enviado para "+d.destinatario;s.style.color="var(--green)";}catch(e){s.textContent=e.message;s.style.color="var(--red)";}});
 $("analyze-email").addEventListener("click",async()=>{const s=$("email-status");s.textContent="Analisando...";try{const d=await api("/api/email/analisar",{method:"POST",body:JSON.stringify({assunto:$("email-subject").value,texto:$("email-body").value})});s.textContent="Análise concluída e registrada como ideia.";s.style.color="var(--green)";$("email-results").textContent=d.analise||"";}catch(e){s.textContent=e.message;s.style.color="var(--red)";}});
 $("receive-email").addEventListener("click",async()=>{const s=$("email-status"),box=$("email-results");s.textContent="Consultando caixa de entrada...";try{const d=await api("/api/email/receber");s.textContent="Mensagens recebidas: "+(d.count||0);box.innerHTML="";(d.items||[]).forEach(item=>{const el=document.createElement("article");el.className="item";const t=document.createElement("strong");t.textContent=item.assunto||"(sem assunto)";const p=document.createElement("p");p.textContent="De: "+(item.de||"") +"\n"+(item.texto||"");el.append(t,p);box.appendChild(el);});if(!d.items?.length)box.innerHTML='<div class="empty">Nenhuma mensagem não lida encontrada.</div>';}catch(e){s.textContent=e.message;s.style.color="var(--red)";}});

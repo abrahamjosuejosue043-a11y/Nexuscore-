@@ -88,7 +88,14 @@ def build_visual_planning_prompt(department: str, original_request: str) -> str:
         " Inclua também creative_direction, visual_hook e layout, além de copy_headline, "
         "copy_support e copy_cta. O campo layout deve ser um destes: left-rail, "
         "right-rail, top-banner, bottom-banner, poster. A copy deve ser curta, específica "
-        "e em português brasileiro, sem afirmações factuais não fornecidas."
+        "e em português brasileiro, sem afirmações factuais não fornecidas. "
+        "Como o pedido é uma campanha, inclua também campaign_name, campaign_objective, "
+        "target_audience, key_message, campaign_explanation, execution_steps, "
+        "content_calendar, success_metrics e cta_strategy. execution_steps, "
+        "content_calendar e success_metrics devem ser listas de textos curtos. "
+        "Explique como produzir, publicar e acompanhar a campanha. Não invente clientes, "
+        "cases, funcionalidades, preços, resultados, números históricos ou métricas reais. "
+        "Se sugerir metas numéricas, identifique-as explicitamente como hipóteses a validar."
         if normalized == "publicidade" else
         " Inclua também creative_direction e visual_hook para explicitar a ideia visual."
     )

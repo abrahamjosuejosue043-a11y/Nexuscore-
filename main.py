@@ -57,8 +57,7 @@ from backend.visual_prompt import (
 from backend.marketing_artwork import MarketingArtworkError, compose_marketing_artwork
 from backend.engineering_visuals import render_engineering_diagram
 from backend.product_factory import (
-    ProductBlueprintError, build_product_blueprint_prompt,
-    normalize_product_blueprint, serialize_product_blueprint,
+    build_product_blueprint_prompt, normalize_product_blueprint,
 )
 
 
@@ -2452,7 +2451,7 @@ async def fabricar_blueprint_produto(
                 "integracoes_externas_ativas": False,
             },
         }
-        artifact_content = serialize_product_blueprint(payload)
+        artifact_content = (json.dumps(payload, ensure_ascii=False, indent=2) + "\\n").encode("utf-8")
     except ValueError as exc:
         logger.warning("Blueprint de produto rejeitado pela validação: %s", str(exc)[:250])
         raise HTTPException(status_code=502, detail="A especificação gerada não passou pela validação estrutural.") from exc

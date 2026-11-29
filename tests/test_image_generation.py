@@ -154,6 +154,7 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertTrue(is_explicit_image_generation_request("Quero uma imagem de um leão com armadura dourada diante de um castelo"))
         self.assertTrue(is_explicit_image_generation_request("Faz uma foto de uma casa moderna na praia"))
         self.assertTrue(is_explicit_image_generation_request("Desenha um dragão azul voando sobre uma montanha"))
+        self.assertTrue(is_explicit_image_generation_request("Crie várias artes para Instagram"))
 
     def test_natural_spanish_image_request_is_routed_to_visual_provider(self):
         self.assertTrue(is_explicit_image_generation_request("Quiero una imagen de un caballo negro en un bosque"))

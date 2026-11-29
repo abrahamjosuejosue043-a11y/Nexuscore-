@@ -129,3 +129,18 @@ Referências oficiais:
 - https://ai.google.dev/gemini-api/docs/pricing
 
 A etapa atual implementa a fundação e o Estúdio visual manual. A geração automática dentro das respostas do chat, com associação persistente entre conversa, projeto e imagem, será uma etapa posterior, após validar este fluxo controlado.
+
+
+## Fábrica de Produtos — primeira capacidade
+
+A rota administrativa `POST /api/fabrica/planejar` transforma uma ideia em um blueprint de produto estruturado e validado, persistido na tabela de arquivos como JSON. O documento contém visão geral, problema, usuários, proposta de valor, tipo e descrição do protótipo, fluxos principais, módulos, MVP, evoluções, critérios de aceitação, riscos, dependências, premissas, plano de validação e próximas etapas.
+
+Exemplo de corpo:
+```json
+{
+  "ideia": "Criar um simulador de estratégias de trading com carteira fictícia, custos, risco e histórico.",
+  "projeto_id": 12
+}
+```
+
+A resposta inclui o identificador do artefato e a rota de download. A etapa gera uma especificação persistida; **não gera código, não executa protótipos, não conecta corretoras e não envia ordens**. A próxima capacidade será transformar blueprints aprovados em protótipos executáveis em ambiente isolado, com testes e evidências. Não habilitar infraestrutura paga nem serviços externos sem autorização explícita.

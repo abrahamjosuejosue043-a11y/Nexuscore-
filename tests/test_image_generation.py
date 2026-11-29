@@ -71,7 +71,7 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertIn("Produzir arte", response)
         self.assertIn("**Plano de conteúdo**", response)
         self.assertIn("**Como medir**", response)
-        self.assertIn("\\n", response)
+        self.assertIn("\n", response)
 
     def test_department_visual_briefs_apply_specialties(self):
         marketing = build_visual_planning_prompt("publicidade", "Cria uma imagem publicitária da Nexuscore")

@@ -88,7 +88,14 @@ def build_visual_planning_prompt(department: str, original_request: str) -> str:
         " Inclua também creative_direction, visual_hook e layout, além de copy_headline, "
         "copy_support e copy_cta. O campo layout deve ser um destes: left-rail, "
         "right-rail, top-banner, bottom-banner, poster. A copy deve ser curta, específica "
-        "e em português brasileiro, sem afirmações factuais não fornecidas."
+        "e em português brasileiro, sem afirmações factuais não fornecidas. "
+        "Como o pedido é uma campanha, inclua também campaign_name, campaign_objective, "
+        "target_audience, key_message, campaign_explanation, execution_steps, "
+        "content_calendar, success_metrics e cta_strategy. execution_steps, "
+        "content_calendar e success_metrics devem ser listas de textos curtos. "
+        "Explique como produzir, publicar e acompanhar a campanha. Não invente clientes, "
+        "cases, funcionalidades, preços, resultados, números históricos ou métricas reais. "
+        "Se sugerir metas numéricas, identifique-as explicitamente como hipóteses a validar."
         if normalized == "publicidade" else
         " Inclua também creative_direction e visual_hook para explicitar a ideia visual."
     )
@@ -139,3 +146,87 @@ def compose_visual_prompt(plan: dict, original_request: str) -> str:
     if len(composed) < 20:
         raise VisualPromptError("A descrição visual final ficou inválida.")
     return composed
+
+
+
+def format_marketing_campaign_response(plan: dict) -> str:
+    """Render the strategy and execution plan that accompanies a generated campaign image."""
+    if not isinstance(plan, dict):
+        raise VisualPromptError("O planejamento da campanha está inválido.")
+
+    def field(name: str, fallback: str, limit: int = 700) -> str:
+        value = " ".join(str(plan.get(name) or "").split()).strip()
+        return value[:limit] if value else fallback
+
+    def items(name: str, fallback: list[str], limit: int = 5) -> list[str]:
+        raw = plan.get(name)
+        if not isinstance(raw, list):
+            raw = fallback
+        cleaned = []
+        for value in raw[:limit]:
+            text = " ".join(str(value or "").split()).strip()
+            if text:
+                cleaned.append(text[:260])
+        return cleaned or fallback
+
+    def bullet_list(values: list[str]) -> str:
+        return "\n".join(f"- {value}" for value in values)
+
+    campaign_name = field("campaign_name", "Apresentação da Nexuscore")
+    objective = field(
+        "campaign_objective",
+        "Apresentar a Nexuscore AI e gerar interesse qualificado pela plataforma.",
+    )
+    audience = field(
+        "target_audience",
+        "Pessoas e empresas interessadas em aplicar inteligência artificial em seus processos.",
+    )
+    message = field(
+        "key_message",
+        "Conheça a Nexuscore AI: inteligência central e execução coordenada.",
+    )
+    explanation = field(
+        "campaign_explanation",
+        "A campanha apresenta a marca por meio de uma mensagem simples, demonstração visual do produto e convite para conhecer a plataforma.",
+    )
+    steps = items(
+        "execution_steps",
+        [
+            "Definir a oferta e confirmar quais funcionalidades podem ser demonstradas publicamente.",
+            "Produzir a arte e revisar textos, identidade e alegações antes da publicação.",
+            "Publicar o criativo e acompanhar comentários, cliques e contatos recebidos.",
+            "Comparar os resultados com a linha de base e ajustar a próxima peça.",
+        ],
+    )
+    calendar = items(
+        "content_calendar",
+        [
+            "Post 1: apresentação da marca e proposta de valor.",
+            "Post 2: demonstração de um fluxo real da plataforma, com dados autorizados.",
+            "Stories: bastidores, pergunta ao público e convite para conhecer a Nexuscore.",
+        ],
+    )
+    metrics = items(
+        "success_metrics",
+        [
+            "Alcance e visualizações do conteúdo.",
+            "Cliques no link e visitas à página.",
+            "Mensagens recebidas e contatos qualificados.",
+        ],
+    )
+    cta_strategy = field(
+        "cta_strategy",
+        "Use um único convite claro: conhecer a plataforma ou solicitar uma demonstração.",
+    )
+    return (
+        f"**Campanha: {campaign_name}**\n\n"
+        f"**Objetivo**\n{objective}\n\n"
+        f"**Público-alvo**\n{audience}\n\n"
+        f"**Mensagem principal**\n{message}\n\n"
+        f"**Conceito da campanha**\n{explanation}\n\n"
+        f"**Como executar**\n{bullet_list(steps)}\n\n"
+        f"**Plano de conteúdo**\n{bullet_list(calendar)}\n\n"
+        f"**Como medir**\n{bullet_list(metrics)}\n\n"
+        f"**Chamada para ação**\n{cta_strategy}\n\n"
+        "_As metas e hipóteses devem ser validadas com dados reais antes de virar promessa publicitária._"
+    )

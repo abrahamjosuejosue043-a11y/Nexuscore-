@@ -50,7 +50,7 @@ from backend.engineering import build_engineering_diagnosis_prompt
 from backend.engineering_patch import build_patch_proposal_prompt, validate_unified_diff
 from backend.visual_prompt import (
     VisualPromptError, build_visual_planning_prompt, compose_visual_prompt,
-    normalize_visual_department, DEPARTMENT_LABELS,
+    format_marketing_campaign_response, normalize_visual_department, DEPARTMENT_LABELS,
 )
 from backend.marketing_artwork import MarketingArtworkError, compose_marketing_artwork
 
@@ -909,7 +909,11 @@ def build_prompt(
         "publicidade": (
             "Você é o agente de Marketing do Nexuscore AI. "
             "Analise público, proposta de valor, posicionamento e aquisição. "
-            "Diferencie hipóteses de fatos comprovados."
+            "Diferencie hipóteses de fatos comprovados. Nunca invente quantidade de clientes, "
+            "cases, funcionalidades, integrações, preços, resultados, percentuais, depoimentos "
+            "ou métricas históricas da Nexuscore. Só trate como fato o que estiver explicitamente "
+            "fornecido pelo usuário ou em registros confiáveis do projeto. Identifique metas "
+            "sugeridas como hipóteses e peça validação antes de usá-las em anúncios."
         ),
         "geral": (
             "Você é o assistente central do Nexuscore AI. "
@@ -1010,6 +1014,25 @@ def build_conversation_title(text: str) -> str:
     elif len(words) > 8:
         title += "..."
     return title[:1].upper() + title[1:]
+
+
+def is_marketing_campaign_image_request(text: str, department: str) -> bool:
+    """Treat a created marketing campaign as a request for both artwork and its plan."""
+    if normalize_visual_department(department) != "publicidade":
+        return False
+    normalized = normalize_project_reference(text)
+    if not normalized or "?" in str(text or ""):
+        return False
+    creation_intent = (
+        r"\b(?:crie|criar|cria|gere|gerar|gera|faca|fazer|faz|"
+        r"quero|queria|gostaria|preciso|desenvolva|desenvolver|"
+        r"create|make|generate|build|design)\b"
+    )
+    campaign_intent = (
+        r"\b(?:campanha|campanhas|publicitaria|publicitario|anuncio|anuncios|"
+        r"criativo|criativos|carrossel|stories|reels|advertising|campaign|ad)\b"
+    )
+    return bool(re.search(creation_intent, normalized) and re.search(campaign_intent, normalized))
 
 
 def is_explicit_image_generation_request(text: str) -> bool:
@@ -2466,7 +2489,10 @@ async def chat(request: ChatRequest, http_request: Request):
         conversa_id = str(uuid.UUID(request.conversa_id)) if request.conversa_id else str(uuid.uuid4())
     except (ValueError, AttributeError):
         raise HTTPException(status_code=422, detail="Identificador de conversa inválido.")
-    if not request.imagens and is_explicit_image_generation_request(request.texto):
+    if not request.imagens and (
+        is_explicit_image_generation_request(request.texto)
+        or is_marketing_campaign_image_request(request.texto, request.tipo)
+    ):
         agent_type = normalize_type(request.tipo)
         session = storage.ensure_conversation(
             conversa_id, build_conversation_title(request.texto), agent_type
@@ -2542,7 +2568,18 @@ async def chat(request: ChatRequest, http_request: Request):
                 f"{department_label} · {visual_concept}", filename, extension,
                 generated["mime_type"], generated["content"],
             )
-            answer = "Imagem criada e salva nos arquivos da Nexuscore."
+            if visual_department == "publicidade":
+                try:
+                    answer = format_marketing_campaign_response(visual_plan)
+                except VisualPromptError as exc:
+                    logger.warning("Falha ao formatar plano de campanha: %s", type(exc).__name__)
+                    answer = (
+                        "**Imagem publicitária criada e salva.**\n\n"
+                        "A imagem está disponível abaixo e nos Arquivos. "
+                        "O plano de execução detalhado não pôde ser formatado nesta resposta."
+                    )
+            else:
+                answer = "Imagem criada e salva nos arquivos da Nexuscore."
             image_data = {
                 "artifact_id": artifact_id, "filename": filename,
                 "mime_type": generated["mime_type"], "modelo": generated["model"],

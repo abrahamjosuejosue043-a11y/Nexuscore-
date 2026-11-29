@@ -111,3 +111,21 @@ O envio SMTP depende das credenciais do provedor de e-mail. O recebimento IMAP e
 - Análise de imagens, OCR e interpretação visual via Groq. A API Groq não oferece geração de imagens; nenhum provedor externo foi adicionado.
 
 A interface web é servida pelo Render e pode atualizar sem reinstalar o invólucro Android. Alterações em permissões nativas exigem uma nova compilação e instalação do APK. A Groq é o provedor atual de linguagem, raciocínio e análise visual. As ferramentas nativas de pesquisa na web e execução de código podem ser habilitadas com `GROQ_AGENT_TOOLS`; ficam desativadas por padrão e dependem da disponibilidade/limites do provedor. Geração de imagens não está disponível pela API Groq.
+
+
+## Geração visual controlada (fundação)
+
+O Nexuscore possui um adaptador opcional para geração de imagens pela Gemini API. A integração permanece **desativada por padrão** e não faz chamadas nem gera custos sem ativação explícita.
+
+Variáveis de ambiente:
+- `GEMINI_API_KEY`: chave da Gemini API (nunca inserir em conversas ou no repositório).
+- `NEXUSCORE_IMAGE_GENERATION_ENABLED`: deve ser `true` para habilitar chamadas; padrão `false`.
+- `GEMINI_IMAGE_MODEL`: modelo de imagem; padrão `gemini-3.1-flash-image`.
+
+O Estúdio visual exige sessão administrativa, gera uma imagem por clique em resolução 1K e registra o resultado na tabela de arquivos já existente. A estimativa de referência é cerca de US$ 0,067 por imagem 1K no preço público consultado; o valor real pode variar. Nenhuma variável é configurada automaticamente no Render.
+
+Referências oficiais:
+- https://ai.google.dev/gemini-api/docs/image-generation
+- https://ai.google.dev/gemini-api/docs/pricing
+
+A etapa atual implementa a fundação e o Estúdio visual manual. A geração automática dentro das respostas do chat, com associação persistente entre conversa, projeto e imagem, será uma etapa posterior, após validar este fluxo controlado.

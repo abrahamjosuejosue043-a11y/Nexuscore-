@@ -75,6 +75,35 @@ class ImageGenerationTests(unittest.TestCase):
         composed = compose_marketing_artwork(source.getvalue(), "image/jpeg", {})
         self.assertTrue(composed)
 
+    def test_creative_visual_prompt_adds_specific_art_direction(self):
+        plan = {
+            "final_prompt": "A sculptural glass sphere floating above a dark reflective surface.",
+            "creative_direction": "Premium surrealist product photography with a dramatic low angle.",
+            "visual_hook": "The glass sphere refracts a miniature illuminated city.",
+        }
+        prompt = compose_visual_prompt(plan, "Crie uma imagem conceitual")
+        self.assertIn("surrealist product photography", prompt)
+        self.assertIn("miniature illuminated city", prompt)
+        self.assertIn("memorable visual idea", prompt)
+        self.assertIn("Avoid generic stock-photo aesthetics", prompt)
+
+    def test_marketing_artwork_supports_multiple_art_directed_layouts(self):
+        source = BytesIO()
+        Image.new("RGB", (768, 1024), (70, 90, 120)).save(source, format="JPEG")
+        original = source.getvalue()
+        base_plan = {
+            "copy_headline": "Ideias que ganham forma",
+            "copy_support": "Um ecossistema para transformar projetos em realidade.",
+            "copy_cta": "Conheça a Nexuscore",
+        }
+        left = compose_marketing_artwork(original, "image/jpeg", {**base_plan, "layout": "left-rail"})
+        poster = compose_marketing_artwork(original, "image/jpeg", {**base_plan, "layout": "poster"})
+        self.assertNotEqual(left, poster)
+        with Image.open(BytesIO(left)) as image:
+            self.assertEqual(image.size, (768, 1024))
+        with Image.open(BytesIO(poster)) as image:
+            self.assertEqual(image.size, (768, 1024))
+
     def test_visual_brief_rejects_missing_final_prompt(self):
         with self.assertRaises(VisualPromptError):
             compose_visual_prompt({"conceito": "ideia"}, "Criar uma imagem")

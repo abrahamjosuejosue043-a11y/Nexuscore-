@@ -46,6 +46,8 @@ class ProductFactoryTests(unittest.TestCase):
         prompt = build_product_blueprint_prompt("Criar um simulador financeiro para testar estratégias.")
         self.assertIn("critérios de aceitação", prompt.lower())
         self.assertIn("JSON válido", prompt)
+        self.assertIn("modelo declarativo numérico", prompt)
+        self.assertIn("simulacao", prompt)
         self.assertIn("IDEIA ORIGINAL", prompt)
 
     def test_short_idea_is_rejected(self):

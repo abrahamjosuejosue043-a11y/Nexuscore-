@@ -1007,6 +1007,18 @@ def build_conversation_title(text: str) -> str:
     return title[:1].upper() + title[1:]
 
 
+def is_explicit_image_generation_request(text: str) -> bool:
+    """Detects direct requests to create an image, not requests to analyze an attachment."""
+    normalized = normalize_project_reference(text)
+    if not normalized:
+        return False
+    return bool(re.search(
+        r"\b(?:crie|criar|cria|gere|gerar|gera|desenhe|desenhar|desenha|produza|produzir|faca|fazer|faz|pode criar|pode gerar|create|generate|draw|make)\b.{0,100}\b(?:imagem|imagens|logo|logotipo|ilustracao|desenho|arte|render|image|images|illustration|artwork)\b|"
+        r"\b(?:imagem|logo|logotipo|ilustracao|desenho|arte|render|image|images)\b.{0,100}\b(?:crie|criar|cria|gere|gerar|gera|desenhe|desenhar|desenha|create|generate|draw)\b",
+        normalized,
+    ))
+
+
 async def orquestrador(
     pedido: str,
     tipo: str = "geral",
@@ -2405,6 +2417,68 @@ async def chat(request: ChatRequest, http_request: Request):
         conversa_id = str(uuid.UUID(request.conversa_id)) if request.conversa_id else str(uuid.uuid4())
     except (ValueError, AttributeError):
         raise HTTPException(status_code=422, detail="Identificador de conversa inválido.")
+    if not request.imagens and is_explicit_image_generation_request(request.texto):
+        agent_type = normalize_type(request.tipo)
+        session = storage.ensure_conversation(
+            conversa_id, build_conversation_title(request.texto), agent_type
+        )
+        visual_status = image_generation_status()
+        storage.save_message("user", agent_type, request.texto, conversation_id=conversa_id)
+        if not visual_status.get("available"):
+            answer = (
+                "Entendi que você quer uma imagem real, não um código SVG. "
+                "O gerador visual ainda está desativado neste servidor; por isso, não criei "
+                "nenhum arquivo e nenhuma cobrança foi realizada. A integração está preparada, "
+                "mas precisa ser habilitada pelo responsável antes de gerar imagens."
+            )
+            storage.save_message("assistant", agent_type, answer, "Nexuscore", conversation_id=conversa_id)
+            return {
+                "resposta": answer, "origem": "nexuscore", "cerebro": "Nexuscore Visual",
+                "modelo": visual_status.get("model"), "tempo_ms": 0,
+                "conversa_id": conversa_id, "titulo_conversa": session.get("title") if session else "Nova conversa",
+                "imagem": None, "geracao_visual": {"enabled": False, "available": False},
+            }
+        try:
+            is_logo = bool(re.search(r"\b(?:logo|logotipo|icone)\b", normalize_project_reference(request.texto)))
+            generated = await generate_image(
+                "Crie uma imagem final pronta para visualização. Não retorne código, SVG textual, "
+                "descrições ou instruções. Pedido do usuário: " + request.texto.strip(),
+                aspect_ratio="1:1" if is_logo else "16:9",
+            )
+            extensions = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
+            extension = extensions.get(generated["mime_type"])
+            if not extension:
+                raise ImageGenerationError("O provedor retornou um formato de imagem não suportado.")
+            safe_title = re.sub(r"[^a-zA-Z0-9_-]+", "-", request.texto[:70]).strip("-_").lower() or "imagem-gerada"
+            filename = f"{safe_title}.{extension}"
+            artifact_id = storage.save_artifact(
+                "Imagem gerada a partir do chat", filename, extension,
+                generated["mime_type"], generated["content"],
+            )
+            answer = "Imagem criada e salva nos arquivos da Nexuscore."
+            image_data = {
+                "artifact_id": artifact_id, "filename": filename,
+                "mime_type": generated["mime_type"], "modelo": generated["model"],
+                "url": f"/api/arquivos/{artifact_id}/download",
+                "custo_estimado_usd": visual_status.get("estimated_cost_usd"),
+            }
+            storage.save_message("assistant", agent_type, answer, "Nexuscore Visual", conversation_id=conversa_id)
+            return {
+                "resposta": answer, "origem": "gemini", "cerebro": "Nexuscore Visual",
+                "modelo": generated["model"], "tempo_ms": 0,
+                "conversa_id": conversa_id, "titulo_conversa": session.get("title") if session else "Nova conversa",
+                "imagem": image_data, "geracao_visual": {"enabled": True, "available": True},
+            }
+        except ImageGenerationError as exc:
+            answer = "Não foi possível criar a imagem: " + exc.message + " Nenhum código foi apresentado como substituto."
+            storage.save_message("assistant", agent_type, answer, "Nexuscore Visual", conversation_id=conversa_id)
+            return {
+                "resposta": answer, "origem": "nexuscore", "cerebro": "Nexuscore Visual",
+                "modelo": visual_status.get("model"), "tempo_ms": 0,
+                "conversa_id": conversa_id, "titulo_conversa": session.get("title") if session else "Nova conversa",
+                "imagem": None, "geracao_visual": {"enabled": True, "available": False},
+            }
+
     return await orquestrador(
         request.texto, request.tipo, request.imagens, conversa_id, request.project_id
     )

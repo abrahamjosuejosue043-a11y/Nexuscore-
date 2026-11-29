@@ -52,6 +52,7 @@ from backend.visual_prompt import (
     VisualPromptError, build_visual_planning_prompt, compose_visual_prompt,
     normalize_visual_department, DEPARTMENT_LABELS,
 )
+from backend.marketing_artwork import MarketingArtworkError, compose_marketing_artwork
 
 
 # ---------------------------------------------------------------------------

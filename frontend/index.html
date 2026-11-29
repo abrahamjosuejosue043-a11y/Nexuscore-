@@ -833,8 +833,8 @@ async function loadArtifacts(){
  }catch(error){box.replaceChildren();const n=document.createElement("div");n.className="notice error";n.textContent=error.message;box.appendChild(n);}
 }
 const artifactObjectUrls=new Map();
-async function loadArtifactThumbnail(id,img){try{const response=await fetch(API_BASE+"/api/arquivos/"+id+"/download",{headers:headers()});if(!response.ok)return;const url=URL.createObjectURL(await response.blob());artifactObjectUrls.set(id,url);img.src=url;}catch(error){}}
-async function openArtifactImage(id,alt){try{let url=artifactObjectUrls.get(id);if(!url){const response=await fetch(API_BASE+"/api/arquivos/"+id+"/download",{headers:headers()});if(!response.ok)throw new Error("Não foi possível abrir esta imagem.");url=URL.createObjectURL(await response.blob());artifactObjectUrls.set(id,url);}openImageLightbox(url,alt);}catch(error){alert(error.message);}}
+async function loadArtifactThumbnail(id,img){try{const response=await fetch(API_BASE+"/api/arquivos/"+id+"/download",{credentials:"include",headers:headers()});if(!response.ok)return;const url=URL.createObjectURL(await response.blob());artifactObjectUrls.set(id,url);img.src=url;}catch(error){}}
+async function openArtifactImage(id,alt){try{let url=artifactObjectUrls.get(id);if(!url){const response=await fetch(API_BASE+"/api/arquivos/"+id+"/download",{credentials:"include",headers:headers()});if(!response.ok)throw new Error("Não foi possível abrir esta imagem.");url=URL.createObjectURL(await response.blob());artifactObjectUrls.set(id,url);}openImageLightbox(url,alt);}catch(error){alert(error.message);}}
 function openImageLightbox(src,alt){const modal=$("image-lightbox"),img=$("image-lightbox-image");if(!modal||!img)return;img.src=src;img.alt=alt||"Imagem";modal.classList.add("open");modal.setAttribute("aria-hidden","false");document.body.style.overflow="hidden";}
 function closeImageLightbox(){const modal=$("image-lightbox");if(!modal)return;modal.classList.remove("open");modal.setAttribute("aria-hidden","true");$("image-lightbox-image").src="";document.body.style.overflow="";}
 
@@ -878,7 +878,7 @@ async function generateVisual(){
 $("generate-visual")?.addEventListener("click",generateVisual);
 async function downloadArtifact(id,filename,button){
  const old=button.textContent;button.disabled=true;button.textContent="Preparando...";
- try{const response=await fetch(API_BASE+"/api/arquivos/"+id+"/download",{headers:headers()});if(!response.ok){let detail="Não foi possível baixar o arquivo.";try{const d=await response.json();detail=detailMessage(d.detail)||detail;}catch(e){}throw new Error(detail);}
+ try{const response=await fetch(API_BASE+"/api/arquivos/"+id+"/download",{credentials:"include",headers:headers()});if(!response.ok){let detail="Não foi possível baixar o arquivo.";try{const d=await response.json();detail=detailMessage(d.detail)||detail;}catch(e){}throw new Error(detail);}
  const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download=filename||"arquivo";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
  }catch(error){alert(error.message);}finally{button.disabled=false;button.textContent=old;}
 }

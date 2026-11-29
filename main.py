@@ -2668,9 +2668,15 @@ async def chat(request: ChatRequest, http_request: Request):
                 final_visual_prompt, aspect_ratio="1:1" if is_logo else "16:9"
             )
             if visual_department == "publicidade":
-                generated["content"] = compose_marketing_artwork(
-                    generated["content"], generated["mime_type"], visual_plan
-                )
+                try:
+                    generated["content"] = compose_marketing_artwork(
+                        generated["content"], generated["mime_type"], visual_plan
+                    )
+                except MarketingArtworkError as exc:
+                    raise ImageGenerationError(
+                        "A imagem-base foi gerada, mas a aplicação dos textos da campanha falhou. Nenhum arquivo foi salvo.",
+                        502,
+                    ) from exc
             extensions = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
             extension = extensions.get(generated["mime_type"])
             if not extension:

@@ -170,7 +170,7 @@ def format_marketing_campaign_response(plan: dict) -> str:
         return cleaned or fallback
 
     def bullet_list(values: list[str]) -> str:
-        return "\\n".join(f"- {value}" for value in values)
+        return "\n".join(f"- {value}" for value in values)
 
     campaign_name = field("campaign_name", "Apresentação da Nexuscore")
     objective = field(
@@ -219,14 +219,14 @@ def format_marketing_campaign_response(plan: dict) -> str:
         "Use um único convite claro: conhecer a plataforma ou solicitar uma demonstração.",
     )
     return (
-        f"**Campanha: {campaign_name}**\\n\\n"
-        f"**Objetivo**\\n{objective}\\n\\n"
-        f"**Público-alvo**\\n{audience}\\n\\n"
-        f"**Mensagem principal**\\n{message}\\n\\n"
-        f"**Conceito da campanha**\\n{explanation}\\n\\n"
-        f"**Como executar**\\n{bullet_list(steps)}\\n\\n"
-        f"**Plano de conteúdo**\\n{bullet_list(calendar)}\\n\\n"
-        f"**Como medir**\\n{bullet_list(metrics)}\\n\\n"
-        f"**Chamada para ação**\\n{cta_strategy}\\n\\n"
+        f"**Campanha: {campaign_name}**\n\n"
+        f"**Objetivo**\n{objective}\n\n"
+        f"**Público-alvo**\n{audience}\n\n"
+        f"**Mensagem principal**\n{message}\n\n"
+        f"**Conceito da campanha**\n{explanation}\n\n"
+        f"**Como executar**\n{bullet_list(steps)}\n\n"
+        f"**Plano de conteúdo**\n{bullet_list(calendar)}\n\n"
+        f"**Como medir**\n{bullet_list(metrics)}\n\n"
+        f"**Chamada para ação**\n{cta_strategy}\n\n"
         "_As metas e hipóteses devem ser validadas com dados reais antes de virar promessa publicitária._"
     )

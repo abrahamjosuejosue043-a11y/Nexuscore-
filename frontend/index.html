@@ -797,7 +797,7 @@ async function saveAdminToken(){
   const data=await api("/api/auth/login",{method:"POST",body:JSON.stringify({token})});
   adminAuthenticated=!!data.authenticated;$("admin-token").value="";
   status.textContent="Sessão ativa por 48 horas. Expira em "+new Date(data.expires_at*1000).toLocaleString("pt-BR")+".";
-  await runDiagnostic();await refreshProjectSelectors();await loadDashboard();
+  await runDiagnostic();await refreshProjectSelectors();await loadDashboard();await loadEngineeringProposals();
  }catch(error){adminAuthenticated=false;status.textContent=error.message;}
  finally{button.disabled=false;}
 }

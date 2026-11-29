@@ -6,7 +6,7 @@ from io import BytesIO
 from PIL import Image
 from unittest.mock import patch
 
-from main import is_explicit_image_generation_request, is_marketing_campaign_image_request
+from main import (is_explicit_image_generation_request, is_marketing_campaign_image_request,\n                  is_engineering_visual_request, requested_visual_batch_count)
 
 from backend.visual_prompt import (
     VisualPromptError, build_visual_planning_prompt, compose_visual_prompt,
@@ -300,6 +300,16 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertIn("Arquitetura", response)
         self.assertIn("Fluxo de dados", response)
         self.assertIn("ordem apresentada", response)
+
+    def test_batch_visual_scope_and_count_are_department_specific(self):
+        campaign = "Crie uma campanha publicitária criativa da Nexuscore para Instagram"
+        engineering = "Crie vários diagramas para explicar a arquitetura do sistema"
+        self.assertEqual(requested_visual_batch_count(campaign, "publicidade", True), 4)
+        self.assertEqual(requested_visual_batch_count("Crie 3 imagens para a campanha", "publicidade"), 3)
+        self.assertEqual(requested_visual_batch_count(engineering, "programacao"), 4)
+        self.assertEqual(requested_visual_batch_count(engineering, "diretoria"), 0)
+        self.assertTrue(is_engineering_visual_request(engineering, "programacao"))
+        self.assertFalse(is_engineering_visual_request(engineering, "diretoria"))
 
 
 if __name__ == "__main__":

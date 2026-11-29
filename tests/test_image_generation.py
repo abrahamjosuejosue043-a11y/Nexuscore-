@@ -16,6 +16,9 @@ from backend.visual_prompt import (
 )
 
 from backend.marketing_artwork import compose_marketing_artwork
+from backend.engineering_visuals import (
+    EngineeringVisualError, normalize_engineering_visual_spec, render_engineering_diagram,
+)
 from backend.image_generation import (
     ImageGenerationError,
     build_cloudflare_payload,
@@ -285,13 +288,30 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertIn("pelo menos 10 entradas", marketing)
         self.assertIn("center-panel", marketing)
         self.assertIn("exatamente 3", engineering)
+        self.assertIn("visual_spec", engineering)
+        self.assertIn("mesmo visual_spec", engineering)
+        self.assertNotIn("final_prompt", engineering)
         with self.assertRaises(VisualPromptError):
             build_visual_batch_planning_prompt("diretoria", "Crie imagens", 3)
 
     def test_batch_plan_requires_exact_count_and_distinct_concepts(self):
         assets = [
-            {"concept": "Arquitetura em camadas", "visual_hook": "camadas", "final_prompt": "A layered software architecture diagram with clear service boundaries and data flows."},
-            {"concept": "Fluxo de eventos", "visual_hook": "eventos", "final_prompt": "An event-driven sequence diagram showing independent producers and consumers."},
+            {"concept": "Arquitetura em camadas", "visual_hook": "Camadas e fronteiras de responsabilidade", "visual_spec": {
+                "title": "Arquitetura em camadas", "thesis": "Três camadas organizam responsabilidades do sistema.",
+                "nodes": [
+                    {"id": "interface", "label": "Interface", "detail": "Ponto de interação com o usuário", "x": 0.22, "y": 0.48},
+                    {"id": "services", "label": "Serviços", "detail": "Coordena regras e operações", "x": 0.50, "y": 0.48},
+                    {"id": "data", "label": "Dados", "detail": "Armazena informações do sistema", "x": 0.78, "y": 0.48}],
+                "edges": [{"from": "interface", "to": "services", "label": "solicitações"}, {"from": "services", "to": "data", "label": "leitura e gravação"}],
+                "assumptions": ["Representação conceitual; validar detalhes reais."]}},
+            {"concept": "Fluxo de eventos", "visual_hook": "Sequência de entrada, processamento e saída", "visual_spec": {
+                "title": "Fluxo de eventos", "thesis": "A informação percorre três etapas sequenciais.",
+                "nodes": [
+                    {"id": "input", "label": "Entrada", "detail": "Recebe o evento inicial", "x": 0.22, "y": 0.68},
+                    {"id": "process", "label": "Processamento", "detail": "Interpreta e transforma o evento", "x": 0.50, "y": 0.68},
+                    {"id": "output", "label": "Saída", "detail": "Entrega o resultado do fluxo", "x": 0.78, "y": 0.68}],
+                "edges": [{"from": "input", "to": "process", "label": "evento"}, {"from": "process", "to": "output", "label": "resultado"}],
+                "assumptions": []}},
         ]
         self.assertEqual(len(normalize_visual_batch_plan({"assets": assets}, 2, "programacao")), 2)
         with self.assertRaises(VisualPromptError):
@@ -301,13 +321,30 @@ class ImageGenerationTests(unittest.TestCase):
             normalize_visual_batch_plan({"assets": duplicated}, 2, "programacao")
 
     def test_engineering_visual_response_explains_each_piece(self):
-        response = format_engineering_visual_response([
-            {"title": "Arquitetura", "description": "Camadas e limites dos serviços."},
-            {"title": "Fluxo de dados", "description": "Entrada, processamento e saída."},
-        ])
+        assets = [
+            {"visual_spec": {
+                "title": "Arquitetura", "thesis": "Camadas e limites dos serviços.",
+                "nodes": [
+                    {"id": "a", "label": "Interface", "detail": "Recebe solicitações", "x": 0.25, "y": 0.5},
+                    {"id": "b", "label": "Serviços", "detail": "Processa regras", "x": 0.50, "y": 0.5},
+                    {"id": "c", "label": "Dados", "detail": "Persiste registros", "x": 0.75, "y": 0.5}],
+                "edges": [{"from": "a", "to": "b", "label": "requisição"}, {"from": "b", "to": "c", "label": "persistência"}],
+                "assumptions": ["Exemplo conceitual."]}},
+            {"visual_spec": {
+                "title": "Fluxo de dados", "thesis": "Entrada, processamento e saída em sequência.",
+                "nodes": [
+                    {"id": "in", "label": "Entrada", "detail": "Recebe dados", "x": 0.25, "y": 0.7},
+                    {"id": "run", "label": "Processamento", "detail": "Transforma dados", "x": 0.50, "y": 0.7},
+                    {"id": "out", "label": "Saída", "detail": "Entrega resultado", "x": 0.75, "y": 0.7}],
+                "edges": [{"from": "in", "to": "run", "label": "dados"}, {"from": "run", "to": "out", "label": "resultado"}],
+                "assumptions": []}},
+        ]
+        response = format_engineering_visual_response(assets)
         self.assertIn("Arquitetura", response)
         self.assertIn("Fluxo de dados", response)
-        self.assertIn("ordem apresentada", response)
+        self.assertIn("Interface", response)
+        self.assertIn("requisição", response)
+        self.assertIn("mesmas especificações", response)
 
     def test_batch_visual_scope_and_count_are_department_specific(self):
         campaign = "Crie uma campanha publicitária criativa da Nexuscore para Instagram"
@@ -319,6 +356,55 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertTrue(is_engineering_visual_request(engineering, "programacao"))
         self.assertTrue(is_engineering_visual_request("Desenhe um fluxograma da arquitetura", "programacao"))
         self.assertFalse(is_engineering_visual_request(engineering, "diretoria"))
+
+    def test_engineering_diagram_renderer_uses_exact_validated_spec(self):
+        spec = {
+            "title": "Fluxo principal",
+            "thesis": "A solicitação atravessa três componentes.",
+            "nodes": [
+                {"id": "client", "label": "Cliente", "detail": "Inicia a solicitação", "x": 0.22, "y": 0.5},
+                {"id": "core", "label": "Núcleo", "detail": "Coordena o processamento", "x": 0.5, "y": 0.5},
+                {"id": "result", "label": "Resultado", "detail": "Retorna a resposta", "x": 0.78, "y": 0.5},
+            ],
+            "edges": [
+                {"from": "client", "to": "core", "label": "pedido"},
+                {"from": "core", "to": "result", "label": "resposta"},
+            ],
+            "assumptions": [],
+        }
+        normalized = normalize_engineering_visual_spec(spec)
+        image_bytes = render_engineering_diagram(normalized)
+        with Image.open(BytesIO(image_bytes)) as image:
+            self.assertEqual(image.format, "PNG")
+            self.assertEqual(image.size, (1600, 900))
+        explanation = format_engineering_visual_response([{"visual_spec": normalized}])
+        self.assertIn(normalized["title"], explanation)
+        self.assertIn("Cliente", explanation)
+        self.assertIn("Cliente → Núcleo", explanation)
+
+    def test_engineering_diagram_rejects_overlapping_nodes_and_unknown_edges(self):
+        overlapping = {
+            "title": "Diagrama", "thesis": "Teste de sobreposição.",
+            "nodes": [
+                {"id": "a", "label": "A", "detail": "Primeiro", "x": 0.5, "y": 0.5},
+                {"id": "b", "label": "B", "detail": "Segundo", "x": 0.55, "y": 0.52},
+                {"id": "c", "label": "C", "detail": "Terceiro", "x": 0.8, "y": 0.7},
+            ],
+            "edges": [], "assumptions": [],
+        }
+        with self.assertRaises(EngineeringVisualError):
+            normalize_engineering_visual_spec(overlapping)
+        unknown_edge = {
+            "title": "Diagrama", "thesis": "Teste de conexão.",
+            "nodes": [
+                {"id": "a", "label": "A", "detail": "Primeiro", "x": 0.2, "y": 0.5},
+                {"id": "b", "label": "B", "detail": "Segundo", "x": 0.5, "y": 0.5},
+                {"id": "c", "label": "C", "detail": "Terceiro", "x": 0.8, "y": 0.5},
+            ],
+            "edges": [{"from": "a", "to": "missing", "label": "inválida"}], "assumptions": [],
+        }
+        with self.assertRaises(EngineeringVisualError):
+            normalize_engineering_visual_spec(unknown_edge)
 
 
 if __name__ == "__main__":

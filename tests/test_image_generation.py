@@ -317,6 +317,7 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertEqual(requested_visual_batch_count(engineering, "programacao"), 4)
         self.assertEqual(requested_visual_batch_count(engineering, "diretoria"), 0)
         self.assertTrue(is_engineering_visual_request(engineering, "programacao"))
+        self.assertTrue(is_engineering_visual_request("Desenhe um fluxograma da arquitetura", "programacao"))
         self.assertFalse(is_engineering_visual_request(engineering, "diretoria"))
 
 

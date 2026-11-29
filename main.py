@@ -449,7 +449,7 @@ async def generate_and_dispatch_director_plan(
         return plan, task_ids, True, "reutilizado"
 
     prompt = (
-        "Você é a Diretoria operacional do Nexuscore AI. Converta o objetivo do proprietário "
+        "Você é o núcleo coordenador do Nexuscore AI. Converta o objetivo do proprietário "
         "em um plano executável, específico e realista. Esta chamada autoriza somente o "
         "planejamento e a delegação interna de tarefas; não autoriza pagamentos, compras, "
         "acesso a contas externas, envio de mensagens, alterações legais, publicação ou deploy. "
@@ -457,7 +457,7 @@ async def generate_and_dispatch_director_plan(
         "Não solicite nem inclua senhas, tokens ou chaves. "
         "Responda somente JSON válido com a estrutura: "
         '{"titulo":"...","resumo":"...","tarefas":[{"titulo":"...","descricao":"...",'
-        '"departamento":"diretoria|programacao|publicidade|geral","prioridade":"alta|media|baixa"}]}. '
+        '"departamento":"programacao|publicidade|geral","prioridade":"alta|media|baixa"}]}. '
         "Crie de 3 a 8 tarefas. Cada descrição deve definir entrega concreta, critérios de aceitação "
         "e evidência esperada. Ordene por dependência. Não alegue que as tarefas já foram executadas. "
         "Objetivo do proprietário:\n" + str(objective).strip()
@@ -474,7 +474,7 @@ async def generate_and_dispatch_director_plan(
     raw_items = data.get("tarefas")
     if not title or not summary or not isinstance(raw_items, list) or not 3 <= len(raw_items) <= 8:
         raise ProviderError("Groq", "O plano não atende à estrutura exigida de 3 a 8 tarefas.", 502)
-    departments = {"diretoria", "programacao", "publicidade", "geral"}
+    departments = {"programacao", "publicidade", "geral"}
     priorities = {"alta", "media", "baixa"}
     items = []
     for item in raw_items:
@@ -1257,33 +1257,42 @@ async def orquestrador(
 
     if execution_requested:
         if active_project_id is None:
-            approved = available_projects or []
             if project_resolution_note:
                 answer = project_resolution_note + " Nenhuma tarefa foi criada."
-            elif approved:
-                options = ", ".join(
-                    f"{item.get('title')} · #{item.get('id')}" for item in approved[:20]
+                storage.save_message("user", agent_type, text, conversation_id=conversation_id)
+                storage.save_message("assistant", agent_type, answer, "Nexuscore", conversation_id=conversation_id)
+                return {
+                    "resposta": answer, "origem": "nexuscore", "cerebro": "Nexuscore",
+                    "modelo": None, "tempo_ms": int((time.perf_counter() - started) * 1000),
+                    "conversa_id": conversation_id,
+                    "titulo_conversa": session["title"] if session else conversation_title,
+                    "projeto_id": None, "delegado_automaticamente": False,
+                }
+            # Uma solicitação explícita de execução sem projeto associado ganha
+            # seu próprio projeto. Isso elimina a etapa manual de cadastro/aprovação
+            # e evita misturar o trabalho com projetos anteriores.
+            try:
+                project_title = build_conversation_title(text)[:160] or "Novo projeto Nexuscore"
+                new_project_id = storage.save_project(project_title, text[:8000])
+                decision = storage.decide_project(
+                    new_project_id, "aprovado", actor="nexuscore_automatico"
                 )
-                answer = (
-                    "Posso organizar e encaminhar esse trabalho automaticamente. "
-                    "Antes, preciso saber em qual projeto aprovado ele deve ficar. "
-                    "Diga o nome ou número do projeto. Projetos disponíveis: " + options
+                if not decision or decision.get("status") != "aprovado":
+                    raise RuntimeError("O projeto automático não pôde ser aprovado.")
+                if not storage.set_conversation_project(conversation_id, new_project_id):
+                    raise RuntimeError("O projeto automático não pôde ser vinculado à conversa.")
+                active_project_id = int(new_project_id)
+                session = storage.get_conversation(conversation_id)
+                logger.info(
+                    "Automatic project created and linked: project_id=%s conversation_id=%s",
+                    active_project_id, conversation_id,
                 )
-            else:
-                answer = (
-                    "Ainda não há projeto aprovado para receber esse trabalho. "
-                    "Cadastre um projeto e aprove-o uma vez; depois disso, a Diretoria "
-                    "poderá distribuir as tarefas operacionais sem pedir aprovação de cada plano."
-                )
-            storage.save_message("user", agent_type, text, conversation_id=conversation_id)
-            storage.save_message("assistant", agent_type, answer, "Nexuscore", conversation_id=conversation_id)
-            return {
-                "resposta": answer, "origem": "nexuscore", "cerebro": "Diretoria",
-                "modelo": None, "tempo_ms": int((time.perf_counter() - started) * 1000),
-                "conversa_id": conversation_id,
-                "titulo_conversa": session["title"] if session else conversation_title,
-                "projeto_id": None, "delegado_automaticamente": False,
-            }
+            except Exception as exc:
+                logger.exception("Falha ao preparar projeto automático para execução.")
+                raise HTTPException(
+                    status_code=500,
+                    detail="Não foi possível criar e vincular um projeto automaticamente. Nenhuma tarefa foi delegada.",
+                ) from exc
         try:
             plan, task_ids, reused, model = await generate_and_dispatch_director_plan(
                 text, int(active_project_id), conversation_id
@@ -1304,7 +1313,7 @@ async def orquestrador(
                 name = str(task.get("assigned_department") or "geral")
                 departments[name] = departments.get(name, 0) + 1
         department_names = {
-            "diretoria": "Diretoria", "programacao": "Engenharia",
+            "programacao": "Engenharia",
             "publicidade": "Marketing", "geral": "Nexuscore",
         }
         breakdown = ", ".join(
@@ -1313,10 +1322,10 @@ async def orquestrador(
         ) or "tarefas encaminhadas"
         action_word = "reutilizei o plano existente" if reused else "criei e encaminhei o plano"
         answer = (
-            f"A Diretoria {action_word} **#{plan['id']}** para o projeto "
+            f"O Nexuscore {action_word} **#{plan['id']}** para o projeto "
             f"**{plan.get('title') or 'selecionado'}**. Foram encaminhadas "
             f"**{len(task_ids)} tarefas** ({breakdown}).\n\n"
-            "O plano não precisa de uma segunda aprovação operacional. Entregas textuais "
+            "A coordenação não exige aprovação manual de cada etapa. Entregas textuais "
             "elegíveis começam a ser produzidas e revisadas automaticamente. Tarefas de código, "
             "publicações, pagamentos e ações externas ficam bloqueadas até que as integrações "
             "ou aprovações necessárias existam. Nada será declarado concluído sem evidência."
@@ -1324,7 +1333,7 @@ async def orquestrador(
         storage.save_message("user", agent_type, text, conversation_id=conversation_id)
         storage.save_message("assistant", agent_type, answer, "Nexuscore", conversation_id=conversation_id)
         return {
-            "resposta": answer, "origem": "nexuscore", "cerebro": "Diretoria",
+            "resposta": answer, "origem": "nexuscore", "cerebro": "Nexuscore",
             "modelo": model, "tempo_ms": int((time.perf_counter() - started) * 1000),
             "conversa_id": conversation_id,
             "titulo_conversa": session["title"] if session else conversation_title,
@@ -1958,7 +1967,7 @@ async def gerar_plano_diretoria(
         "já fez algo e não invente dados.\n"
         "Responda SOMENTE com um objeto JSON válido, sem Markdown, com esta estrutura: "
         '{"titulo":"...","resumo":"...","tarefas":[{"titulo":"...","descricao":"...",'
-        '"departamento":"diretoria|programacao|publicidade|geral","prioridade":"alta|media|baixa"}]}.\n'
+        '"departamento":"programacao|publicidade|geral","prioridade":"alta|media|baixa"}]}.\n'
         "Crie entre 3 e 8 tarefas. Cada descrição deve incluir resultado esperado e critérios "
         "de aceitação. Ordene as tarefas na sequência lógica. Encaminhe implementação técnica "
         "para programacao, estratégia e comunicação para publicidade, coordenação para diretoria. "

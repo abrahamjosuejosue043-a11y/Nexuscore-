@@ -290,7 +290,7 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertIn("exatamente 3", engineering)
         self.assertIn("visual_spec", engineering)
         self.assertIn("mesmo visual_spec", engineering)
-        self.assertNotIn("final_prompt", engineering)
+        self.assertIn("Não inclua final_prompt", engineering)
         with self.assertRaises(VisualPromptError):
             build_visual_batch_planning_prompt("diretoria", "Crie imagens", 3)
 

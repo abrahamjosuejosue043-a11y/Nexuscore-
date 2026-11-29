@@ -1998,6 +1998,7 @@ function factoryListCard(parent,title,items){
  const ul=factoryNode("ul");items.forEach(item=>{if(typeof item==="string"&&item.trim())ul.appendChild(factoryNode("li","",item));});
  if(ul.children.length){card.appendChild(ul);parent.appendChild(card);}
 }
+let factorySimulationPlaybackTimer=null;
 function renderFactorySimulation(root,model){
  if(!model||!Array.isArray(model.regras)||!Array.isArray(model.metricas))return;
  const card=factoryNode("section","factory-card factory-simulation");
@@ -2044,8 +2045,8 @@ function renderFactorySimulation(root,model){
   }
   progress.textContent="Passo "+index+" de "+Math.max(0,history.length-1)+". "+(index===history.length-1?"Simulação concluída.":"Reprodução da simulação em andamento.");
  }
- function stop(){if(timer!==null){clearInterval(timer);timer=null;}pause.disabled=true;pause.textContent="Pausar";}
- function play(){if(!history.length||index>=history.length-1)return;pause.disabled=false;pause.textContent="Pausar";timer=setInterval(()=>{if(index<history.length-1){index++;paint();if(index>=history.length-1){clearInterval(timer);timer=null;pause.disabled=true;}}else{stop();}},90);}
+ function stop(){if(timer!==null){clearInterval(timer);timer=null;}if(factorySimulationPlaybackTimer!==null){clearInterval(factorySimulationPlaybackTimer);factorySimulationPlaybackTimer=null;}pause.disabled=true;pause.textContent="Pausar";}
+ function play(){if(!history.length||index>=history.length-1)return;pause.disabled=false;pause.textContent="Pausar";timer=setInterval(()=>{if(index<history.length-1){index++;paint();if(index>=history.length-1){clearInterval(timer);timer=null;factorySimulationPlaybackTimer=null;pause.disabled=true;}}else{stop();}},90);factorySimulationPlaybackTimer=timer;}
  run.addEventListener("click",async()=>{
   stop();run.disabled=true;pause.disabled=true;reset.disabled=true;artifact.hidden=true;progress.textContent="Validando o modelo e executando os cenários...";
   try{
@@ -2057,11 +2058,11 @@ function renderFactorySimulation(root,model){
   }catch(error){progress.textContent="A simulação não foi concluída: "+error.message;}
   finally{run.disabled=false;}
  });
- pause.addEventListener("click",()=>{if(timer!==null){clearInterval(timer);timer=null;pause.textContent="Continuar";progress.textContent="Simulação pausada no passo "+index+".";}else{play();}});
- reset.addEventListener("click",()=>{stop();index=0;paint();});
+ pause.addEventListener("click",()=>{if(timer!==null){clearInterval(timer);timer=null;factorySimulationPlaybackTimer=null;pause.textContent="Continuar";progress.textContent="Simulação pausada no passo "+index+".";}else{play();}});
+ reset.addEventListener("click",()=>{stop();index=0;paint();if(history.length>1){pause.disabled=false;pause.textContent="Continuar";}});
 }
 function renderFactoryBlueprint(data){
- const root=$("factory-result");if(!root)return;root.replaceChildren();
+ const root=$("factory-result");if(!root)return;if(factorySimulationPlaybackTimer!==null){clearInterval(factorySimulationPlaybackTimer);factorySimulationPlaybackTimer=null;}root.replaceChildren();
  const bp=data.blueprint||{};
  const hero=factoryNode("section","factory-hero");hero.appendChild(factoryNode("h3","",bp.nome||data.titulo||"Produto sem título"));
  hero.appendChild(factoryNode("p","",bp.visao_geral||""));

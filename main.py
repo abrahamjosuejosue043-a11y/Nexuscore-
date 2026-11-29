@@ -56,6 +56,10 @@ from backend.visual_prompt import (
 )
 from backend.marketing_artwork import MarketingArtworkError, compose_marketing_artwork
 from backend.engineering_visuals import render_engineering_diagram
+from backend.product_factory import (
+    ProductBlueprintError, build_product_blueprint_prompt,
+    normalize_product_blueprint, serialize_product_blueprint,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -227,6 +231,10 @@ class ImageGenerationRequest(BaseModel):
     titulo: str = Field(..., min_length=2, max_length=120)
     prompt: str = Field(..., min_length=20, max_length=6000)
     aspect_ratio: str = Field(default="16:9", max_length=8)
+
+class ProductBlueprintRequest(BaseModel):
+    ideia: str = Field(..., min_length=20, max_length=8000)
+    projeto_id: Optional[int] = Field(default=None, ge=1)
 
 
 class EmailRequest(BaseModel):
@@ -2399,6 +2407,82 @@ async def gerar_imagem_visual(
         "modelo": generated["model"],
         "url": f"/api/arquivos/{artifact_id}/download",
         "custo_estimado_usd": image_generation_status()["estimated_cost_usd"],
+    }
+
+
+@app.post("/api/fabrica/planejar")
+async def fabricar_blueprint_produto(
+    request: ProductBlueprintRequest,
+    x_admin_token: Optional[str] = Header(default=None),
+):
+    """Converte uma ideia em especificação de produto persistida; não gera nem executa código."""
+    require_admin_token(x_admin_token)
+    idea = request.ideia.strip()
+    project_context = ""
+    if request.projeto_id is not None:
+        projects = storage.projects(limit=300)
+        project = next(
+            (item for item in projects if int(item.get("id") or 0) == request.projeto_id),
+            None,
+        )
+        if project is None:
+            raise HTTPException(status_code=404, detail="Projeto vinculado não encontrado.")
+        project_context = (
+            f"Projeto #{request.projeto_id}: {project.get('title', '')}. "
+            f"Resumo registrado: {project.get('summary', '')}"
+        )
+    prompt = build_product_blueprint_prompt(idea, project_context)
+    try:
+        raw, model = await chamar_groq(prompt, json_mode=True)
+    except ProviderError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    try:
+        blueprint = normalize_product_blueprint(raw)
+        payload = {
+            **blueprint,
+            "origem": {
+                "ideia_original": idea,
+                "projeto_id": request.projeto_id,
+                "modelo": model,
+            },
+            "estado_entrega": {
+                "especificacao_validada": True,
+                "prototipo_gerado": False,
+                "codigo_executado": False,
+                "integracoes_externas_ativas": False,
+            },
+        }
+        artifact_content = serialize_product_blueprint(payload)
+    except ValueError as exc:
+        logger.warning("Blueprint de produto rejeitado pela validação: %s", str(exc)[:250])
+        raise HTTPException(status_code=502, detail="A especificação gerada não passou pela validação estrutural.") from exc
+
+    safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "-", blueprint["nome"]).strip("-_").lower()[:56] or "produto"
+    filename = f"blueprint-{safe_name}.json"
+    try:
+        artifact_id = storage.save_artifact(
+            f"Blueprint de produto — {blueprint['nome']}",
+            filename,
+            "json",
+            "application/json; charset=utf-8",
+            artifact_content,
+        )
+    except Exception as exc:
+        logger.exception("Falha ao persistir blueprint de produto.")
+        raise HTTPException(status_code=500, detail="A especificação foi criada, mas não pôde ser persistida.") from exc
+
+    return {
+        "status": "blueprint_validado_e_salvo",
+        "artifact_id": artifact_id,
+        "titulo": blueprint["nome"],
+        "tipo_prototipo": blueprint["tipo_prototipo"],
+        "modelo": model,
+        "projeto_id": request.projeto_id,
+        "url": f"/api/arquivos/{artifact_id}/download",
+        "prototipo_gerado": False,
+        "codigo_executado": False,
+        "integracoes_externas_ativas": False,
+        "blueprint": blueprint,
     }
 
 

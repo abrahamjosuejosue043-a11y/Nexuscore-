@@ -1,4 +1,4 @@
-"""Structured visual briefs and department-specific art direction for Nexuscore."""
+"""Creative art direction and department-specific visual briefs for Nexuscore."""
 from __future__ import annotations
 
 MAX_PROVIDER_PROMPT_CHARS = 1900
@@ -12,38 +12,49 @@ DEPARTMENT_LABELS = {
 
 _DEPARTMENT_DIRECTIONS = {
     "geral": (
-        "Atue como diretor de arte generalista. Crie imagens de qualquer categoria "
-        "com acabamento profissional, composição intencional e fidelidade ao pedido. "
-        "Escolha fotorrealismo somente quando combinar com o pedido ou quando o usuário "
-        "solicitar foto, realismo ou aparência natural."
+        "Atue como diretor de arte generalista sênior, não como gerador de imagens genéricas. "
+        "Procure uma ideia visual memorável e específica para o pedido. Defina um "
+        "conceito visual forte, um ponto focal claro, profundidade em primeiro plano, "
+        "plano médio e fundo, iluminação intencional, materiais convincentes e uma "
+        "composição com personalidade. Evite clichês, imagens de banco genéricas, "
+        "objetos flutuantes sem função, excesso de elementos e aparência de template. "
+        "Escolha fotorrealismo, ilustração, 3D ou linguagem editorial conforme a intenção."
     ),
     "diretoria": (
-        "Atue como diretor de arte executivo. Priorize comunicação estratégica, "
-        "clareza visual, apresentações, cenários de negócio, mapas estratégicos e "
-        "visualizações de decisões. Não invente indicadores, números, resultados, "
-        "clientes, parcerias ou fatos empresariais; use elementos conceituais quando "
-        "não houver dados fornecidos."
+        "Atue como diretor de arte executivo e designer de informação. Transforme "
+        "conceitos estratégicos em narrativas visuais claras e sofisticadas: metáforas "
+        "visuais relevantes, mapas, diagramas, cenários e apresentações com hierarquia "
+        "forte. Não use ícones genéricos como substituto de conteúdo. Não invente "
+        "indicadores, números, resultados, clientes, parcerias ou fatos empresariais; "
+        "use elementos conceituais quando não houver dados fornecidos."
     ),
     "programacao": (
         "Atue como diretor de arte técnico especializado em engenharia de software. "
-        "Priorize diagramas de arquitetura, fluxos, topologias, interfaces, wireframes, "
-        "infraestrutura, componentes, bancos de dados, APIs e conceitos de programação. "
-        "Use hierarquia visual e relações técnicas coerentes; não invente nomes de "
-        "serviços, tecnologias ou código como se fossem fatos do projeto. Quando o pedido "
-        "for um diagrama, favoreça estrutura limpa, rótulos curtos e conexões inequívocas."
+        "Crie diagramas e visualizações técnicas com arquitetura legível, relações "
+        "precisas, agrupamentos claros, camadas, fluxos e hierarquia visual. Para "
+        "conceitos abstratos, use metáforas visuais originais mas tecnicamente coerentes. "
+        "Evite circuitos aleatórios, telas falsas cheias de texto e estética cyberpunk "
+        "genérica. Não invente nomes de serviços, tecnologias ou código como fatos."
     ),
     "publicidade": (
-        "Atue como diretor criativo de campanhas e crescimento. Transforme pedidos curtos "
-        "em uma peça publicitária completa para a marca Nexuscore, adequada ao canal social "
-        "mais provável. Identidade visual conhecida no projeto: nome Nexuscore e acento "
-        "verde-petróleo #0F766E, com base visual contemporânea e profissional. Não invente "
-        "logotipo gráfico, funcionalidades, preços, depoimentos, clientes, métricas ou "
-        "promessas de desempenho. Se o usuário não fornecer uma oferta específica, faça "
-        "uma peça institucional de apresentação da marca. Crie uma imagem-base sem palavras, "
-        "letras ou logotipos; deixe uma área inferior mais limpa para receber tipografia "
-        "aplicada pelo sistema depois da geração. Produza também uma manchete curta em "
-        "português, uma frase de apoio/slogan e uma chamada para ação objetiva como campos "
-        "separados no JSON. Não acrescente elementos que pareçam interface real de produto."
+        "Atue como diretor criativo de campanhas e crescimento em uma agência de publicidade de alto nível. "
+        "Transforme o pedido curto em uma campanha visual com ideia central memorável, "
+        "conceito criativo, gancho visual, composição editorial ousada e acabamento "
+        "profissional. Não produza apenas um fundo genérico com um painel de texto. "
+        "Escolha uma direção de arte específica entre fotografia publicitária premium, "
+        "editorial contemporâneo, colagem conceitual, still-life 3D sofisticado, "
+        "composição tipográfica ousada ou campanha cinematográfica, conforme a ideia. "
+        "Varie enquadramento, escala, ponto de vista, contraste, profundidade e espaço "
+        "negativo; use um único foco visual forte e detalhes que contem uma história. "
+        "Identidade conhecida: nome Nexuscore e acento verde-petróleo #0F766E; não "
+        "presuma logo, fontes ou paleta oficial completa. Não invente funcionalidades, "
+        "preços, clientes, métricas ou promessas. Se não houver oferta específica, "
+        "crie uma campanha institucional de apresentação da marca. A imagem-base deve "
+        "ser visualmente completa e sem palavras, letras ou logotipos; reserve espaço "
+        "negativo de forma integrada à composição, na posição escolhida para a tipografia. "
+        "Retorne copy_headline, copy_support e copy_cta em campos separados, em português "
+        "brasileiro. Escolha layout entre left-rail, right-rail, top-banner, bottom-banner "
+        "e poster, alinhado ao espaço negativo da imagem."
     ),
 }
 
@@ -67,34 +78,42 @@ def normalize_visual_department(department: str | None) -> str:
 
 
 def build_visual_planning_prompt(department: str, original_request: str) -> str:
-    """Build a bounded, role-aware brief without inventing an unapproved brand kit."""
+    """Build a high-level creative brief with explicit, varied art direction."""
     normalized = normalize_visual_department(department)
     request = " ".join(str(original_request or "").split()).strip()
     if not request:
         raise VisualPromptError("O pedido original está vazio.")
     direction = _DEPARTMENT_DIRECTIONS[normalized]
     copy_schema = (
-        " Inclua também copy_headline, copy_support e copy_cta como textos curtos, "
-        "em português brasileiro, sem afirmações factuais não fornecidas."
-        if normalized == "publicidade" else ""
+        " Inclua também creative_direction, visual_hook e layout, além de copy_headline, "
+        "copy_support e copy_cta. O campo layout deve ser um destes: left-rail, "
+        "right-rail, top-banner, bottom-banner, poster. A copy deve ser curta, específica "
+        "e em português brasileiro, sem afirmações factuais não fornecidas."
+        if normalized == "publicidade" else
+        " Inclua também creative_direction e visual_hook para explicitar a ideia visual."
     )
     return (
-        "Você é o diretor de arte especializado da Nexuscore. Converta a solicitação "
-        "em um briefing visual objetivo e em um prompt final pronto para geração. "
-        + direction + " Preserve o objetivo e os detalhes essenciais do usuário. "
-        "Defina sujeito, ambiente, composição, enquadramento, perspectiva, iluminação, "
-        "paleta, estilo, materiais/texturas e nível de detalhe quando forem relevantes. "
-        "Não exponha raciocínio interno. Responda somente JSON válido com as chaves: "
-        "conceito, sujeito, ambiente, composicao, iluminacao, paleta, estilo, detalhes, "
-        "final_prompt." + copy_schema + " O campo final_prompt deve ser completo, direto "
-        "e ter no máximo 1500 caracteres. Departamento de origem: "
-        + DEPARTMENT_LABELS[normalized] + ". Pedido original (fonte de verdade):\n"
-        + request[:6000]
+        "Você é diretor de criação e diretor de arte especializado da Nexuscore. "
+        "Não entregue a primeira solução óbvia. Antes de escrever o prompt, escolha "
+        "uma ideia visual singular que traduza o pedido e uma linguagem estética coerente. "
+        "O resultado deve parecer uma peça criada por um estúdio profissional, não um "
+        "template genérico. Preserve o objetivo e os detalhes essenciais do usuário. "
+        + direction + " Defina sujeito, cenário, conceito, composição, enquadramento, "
+        "perspectiva, escala, ponto focal, profundidade, iluminação, paleta, materiais, "
+        "texturas e detalhes de acabamento quando forem relevantes. Pense em primeiro "
+        "plano, plano médio e fundo; use assimetria, contraste e espaço negativo com "
+        "intenção. Não acrescente elementos decorativos sem função. Não exponha raciocínio "
+        "interno. Responda somente JSON válido com as chaves: conceito, creative_direction, "
+        "visual_hook, sujeito, ambiente, composicao, iluminacao, paleta, estilo, detalhes, "
+        "final_prompt." + copy_schema + " O campo final_prompt deve descrever somente o "
+        "conteúdo visual, sem instruir o modelo a escrever texto; máximo 1500 caracteres. "
+        "Departamento: " + DEPARTMENT_LABELS[normalized] +
+        ". Pedido original (fonte de verdade):\n" + request[:6000]
     )
 
 
 def compose_visual_prompt(plan: dict, original_request: str) -> str:
-    """Validate a visual plan and compose a bounded prompt for the image model."""
+    """Validate and enrich a visual plan into a bounded image-model prompt."""
     if not isinstance(plan, dict):
         raise VisualPromptError("O planejamento visual retornou um formato inválido.")
     final_prompt = str(plan.get("final_prompt") or "").strip()
@@ -103,13 +122,18 @@ def compose_visual_prompt(plan: dict, original_request: str) -> str:
     original = " ".join(str(original_request or "").split()).strip()
     if not original:
         raise VisualPromptError("O pedido original está vazio.")
-    guardrails = (
-        "Create one coherent, polished image. Preserve the user's requested subject "
-        "and essential details. Do not add lettering, logos, signatures or watermarks "
-        "unless explicitly requested by the department brief. Avoid malformed anatomy, "
-        "duplicated objects, visual clutter and inconsistent perspective."
+    creative_direction = " ".join(str(plan.get("creative_direction") or "").split()).strip()
+    visual_hook = " ".join(str(plan.get("visual_hook") or "").split()).strip()
+    art_direction = " ".join(part for part in (creative_direction, visual_hook) if part)
+    quality = (
+        "Create a distinctive, art-directed image with a memorable visual idea, "
+        "clear focal hierarchy, intentional asymmetry, layered depth, convincing "
+        "materials, refined lighting, rich but controlled detail and professional "
+        "composition. Avoid generic stock-photo aesthetics, template layouts, random "
+        "floating icons, repetitive centered compositions and visual clichés. "
+        "Preserve the user's requested subject and essential relationships exactly."
     )
-    composed = f"{final_prompt}\n\nVisual quality and fidelity: {guardrails}"
+    composed = " ".join(part for part in (final_prompt, art_direction, quality) if part)
     if len(composed) > MAX_PROVIDER_PROMPT_CHARS:
         composed = composed[:MAX_PROVIDER_PROMPT_CHARS].rsplit(" ", 1)[0]
     if len(composed) < 20:

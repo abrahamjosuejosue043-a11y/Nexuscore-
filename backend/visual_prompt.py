@@ -351,11 +351,12 @@ def normalize_visual_batch_plan(plan: dict, count: int, department: str) -> list
             hook = " ".join(str(item.get("visual_hook") or "").lower().split())
             if len(final_prompt) < 30 or not concept or not hook:
                 raise VisualPromptError(f"A peça {index} não contém conceito, gancho e descrição suficientes.")
-        if concept in concepts or hook in hooks or final_prompt.lower() in prompts:
+        if concept in concepts or hook in hooks or (final_prompt and final_prompt.lower() in prompts):
             raise VisualPromptError("O planejamento repetiu conceitos ou descrições; nenhuma imagem foi gerada.")
         concepts.add(concept)
         hooks.add(hook)
-        prompts.add(final_prompt.lower())
+        if final_prompt:
+            prompts.add(final_prompt.lower())
         if normalized == "publicidade":
             layout = str(item.get("layout") or "").strip().lower()
             if layout not in {"left-rail", "right-rail", "top-banner", "bottom-banner", "poster", "center-panel"} or layout in layouts:

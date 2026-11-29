@@ -34,6 +34,12 @@ Para ativar a leitura controlada do repositório:
 
 A API usa JWT da GitHub App para obter tokens temporários de instalação; o token não é persistido. A leitura é restrita a arquivos de código/documentação em pastas permitidas e a 128 KB por arquivo. Arquivos de segredo, credenciais, bancos locais e caminhos fora da lista são bloqueados. Nesta fase não há escrita, criação de branches/PRs, execução de código ou deploy. A proposta de alteração pode gerar um diff validado estruturalmente, limitado a `backend/`, `tests/`, `frontend/`, `main.py` e `README.md`. A prévia não é aplicada, não cria branch/PR e não executa código. A integração de escrita só será habilitada depois de existir execução isolada, revisão de segurança e aprovação específica das permissões adicionais.
 
+### Engenharia — segunda fase: execução controlada de testes
+
+O CI usa runners efêmeros hospedados pelo GitHub para compilar o projeto, executar a suíte automatizada e validar a sintaxe JavaScript. O workflow concede somente `contents: read`, desativa a persistência das credenciais do checkout, não injeta segredos da aplicação e limita cada execução a 10 minutos. Execuções concorrentes da mesma referência são canceladas para evitar consumo desnecessário.
+
+Esse runner é uma etapa de validação, não um executor com acesso ao serviço Render, banco de produção ou credenciais. O ambiente hospedado ainda possui acesso de rede de saída; portanto, não deve receber segredos nem ser tratado como sandbox de rede isolada. Nenhuma alteração proposta é aplicada automaticamente ao repositório. A próxima fase deverá adicionar revisão de patch, aprovação explícita e somente então um fluxo controlado de branch/PR, mantendo deploy separado.
+
 E-mail (opcional):
 - SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`.
 - IMAP: `IMAP_HOST`, `IMAP_PORT`, `IMAP_USER`, `IMAP_PASSWORD`, `IMAP_FOLDER`.

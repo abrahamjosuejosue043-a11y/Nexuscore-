@@ -1100,8 +1100,8 @@ def is_engineering_visual_request(text: str, department: str) -> bool:
     normalized = normalize_project_reference(text)
     if not normalized or "?" in str(text or ""):
         return False
-    creation = r"\b(?:crie|criar|cria|gere|gerar|produza|produzir|desenvolva|desenvolver|make|create|generate|design)\\b"
-    visual = r"\b(?:diagrama|diagramas|fluxograma|fluxogramas|arquitetura visual|mapa de arquitetura|topologia|sequencia visual|visualizacao tecnica)\\b"
+    creation = r"\b(?:crie|criar|cria|gere|gerar|produza|produzir|desenvolva|desenvolver|make|create|generate|design)\b"
+    visual = r"\b(?:diagrama|diagramas|fluxograma|fluxogramas|arquitetura visual|mapa de arquitetura|topologia|sequencia visual|visualizacao tecnica)\b"
     return bool(re.search(creation, normalized) and re.search(visual, normalized))
 
 
@@ -1111,12 +1111,12 @@ def requested_visual_batch_count(text: str, department: str, marketing_campaign:
     dept = normalize_visual_department(department)
     if dept not in {"publicidade", "programacao"}:
         return 0
-    quantity = re.search(r"\b([2-6])\\s*(?:imagens?|artes?|pecas?|pecas visuais|diagramas?|visualizacoes?)\\b", normalized)
+    quantity = re.search(r"\b([2-6])\s*(?:imagens?|artes?|pecas?|pecas visuais|diagramas?|visualizacoes?)\b", normalized)
     if quantity:
         return int(quantity.group(1))
     multi_intent = bool(re.search(
         r"\b(?:varias|varios|multiplas|multiplos|em lote|conjunto|serie de|sequencia de|carrossel|"
-        r"varias imagens|varios diagramas|multiplas imagens|multiple images|several images|batch)\\b",
+        r"varias imagens|varios diagramas|multiplas imagens|multiple images|several images|batch)\b",
         normalized,
     ))
     if marketing_campaign and dept == "publicidade":

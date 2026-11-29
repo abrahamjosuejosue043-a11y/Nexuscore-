@@ -3,6 +3,8 @@ import os
 import unittest
 from unittest.mock import patch
 
+from main import is_explicit_image_generation_request
+
 from backend.image_generation import (
     ImageGenerationError,
     build_interaction_payload,
@@ -12,6 +14,16 @@ from backend.image_generation import (
 
 
 class ImageGenerationTests(unittest.TestCase):
+    def test_explicit_image_creation_requests_are_routed_to_visual_provider(self):
+        self.assertTrue(is_explicit_image_generation_request("Cria uma imagem do logo da Nexuscore em alta resolução"))
+        self.assertTrue(is_explicit_image_generation_request("Pode criar uma imagem de uma casa inteligente?"))
+        self.assertTrue(is_explicit_image_generation_request("Gere um logotipo minimalista para a empresa"))
+
+    def test_non_creation_requests_do_not_trigger_visual_generation(self):
+        self.assertFalse(is_explicit_image_generation_request("Pode analisar esta imagem?"))
+        self.assertFalse(is_explicit_image_generation_request("Como funciona a geração de imagens?"))
+        self.assertFalse(is_explicit_image_generation_request("Explique o conceito do logo da Nexuscore"))
+
     def test_generation_is_disabled_by_default(self):
         with patch.dict(os.environ, {}, clear=True):
             status = image_generation_status()

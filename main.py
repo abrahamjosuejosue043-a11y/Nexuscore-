@@ -48,6 +48,7 @@ from backend.agent_tools import configured_groq_tools, agent_tools_status
 from backend.github_app import GitHubAppReadOnlyClient, GitHubIntegrationError
 from backend.engineering import build_engineering_diagnosis_prompt
 from backend.engineering_patch import build_patch_proposal_prompt, validate_unified_diff
+from backend.visual_prompt import VisualPromptError, compose_visual_prompt
 
 
 # ---------------------------------------------------------------------------
@@ -2484,9 +2485,48 @@ async def chat(request: ChatRequest, http_request: Request):
             }
         try:
             is_logo = bool(re.search(r"\b(?:logo|logotipo|icone)\b", normalize_project_reference(request.texto)))
+            # Converte ideias incompletas em um briefing visual estruturado.
+            # O modelo retorna apenas especificações visuais concisas, nunca cadeia de pensamento.
+            planning_prompt = (
+                "Você é o diretor de arte e especialista em composição visual da Nexuscore. "
+                "Transforme o pedido do usuário em um briefing visual claro e depois em um prompt "
+                "final de alta qualidade para um modelo de geração de imagens. "
+                "Preserve o tema, os objetos, as relações e as restrições explicitamente pedidos. "
+                "Quando houver lacunas, use escolhas estéticas coerentes e discretas, sem alterar "
+                "a intenção central. Defina sujeito, ambiente, composição/enquadramento, perspectiva, "
+                "iluminação, paleta, estilo, materiais/texturas e nível de detalhe quando forem relevantes. "
+                "Não exponha raciocínio interno nem etapas de pensamento. Não invente texto, marcas, "
+                "logotipos ou elementos narrativos não solicitados. "
+                "Responda somente JSON válido com as chaves: conceito, sujeito, ambiente, composicao, "
+                "iluminacao, paleta, estilo, detalhes, final_prompt. O campo final_prompt deve conter "
+                "um único prompt visual completo, direto e pronto para o gerador, com no máximo 1500 caracteres. "
+                "Pedido original do usuário (fonte de verdade):\\n" + request.texto.strip()
+            )
+            try:
+                raw_plan, _planner_model = await chamar_groq(planning_prompt, json_mode=True)
+                visual_plan = json.loads(raw_plan)
+                final_visual_prompt = compose_visual_prompt(visual_plan, request.texto)
+            except ProviderError as exc:
+                logger.warning("Falha no serviço de planejamento visual: %s", exc.provider)
+                raise ImageGenerationError(
+                    "O serviço de planejamento visual está temporariamente indisponível. Tente novamente.",
+                    exc.status_code,
+                ) from exc
+            except (ValueError, TypeError, VisualPromptError) as exc:
+                logger.warning("Planejamento visual inválido: %s", type(exc).__name__)
+                raise ImageGenerationError(
+                    "Não foi possível estruturar o rascunho visual. Reformule o pedido com mais detalhes e tente novamente.",
+                    502,
+                ) from exc
+            except Exception as exc:
+                logger.warning("Falha ao interpretar planejamento visual: %s", type(exc).__name__)
+                raise ImageGenerationError(
+                    "O planejamento visual não retornou um formato válido. Tente novamente.",
+                    502,
+                ) from exc
+
             generated = await generate_image(
-                "Crie uma imagem final pronta para visualização. Não retorne código, SVG textual, "
-                "descrições ou instruções. Pedido do usuário: " + request.texto.strip(),
+                final_visual_prompt,
                 aspect_ratio="1:1" if is_logo else "16:9",
             )
             extensions = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}

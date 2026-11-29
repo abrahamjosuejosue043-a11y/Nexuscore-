@@ -8,7 +8,9 @@ from __future__ import annotations
 import json
 from typing import Any
 
-BLUEPRINT_SCHEMA_VERSION = "1.0"
+from backend.simulation_engine import SimulationError, normalize_simulation_model
+
+BLUEPRINT_SCHEMA_VERSION = "1.1"
 MAX_LIST_ITEMS = 12
 MAX_TEXT = 4000
 
@@ -50,8 +52,18 @@ def build_product_blueprint_prompt(idea: str, project_context: str = "") -> str:
         '"riscos":["..."],"dependencias_externas":["..."],"premissas":["..."],'
         '"plano_validacao":["..."],"proximas_etapas":["..."]}. '
         "Use 2 a 6 fluxos, 3 a 8 módulos, 3 a 8 itens de MVP e 3 a 8 critérios de aceitação. "
+        "Para tipo_prototipo=simulador, simulacao é obrigatória e deve ser um modelo declarativo numérico, "
+        "nunca código: {titulo,descricao,unidade_tempo,estado_inicial:{variavel:numero},"
+        "parametros:[{chave,nome,valor_inicial,minimo,maximo,passo}],"
+        "regras:[{alvo,operacao,origem OU valor,condicao opcional:{variavel,operador,valor}}],"
+        "metricas:[{chave,nome,variavel,unidade}]}. "
+        "Operações permitidas: somar, subtrair, multiplicar, dividir, definir, minimo, maximo, variacao_percentual. "
+        "Operadores de condição permitidos: lt, lte, gt, gte, eq, neq. "
+        "Use 1 a 20 variáveis de estado, até 12 parâmetros, 1 a 24 regras e 1 a 12 métricas. "
+        "Cada regra altera uma variável de estado existente e usa exatamente uma origem (outra variável/parâmetro) ou valor numérico. "
+        "Não inclua expressões, funções, scripts, código, loops ou chamadas externas. Para tipos diferentes de simulador, use simulacao:null. "
         "Se a ideia envolver finanças, inclua custos de negociação, spread, slippage, risco, "
-        "dados de mercado e limites regulatórios como pontos a validar. "
+        "dados de mercado e limites regulatórios como pontos a validar; não prometa previsões nem retornos. "
         "\n\nIDEIA ORIGINAL DO PROPRIETÁRIO:\n" + clean_idea[:8000]
         + ("\n\nCONTEXTO DO PROJETO:\n" + context if context else "")
     )
@@ -119,6 +131,14 @@ def normalize_product_blueprint(payload: Any) -> dict[str, Any]:
     if prototype_type not in ALLOWED_PROTOTYPE_TYPES:
         raise ValueError("Tipo de protótipo não permitido.")
     result["tipo_prototipo"] = prototype_type
+    raw_simulation = payload.get("simulacao")
+    if prototype_type == "simulador":
+        try:
+            result["simulacao"] = normalize_simulation_model(raw_simulation)
+        except SimulationError as exc:
+            raise ValueError("O modelo de simulação não passou pelas regras de segurança.") from exc
+    else:
+        result["simulacao"] = None
     result["usuarios"] = _string_list(payload.get("usuarios"), "usuarios", 1)
     result["fluxos_principais"] = _object_list(
         payload.get("fluxos_principais"), "fluxos_principais",

@@ -227,6 +227,7 @@ def format_engineering_visual_response(assets: list[dict]) -> str:
              "As descrições abaixo são derivadas das mesmas especificações usadas para desenhar as imagens."]
     for index, item in enumerate(assets, start=1):
         spec = normalize_engineering_visual_spec(item.get("visual_spec"))
+        labels = {node["id"]: node["label"] for node in spec["nodes"]}
         lines.extend(["", f"**{index}. {spec['title']}**", spec["thesis"], "",
                       "**Componentes representados**"])
         lines.extend(f"- **{node['label']}**: {node['detail']}" for node in spec["nodes"])
@@ -234,7 +235,7 @@ def format_engineering_visual_response(assets: list[dict]) -> str:
             lines.extend(["", "**Conexões representadas**"])
             for edge in spec["edges"]:
                 relation = f" ({edge['label']})" if edge["label"] else ""
-                lines.append(f"- {edge['from']} → {edge['to']}{relation}")
+                lines.append(f"- {labels[edge['from']]} → {labels[edge['to']]}{relation}")
         if spec["assumptions"]:
             lines.extend(["", "**Premissas**"])
             lines.extend(f"- {value}" for value in spec["assumptions"])

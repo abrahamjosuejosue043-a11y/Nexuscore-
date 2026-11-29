@@ -29,6 +29,15 @@ def valid_blueprint():
         "mvp": ["Carteira fictícia", "Custos", "Histórico"],
         "criterios_aceitacao": ["Não enviar ordens", "Calcular taxas", "Registrar operações"],
         "plano_validacao": ["Testes unitários", "Dados históricos", "Revisão dos resultados"],
+        "simulacao": {
+            "titulo": "Evolução do capital",
+            "descricao": "Simula crescimento por período.",
+            "unidade_tempo": "período",
+            "estado_inicial": {"capital": 1000},
+            "parametros": [{"chave": "taxa", "nome": "Taxa por período", "valor_inicial": 2, "minimo": -10, "maximo": 10, "passo": 0.5}],
+            "regras": [{"alvo": "capital", "operacao": "variacao_percentual", "origem": "taxa"}],
+            "metricas": [{"chave": "capital_final", "nome": "Capital final", "variavel": "capital", "unidade": "BRL"}],
+        },
     }
 
 
@@ -47,7 +56,8 @@ class ProductFactoryTests(unittest.TestCase):
         result = normalize_product_blueprint(valid_blueprint())
         self.assertEqual(result["tipo_prototipo"], "simulador")
         self.assertEqual(len(result["modulos"]), 3)
-        self.assertEqual(result["schema_version"], "1.0")
+        self.assertEqual(result["schema_version"], "1.1")
+        self.assertEqual(result["simulacao"]["estado_inicial"]["capital"], 1000.0)
 
     def test_missing_acceptance_criteria_is_rejected(self):
         data = valid_blueprint()
@@ -60,6 +70,20 @@ class ProductFactoryTests(unittest.TestCase):
         data["tipo_prototipo"] = "executar_codigo_arbitrario"
         with self.assertRaises(ValueError):
             normalize_product_blueprint(data)
+
+
+    def test_simulator_blueprint_requires_valid_simulation_model(self):
+        data = valid_blueprint()
+        data["simulacao"]["regras"][0]["operacao"] = "executar_codigo"
+        with self.assertRaises(ValueError):
+            normalize_product_blueprint(data)
+
+    def test_non_simulator_blueprint_has_no_simulation_model(self):
+        data = valid_blueprint()
+        data["tipo_prototipo"] = "dashboard"
+        data["simulacao"] = None
+        result = normalize_product_blueprint(data)
+        self.assertIsNone(result["simulacao"])
 
     def test_serialization_is_utf8_json(self):
         encoded = serialize_product_blueprint(valid_blueprint())

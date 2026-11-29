@@ -7,8 +7,11 @@ from main import is_explicit_image_generation_request
 
 from backend.image_generation import (
     ImageGenerationError,
+    build_cloudflare_payload,
     build_interaction_payload,
+    extract_cloudflare_image,
     extract_generated_image,
+    generate_image,
     image_generation_status,
 )
 
@@ -30,34 +33,75 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertFalse(status["enabled"])
         self.assertFalse(status["feature_enabled"])
         self.assertFalse(status["configured"])
+        self.assertEqual(status["provider"], "cloudflare")
 
-    def test_api_key_does_not_enable_feature_by_itself(self):
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=True):
+    def test_cloudflare_requires_account_and_token(self):
+        with patch.dict(os.environ, {
+            "NEXUSCORE_IMAGE_GENERATION_ENABLED": "true",
+            "CLOUDFLARE_ACCOUNT_ID": "account",
+        }, clear=True):
+            status = image_generation_status()
+        self.assertFalse(status["configured"])
+        self.assertFalse(status["available"])
+
+    def test_cloudflare_enabled_only_with_flag_and_credentials(self):
+        env = {
+            "NEXUSCORE_IMAGE_PROVIDER": "cloudflare",
+            "NEXUSCORE_IMAGE_GENERATION_ENABLED": "true",
+            "CLOUDFLARE_ACCOUNT_ID": "test-account",
+            "CLOUDFLARE_API_TOKEN": "test-token",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            status = image_generation_status()
+        self.assertTrue(status["configured"])
+        self.assertTrue(status["enabled"])
+        self.assertTrue(status["available"])
+        self.assertEqual(status["model"], "@cf/black-forest-labs/flux-1-schnell")
+        self.assertEqual(status["billing"], "free_tier_quota")
+        self.assertEqual(status["estimated_cost_usd"], 0.0)
+
+    def test_api_credentials_do_not_enable_feature_by_themselves(self):
+        with patch.dict(os.environ, {
+            "CLOUDFLARE_ACCOUNT_ID": "test-account",
+            "CLOUDFLARE_API_TOKEN": "test-token",
+        }, clear=True):
             status = image_generation_status()
         self.assertTrue(status["configured"])
         self.assertFalse(status["enabled"])
 
-    def test_enabled_status_requires_key_and_flag(self):
-        with patch.dict(os.environ, {
-            "GEMINI_API_KEY": "test-key",
-            "NEXUSCORE_IMAGE_GENERATION_ENABLED": "true",
-        }, clear=True):
-            status = image_generation_status()
-        self.assertTrue(status["enabled"])
+    def test_cloudflare_payload_uses_four_steps_and_prompt(self):
+        payload = build_cloudflare_payload("A detailed futuristic smart home concept.")
+        self.assertEqual(payload, {
+            "prompt": "A detailed futuristic smart home concept.",
+            "steps": 4,
+        })
 
-    def test_payload_uses_single_1k_image_and_selected_ratio(self):
+    def test_cloudflare_prompt_length_is_validated(self):
+        with self.assertRaises(ImageGenerationError):
+            build_cloudflare_payload("short")
+        with self.assertRaises(ImageGenerationError):
+            build_cloudflare_payload("x" * 2049)
+
+    def test_gemini_payload_remains_available_as_explicit_alternative(self):
         with patch.dict(os.environ, {"GEMINI_IMAGE_MODEL": "gemini-test-image"}, clear=True):
             payload = build_interaction_payload("A detailed futuristic smart home concept.", "16:9")
         self.assertEqual(payload["model"], "gemini-test-image")
         self.assertEqual(payload["response_format"]["image_size"], "1K")
         self.assertEqual(payload["response_format"]["aspect_ratio"], "16:9")
-        self.assertEqual(payload["response_format"]["type"], "image")
 
-    def test_invalid_ratio_is_rejected(self):
+    def test_invalid_gemini_ratio_is_rejected(self):
         with self.assertRaises(ImageGenerationError):
             build_interaction_payload("A detailed futuristic smart home concept.", "7:5")
 
-    def test_extract_image_payload(self):
+    def test_extract_cloudflare_jpeg(self):
+        encoded = base64.b64encode(b"fake-jpeg-bytes").decode("ascii")
+        content, mime_type = extract_cloudflare_image({
+            "result": {"image": encoded}
+        })
+        self.assertEqual(content, b"fake-jpeg-bytes")
+        self.assertEqual(mime_type, "image/jpeg")
+
+    def test_extract_gemini_image_payload(self):
         encoded = base64.b64encode(b"fake-image-bytes").decode("ascii")
         content, mime_type = extract_generated_image({
             "output_image": {"data": encoded, "mime_type": "image/png"}
@@ -65,9 +109,15 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertEqual(content, b"fake-image-bytes")
         self.assertEqual(mime_type, "image/png")
 
-    def test_missing_image_is_rejected(self):
+    def test_missing_cloudflare_image_is_rejected(self):
         with self.assertRaises(ImageGenerationError):
-            extract_generated_image({"output": []})
+            extract_cloudflare_image({"result": {}})
+
+    def test_generation_does_not_call_provider_when_disabled(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(ImageGenerationError):
+                import asyncio
+                asyncio.run(generate_image("A detailed futuristic smart home concept."))
 
 
 if __name__ == "__main__":

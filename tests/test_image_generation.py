@@ -316,7 +316,7 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertEqual(len(normalize_visual_batch_plan({"assets": assets}, 2, "programacao")), 2)
         with self.assertRaises(VisualPromptError):
             normalize_visual_batch_plan({"assets": assets[:1]}, 2, "programacao")
-        duplicated = [assets[0], {**assets[1], "visual_hook": "camadas"}]
+        duplicated = [assets[0], {**assets[1], "visual_spec": {**assets[1]["visual_spec"], "thesis": assets[0]["visual_spec"]["thesis"]}}]
         with self.assertRaises(VisualPromptError):
             normalize_visual_batch_plan({"assets": duplicated}, 2, "programacao")
 

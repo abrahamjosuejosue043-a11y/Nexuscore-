@@ -354,7 +354,7 @@ form.composer[data-chat="diretoria"] .project-context-select{display:none!import
 .btn.primary:hover,.send:hover{background:#115e59;border-color:#115e59}
 .bubble.user{background:#0f766e;border-color:#0f766e}
 #manual-plan-panel,#manual-task-panel{display:none!important}
-nav button[data-view="diretoria"],nav button[data-view="programacao"],nav button[data-view="publicidade"],nav button[data-view="arquivos"],nav button[data-view="projeto"],nav button[data-view="tarefas"],nav button[data-view="historico"],nav button[data-view="memoria"],nav button[data-view="ideias"],nav button[data-view="email"],nav button[data-view="config"]{display:none!important}
+nav button[data-view="diretoria"],nav button[data-view="programacao"],nav button[data-view="publicidade"],nav button[data-view="projeto"],nav button[data-view="tarefas"],nav button[data-view="historico"],nav button[data-view="memoria"],nav button[data-view="ideias"],nav button[data-view="email"],nav button[data-view="config"]{display:none!important}
 
 /* Visual Studio: imagem gerada como ativo de projeto, sem substituir o workspace existente. */
 .visual-studio{background:linear-gradient(145deg,#101a2b 0%,#17263d 58%,#243b5a 100%)!important;border-color:#263d5d!important;color:#eaf1fa}
@@ -370,6 +370,26 @@ nav button[data-view="diretoria"],nav button[data-view="programacao"],nav button
 .visual-result-image{display:block;width:100%;height:auto;max-height:620px;object-fit:contain;border-radius:8px;background:#0c1421}
 .visual-preview p{margin:9px 2px 2px;color:#dce8f6;font-size:11px}
 .visual-studio .btn.primary:disabled{opacity:.5;cursor:not-allowed}
+
+/* Galeria, visualização ampliada e planos visuais. */
+.gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:12px}
+.gallery-card{overflow:hidden;border:1px solid var(--line);border-radius:12px;background:#fff}
+.gallery-thumb{display:block;width:100%;height:155px;object-fit:cover;background:#eef2f7;cursor:zoom-in}
+.gallery-card strong{display:block;padding:9px 10px 2px;font-size:12px;color:#2c3c53;overflow-wrap:anywhere}
+.gallery-card small{display:block;padding:0 10px 9px;color:var(--muted);font-size:10px}
+.chat-generated-image{display:block;width:100%;max-width:720px;height:auto;border-radius:12px;margin-top:12px;border:1px solid var(--line);cursor:zoom-in}
+.image-lightbox{position:fixed;inset:0;z-index:1000;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(5,12,22,.94)}
+.image-lightbox.open{display:flex}
+.image-lightbox img{max-width:96vw;max-height:91dvh;object-fit:contain;border-radius:8px}
+.image-lightbox button{position:absolute;top:14px;right:14px;border:1px solid #ffffff55;background:#152238;color:white;border-radius:9px;padding:9px 13px}
+.plan-visual{margin-top:14px;padding:14px;border:1px solid #dce5ef;border-radius:12px;background:#f7f9fc}
+.plan-visual h4{margin:0 0 10px;color:#2a3b53;font-size:12px}
+.plan-flow{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px}
+.plan-flow-step{flex:1 0 145px;min-width:145px;padding:11px;border:1px solid #d8e2ef;border-radius:10px;background:white}
+.plan-flow-step b{display:block;color:#315fce;font-size:10px;margin-bottom:5px}
+.plan-flow-step span{display:block;font-size:11px;color:#33445b;overflow-wrap:anywhere}
+@media(max-width:600px){.gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gallery-thumb{height:125px}.plan-flow-step{flex-basis:130px;min-width:130px}}
+
 </style>
 </head>
 <body>
@@ -432,7 +452,7 @@ nav button[data-view="diretoria"],nav button[data-view="programacao"],nav button
   <div id="visual-preview" class="visual-preview" hidden></div>
  </div>
  <div class="view-head" style="margin-top:22px"><div><h2 style="font-size:17px">Meus arquivos</h2><p>Documentos criados nesta instalação do Nexuscore.</p></div><button class="btn" id="load-artifacts">Atualizar</button></div>
- <div id="artifact-list" class="list"><div class="empty">Carregando arquivos...</div></div>
+ <div id="artifact-gallery" class="gallery-grid"><div class="empty">A galeria será carregada junto com os arquivos.</div></div><div id="artifact-list" class="list"><div class="empty">Carregando arquivos...</div></div>
 </section>
 <section class="view" id="view-publicidade">
  <div class="view-head"><div><h2>Marketing</h2><p>Posicionamento, campanhas, conteúdo e aquisição.</p></div><span class="tag">Agente de marketing</span></div>
@@ -667,6 +687,7 @@ const API_BASE=window.Capacitor?.isNativePlatform?.()?"https://nexuscore-1-ljbi.
 async function api(url,options={}){const response=await fetch(API_BASE+url,{...options,credentials:"include",headers:{...headers(options.body!==undefined),...(options.headers||{})}});const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{};}catch(e){data={detail:raw||"Resposta inválida do servidor."};}if(response.status===401){adminAuthenticated=false;const status=$("token-status");if(status)status.textContent="Sessão administrativa expirada ou inválida. Entre novamente.";}if(!response.ok)throw new Error(detailMessage(data.detail)||("Falha HTTP "+response.status));return data;}
 function showView(name){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+name));document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===name));if(name==="historico")loadHistory();if(name==="tarefas"){loadTasks();loadPlans();loadEngineeringProposals();}if(name==="memoria")loadMemory();if(name==="ideias")loadIdeas();if(name==="projeto")loadProjects();if(name==="arquivos"){loadArtifacts();loadVisualStatus();}if(CHAT_TYPES.includes(name))restoreActiveConversation(name);}document.querySelectorAll("[data-open-view]").forEach(el=>el.addEventListener("click",()=>showView(el.dataset.openView)));
 document.querySelectorAll(".nav button").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
+$("image-lightbox-close")?.addEventListener("click",closeImageLightbox);$("image-lightbox")?.addEventListener("click",event=>{if(event.target.id==="image-lightbox")closeImageLightbox();});document.addEventListener("keydown",event=>{if(event.key==="Escape")closeImageLightbox();});
 function addBubble(chat,text,kind="assistant",meta=""){const empty=chat.querySelector(".welcome");if(empty)empty.remove();const el=document.createElement("div");el.className="bubble "+kind;el.textContent=text;if(meta){const m=document.createElement("small");m.className="meta";m.textContent=meta;el.appendChild(m);}chat.appendChild(el);chat.scrollTop=chat.scrollHeight;return el;}
 function renderAssistantText(target,raw){
  target.replaceChildren();
@@ -772,8 +793,7 @@ async function sendChat(type,form){
    const imageResponse=await fetch(API_BASE+data.imagem.url,{credentials:"include",headers:headers()});
    if(!imageResponse.ok)throw new Error("A imagem foi criada, mas a prévia não pôde ser carregada. Consulte Arquivos para acessar o artefato.");
    const imageBlob=await imageResponse.blob(),imageUrl=URL.createObjectURL(imageBlob);
-   const image=document.createElement("img");image.src=imageUrl;image.alt="Imagem gerada pela Nexuscore";image.loading="lazy";
-   image.style.cssText="display:block;width:100%;max-width:720px;height:auto;border-radius:14px;margin-top:12px;border:1px solid var(--border)";
+   const image=document.createElement("img");image.src=imageUrl;image.alt="Imagem gerada pela Nexuscore";image.loading="lazy";image.className="chat-generated-image";image.addEventListener("click",()=>openImageLightbox(imageUrl,image.alt));
    pending.appendChild(image);
    const imageMeta=document.createElement("small");imageMeta.className="meta";
    imageMeta.textContent=data.imagem.filename+" · "+data.imagem.modelo+" · salva nos Arquivos · custo estimado US$ "+Number(data.imagem.custo_estimado_usd||0).toFixed(4);
@@ -803,12 +823,20 @@ document.querySelectorAll("form[data-chat]").forEach(form=>{
  });
 });
 async function loadArtifacts(){
- const box=$("artifact-list");if(!box)return;box.innerHTML='<div class="empty">Carregando arquivos...</div>';
- try{const data=await api("/api/arquivos?limit=100");box.innerHTML="";
-  if(!data.items?.length){box.innerHTML='<div class="empty">Nenhum arquivo criado ainda.</div>';return;}
+ const box=$("artifact-list"),gallery=$("artifact-gallery");if(!box)return;box.innerHTML='<div class="empty">Carregando arquivos...</div>';if(gallery)gallery.replaceChildren();
+ try{const data=await api("/api/arquivos?limit=100");box.replaceChildren();
+  if(!data.items?.length){box.innerHTML='<div class="empty">Nenhum arquivo criado ainda.</div>';if(gallery)gallery.innerHTML='<div class="empty">As imagens geradas aparecerão aqui.</div>';return;}
+  const images=(data.items||[]).filter(item=>String(item.mime_type||"").startsWith("image/"));
+  if(gallery){if(!images.length)gallery.innerHTML='<div class="empty">Nenhuma imagem salva ainda.</div>';images.forEach(item=>{const card=document.createElement("article");card.className="gallery-card";const img=document.createElement("img");img.className="gallery-thumb";img.alt=item.title||item.filename;img.loading="lazy";img.addEventListener("click",()=>openArtifactImage(item.id,img.alt));const title=document.createElement("strong");title.textContent=item.title||item.filename;const meta=document.createElement("small");meta.textContent=(item.created_at||"")+" · imagem";card.append(img,title,meta);gallery.appendChild(card);loadArtifactThumbnail(item.id,img);});}
   data.items.forEach(item=>{const card=document.createElement("article");card.className="item";const title=document.createElement("strong");title.textContent=item.title||item.filename;const meta=document.createElement("small");meta.textContent=(item.format||"arquivo").toUpperCase()+" · "+Math.max(1,Math.round((item.size||0)/1024))+" KB · "+(item.created_at||"");const action=document.createElement("button");action.type="button";action.className="btn primary";action.textContent="Baixar arquivo";action.addEventListener("click",()=>downloadArtifact(item.id,item.filename,action));card.append(title,meta,action);box.appendChild(card);});
- }catch(error){box.innerHTML="";const n=document.createElement("div");n.className="notice error";n.textContent=error.message;box.appendChild(n);}
+ }catch(error){box.replaceChildren();const n=document.createElement("div");n.className="notice error";n.textContent=error.message;box.appendChild(n);}
 }
+const artifactObjectUrls=new Map();
+async function loadArtifactThumbnail(id,img){try{const response=await fetch(API_BASE+"/api/arquivos/"+id+"/download",{headers:headers()});if(!response.ok)return;const url=URL.createObjectURL(await response.blob());artifactObjectUrls.set(id,url);img.src=url;}catch(error){}}
+async function openArtifactImage(id,alt){try{let url=artifactObjectUrls.get(id);if(!url){const response=await fetch(API_BASE+"/api/arquivos/"+id+"/download",{headers:headers()});if(!response.ok)throw new Error("Não foi possível abrir esta imagem.");url=URL.createObjectURL(await response.blob());artifactObjectUrls.set(id,url);}openImageLightbox(url,alt);}catch(error){alert(error.message);}}
+function openImageLightbox(src,alt){const modal=$("image-lightbox"),img=$("image-lightbox-image");if(!modal||!img)return;img.src=src;img.alt=alt||"Imagem";modal.classList.add("open");modal.setAttribute("aria-hidden","false");document.body.style.overflow="hidden";}
+function closeImageLightbox(){const modal=$("image-lightbox");if(!modal)return;modal.classList.remove("open");modal.setAttribute("aria-hidden","true");$("image-lightbox-image").src="";document.body.style.overflow="";}
+
 async function loadVisualStatus(){
  const status=$("visual-studio-status"),button=$("generate-visual");
  if(!status||!button)return;
@@ -1049,6 +1077,9 @@ async function loadPlans(){
    const items=document.createElement("ol");
    (plan.items||[]).forEach(item=>{const li=document.createElement("li");li.textContent=taskDepartmentLabel(item.assigned_department)+" · "+item.title+" — "+item.description;items.appendChild(li);});
    card.append(title,summary,meta,items);
+   const visual=document.createElement("section");visual.className="plan-visual";const visualTitle=document.createElement("h4");visualTitle.textContent="Visão visual do plano · fluxo de execução";const flow=document.createElement("div");flow.className="plan-flow";
+   const steps=[{title:"Diretoria",description:"Definição e coordenação" },...(plan.items||[]).map((item,index)=>({title:taskDepartmentLabel(item.assigned_department)+" · Etapa "+(index+1),description:item.title||item.description||"Tarefa"})),{title:"Validação",description:"Revisão dos resultados pela Diretoria"}];
+   steps.forEach((step,index)=>{const node=document.createElement("div");node.className="plan-flow-step";const number=document.createElement("b");number.textContent="FASE "+String(index+1).padStart(2,"0");const label=document.createElement("span");label.textContent=step.title+" — "+step.description;node.append(number,label);flow.appendChild(node);});visual.append(visualTitle,flow);card.appendChild(visual);
    if(plan.status==="rascunho"){
     const actions=document.createElement("div");actions.className="actions";
     const approve=document.createElement("button");approve.type="button";approve.className="btn primary";approve.textContent="Aprovar e encaminhar tarefas";
@@ -1493,4 +1524,5 @@ window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();ins
 $("install-app").addEventListener("click",async()=>{if(!installPrompt){alert("No Chrome, abra o menu ⋮ e escolha Instalar aplicativo ou Adicionar à tela inicial.");return;}installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;$("install-banner").classList.remove("show");});
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(()=>{}));}
 </script>
+<div class="image-lightbox" id="image-lightbox" role="dialog" aria-modal="true" aria-label="Visualização da imagem" aria-hidden="true"><button type="button" id="image-lightbox-close">Fechar ✕</button><img id="image-lightbox-image" alt="Imagem ampliada"></div>
 </body></html>

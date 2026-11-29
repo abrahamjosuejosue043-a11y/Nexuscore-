@@ -929,6 +929,24 @@ body.drawer-open .sidebar{transform:translate3d(0,0,0)!important}
 .factory-flow strong{display:block;margin-bottom:6px}.factory-flow ol{margin:0;padding-left:20px;display:grid;gap:5px;color:var(--muted)}
 .factory-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .factory-download{color:#8de7ff;text-decoration:none;font-weight:650}.factory-download:hover{text-decoration:underline}
+
+.factory-simulation{display:grid;gap:12px}
+.factory-sim-description{margin:0;color:var(--muted);line-height:1.5}
+.factory-sim-params{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.factory-sim-param{display:grid;gap:6px;padding:10px;border:1px solid var(--line);border-radius:10px}
+.factory-sim-param label{font-size:12px;font-weight:650}
+.factory-sim-param input{width:100%;accent-color:#65dfff}
+.factory-sim-param output{font-size:12px;color:var(--muted)}
+.factory-sim-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.factory-sim-controls input[type=range]{flex:1;min-width:120px;accent-color:#65dfff}
+.factory-sim-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.factory-sim-stat{padding:12px;border:1px solid var(--line);border-radius:10px;min-width:0}
+.factory-sim-stat small{display:block;color:var(--muted);font-size:10px}
+.factory-sim-stat strong{display:block;margin-top:5px;overflow-wrap:anywhere;font-size:16px}
+.factory-sim-chart{width:100%;height:auto;display:block;min-height:120px;border:1px solid var(--line);border-radius:10px;background:rgba(5,10,20,.35)}
+.factory-sim-chart polyline{fill:none;stroke:#65dfff;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.factory-sim-note{font-size:11px;color:var(--muted);line-height:1.45}
+@media(max-width:650px){.factory-sim-params{grid-template-columns:1fr}.factory-sim-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.factory-sim-controls .btn{flex:1}}
 @media(max-width:650px){.factory-grid{grid-template-columns:1fr}.factory-hero{padding:16px}.factory-hero h3{font-size:19px}}
 
 
@@ -1010,7 +1028,7 @@ body.drawer-open .sidebar{transform:translate3d(0,0,0)!important}
 </section>
 <section class="view" id="view-fabrica">
  <div class="view-head"><div><h2>Fábrica de Produtos</h2><p>Transforme uma ideia em uma especificação técnica estruturada, com critérios verificáveis.</p></div><span class="tag">Pesquisa · Produto · Engenharia</span></div>
- <div class="notice">Esta primeira versão analisa a ideia, organiza o produto e salva um blueprint no banco de arquivos. Ela ainda não constrói nem executa o protótipo. Essa distinção será mantida no histórico de cada entrega.</div>
+ <div class="notice">A Fábrica transforma ideias em especificações e pode executar modelos numéricos de simulação validados. Ela ainda não gera aplicações executáveis arbitrárias nem ativa integrações externas.</div>
  <div class="panel">
   <h3>Nova ideia de produto</h3>
   <div class="field"><label for="factory-idea">Descreva o que deseja construir</label><textarea id="factory-idea" maxlength="8000" rows="7" placeholder="Explique o problema, o que o produto deve fazer, quem vai usar e como você imagina o funcionamento. Pode começar com uma ideia incompleta."></textarea></div>
@@ -1980,8 +1998,71 @@ function factoryListCard(parent,title,items){
  const ul=factoryNode("ul");items.forEach(item=>{if(typeof item==="string"&&item.trim())ul.appendChild(factoryNode("li","",item));});
  if(ul.children.length){card.appendChild(ul);parent.appendChild(card);}
 }
+let factorySimulationPlaybackTimer=null;
+function renderFactorySimulation(root,model){
+ if(!model||!Array.isArray(model.regras)||!Array.isArray(model.metricas))return;
+ const card=factoryNode("section","factory-card factory-simulation");
+ card.appendChild(factoryNode("h4","",model.titulo||"Simulação do protótipo"));
+ card.appendChild(factoryNode("p","factory-sim-description",model.descricao||"Modelo numérico declarativo."));
+ card.appendChild(factoryNode("p","factory-sim-note","Motor controlado da Nexuscore: regras numéricas validadas, sem execução de scripts, acesso a segredos ou efeitos externos."));
+ const paramsBox=factoryNode("div","factory-sim-params");
+ const paramControls={};
+ (model.parametros||[]).forEach(parameter=>{
+  const wrap=factoryNode("div","factory-sim-param");
+  const label=factoryNode("label","",parameter.nome+" · "+parameter.chave);
+  const input=factoryNode("input");input.type="range";input.min=String(parameter.minimo);input.max=String(parameter.maximo);input.step=String(parameter.passo);input.value=String(parameter.valor_inicial);
+  const output=factoryNode("output","",String(parameter.valor_inicial));
+  input.addEventListener("input",()=>{output.textContent=input.value;});
+  wrap.append(label,input,output);paramsBox.appendChild(wrap);paramControls[parameter.chave]=input;
+ });
+ if(paramsBox.children.length)card.appendChild(paramsBox);
+ const controls=factoryNode("div","factory-sim-controls");
+ const stepsLabel=factoryNode("label","","Passos: ");stepsLabel.style.fontSize="12px";
+ const stepsInput=factoryNode("input");stepsInput.type="range";stepsInput.min="1";stepsInput.max="500";stepsInput.step="1";stepsInput.value="120";
+ const stepsOutput=factoryNode("output","","120");stepsInput.addEventListener("input",()=>{stepsOutput.textContent=stepsInput.value;});
+ const run=factoryNode("button","btn primary","Executar simulação");run.type="button";
+ const pause=factoryNode("button","btn","Pausar");pause.type="button";pause.disabled=true;
+ const reset=factoryNode("button","btn","Reiniciar");reset.type="button";reset.disabled=true;
+ controls.append(stepsLabel,stepsInput,stepsOutput,run,pause,reset);card.appendChild(controls);
+ const progress=factoryNode("div","hint","Aguardando execução.");progress.setAttribute("role","status");progress.setAttribute("aria-live","polite");card.appendChild(progress);
+ const stats=factoryNode("div","factory-sim-stats");card.appendChild(stats);
+ const chart=document.createElementNS("http://www.w3.org/2000/svg","svg");chart.setAttribute("viewBox","0 0 640 180");chart.setAttribute("class","factory-sim-chart");chart.setAttribute("role","img");chart.setAttribute("aria-label","Evolução da primeira métrica durante a simulação");
+ const polyline=document.createElementNS("http://www.w3.org/2000/svg","polyline");chart.appendChild(polyline);card.appendChild(chart);
+ const artifact=factoryNode("a","factory-download","");artifact.hidden=true;artifact.target="_blank";artifact.rel="noopener noreferrer";card.appendChild(artifact);
+ root.appendChild(card);
+ let history=[],index=0,timer=null,metricVariable=(model.metricas[0]||{}).variavel;
+ function paint(){
+  const state=history[index]||model.estado_inicial||{};stats.replaceChildren();
+  (model.metricas||[]).forEach(metric=>{
+   const box=factoryNode("div","factory-sim-stat");box.appendChild(factoryNode("small","",metric.nome||metric.chave));
+   const value=state[metric.variavel];box.appendChild(factoryNode("strong","",Number.isFinite(Number(value))?new Intl.NumberFormat("pt-BR",{maximumFractionDigits:4}).format(Number(value))+(metric.unidade?" "+metric.unidade:""):"—"));stats.appendChild(box);
+  });
+  const values=history.map(item=>Number(item[metricVariable])).filter(Number.isFinite);
+  if(values.length){
+   const min=Math.min(...values),max=Math.max(...values),span=max-min||1;
+   const points=values.map((value,i)=>(20+(i/Math.max(1,values.length-1))*600)+","+(160-((value-min)/span)*140)).join(" ");
+   polyline.setAttribute("points",points);
+  }
+  progress.textContent="Passo "+index+" de "+Math.max(0,history.length-1)+". "+(index===history.length-1?"Simulação concluída.":"Reprodução da simulação em andamento.");
+ }
+ function stop(){if(timer!==null){clearInterval(timer);timer=null;}if(factorySimulationPlaybackTimer!==null){clearInterval(factorySimulationPlaybackTimer);factorySimulationPlaybackTimer=null;}pause.disabled=true;pause.textContent="Pausar";}
+ function play(){if(!history.length||index>=history.length-1)return;pause.disabled=false;pause.textContent="Pausar";timer=setInterval(()=>{if(index<history.length-1){index++;paint();if(index>=history.length-1){clearInterval(timer);timer=null;factorySimulationPlaybackTimer=null;pause.disabled=true;}}else{stop();}},90);factorySimulationPlaybackTimer=timer;}
+ run.addEventListener("click",async()=>{
+  stop();run.disabled=true;pause.disabled=true;reset.disabled=true;artifact.hidden=true;progress.textContent="Validando o modelo e executando os cenários...";
+  try{
+   const parameters={};Object.entries(paramControls).forEach(([key,input])=>{parameters[key]=Number(input.value);});
+   const response=await api("/api/fabrica/simulacao/executar",{method:"POST",body:JSON.stringify({modelo:model,passos:Number(stepsInput.value),parametros:parameters})});
+   history=response.resultado.historico||[];index=0;reset.disabled=false;
+   if(response.url){artifact.href=API_BASE+response.url;artifact.textContent="Abrir relatório salvo · artefato #"+response.artifact_id;artifact.hidden=false;}
+   paint();play();
+  }catch(error){progress.textContent="A simulação não foi concluída: "+error.message;}
+  finally{run.disabled=false;}
+ });
+ pause.addEventListener("click",()=>{if(timer!==null){clearInterval(timer);timer=null;factorySimulationPlaybackTimer=null;pause.textContent="Continuar";progress.textContent="Simulação pausada no passo "+index+".";}else{play();}});
+ reset.addEventListener("click",()=>{stop();index=0;paint();if(history.length>1){pause.disabled=false;pause.textContent="Continuar";}});
+}
 function renderFactoryBlueprint(data){
- const root=$("factory-result");if(!root)return;root.replaceChildren();
+ const root=$("factory-result");if(!root)return;if(factorySimulationPlaybackTimer!==null){clearInterval(factorySimulationPlaybackTimer);factorySimulationPlaybackTimer=null;}root.replaceChildren();
  const bp=data.blueprint||{};
  const hero=factoryNode("section","factory-hero");hero.appendChild(factoryNode("h3","",bp.nome||data.titulo||"Produto sem título"));
  hero.appendChild(factoryNode("p","",bp.visao_geral||""));
@@ -2002,8 +2083,9 @@ function renderFactoryBlueprint(data){
  if(grid.children.length)root.appendChild(grid);
  if(Array.isArray(bp.modulos)&&bp.modulos.length){const card=factoryNode("section","factory-card");card.appendChild(factoryNode("h4","","Arquitetura modular"));const ul=factoryNode("ul");bp.modulos.forEach(item=>{const li=factoryNode("li");const strong=factoryNode("strong","",item.nome||"Módulo");li.appendChild(strong);li.appendChild(document.createTextNode(" — "+(item.responsabilidade||"")));ul.appendChild(li);});card.appendChild(ul);root.appendChild(card);}
  if(Array.isArray(bp.fluxos_principais)&&bp.fluxos_principais.length){const card=factoryNode("section","factory-card");card.appendChild(factoryNode("h4","","Fluxos principais"));bp.fluxos_principais.forEach(flow=>{const block=factoryNode("div","factory-flow");block.appendChild(factoryNode("strong","",flow.nome||"Fluxo"));const ol=factoryNode("ol");(flow.etapas||[]).forEach(step=>ol.appendChild(factoryNode("li","",step)));block.appendChild(ol);card.appendChild(block);});root.appendChild(card);}
+ if(bp.simulacao)renderFactorySimulation(root,bp.simulacao);
  const actions=factoryNode("div","factory-actions");const link=factoryNode("a","factory-download","Baixar blueprint completo (JSON)");link.href=API_BASE+(data.url||"");link.target="_blank";link.rel="noopener noreferrer";actions.appendChild(link);
- const state=factoryNode("span","hint","Especificação salva. Protótipo ainda não gerado; nenhum código foi executado.");actions.appendChild(state);root.appendChild(actions);
+ const state=factoryNode("span","hint",bp.simulacao?"Modelo de simulação validado e pronto para execução controlada. Nenhum código arbitrário foi executado.":"Especificação salva. Protótipo ainda não gerado; nenhum código foi executado.");actions.appendChild(state);root.appendChild(actions);
 }
 $("factory-plan")?.addEventListener("click",async()=>{
  const idea=$("factory-idea")?.value.trim()||"",status=$("factory-status"),button=$("factory-plan"),result=$("factory-result");

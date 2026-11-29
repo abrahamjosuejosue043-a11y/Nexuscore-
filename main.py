@@ -1008,16 +1008,40 @@ def build_conversation_title(text: str) -> str:
 
 
 def is_explicit_image_generation_request(text: str) -> bool:
-    """Detects direct requests to create an image, not requests to analyze an attachment."""
+    """Detects image commands and standalone visual prompts in natural language."""
     normalized = normalize_project_reference(text)
     if not normalized:
         return False
-    return bool(re.search(
+
+    if re.search(
         r"\b(?:crie|criar|cria|gere|gerar|gera|desenhe|desenhar|desenha|produza|produzir|faca|fazer|faz|pode criar|pode gerar|create|generate|draw|make)\b.{0,100}\b(?:imagem|imagens|logo|logotipo|ilustracao|desenho|arte|render|image|images|illustration|artwork)\b|"
         r"\b(?:imagem|logo|logotipo|ilustracao|desenho|arte|render|image|images)\b.{0,100}\b(?:crie|criar|cria|gere|gerar|gera|desenhe|desenhar|desenha|create|generate|draw)\b",
         normalized,
-    ))
+    ):
+        return True
 
+    # Many image models accept a visual description directly, without a leading
+    # "generate/create" verb. Route clearly visual, non-question prompts to the
+    # image provider instead of asking the chat model to rewrite the prompt.
+    if len(normalized) < 30 or "?" in str(text or ""):
+        return False
+    non_visual_intent = (
+        r"\b(?:explique|explica|analisar|analise|descreva|descrever|"
+        r"translate|traduzir|traduza|resuma|resumir|what|why|how|"
+        r"como|porque|por que|qual|quais)\b"
+    )
+    if re.search(non_visual_intent, normalized):
+        return False
+    visual_markers = (
+        "cityscape", "landscape", "skyscraper", "neon", "flying cars",
+        "cinematic lighting", "ultra realistic", "photorealistic", "high detail",
+        "portrait", "illustration", "artwork", "render", "futuristic",
+        "cidade", "paisagem", "arranha ceu", "carros voadores", "iluminacao",
+        "cinematografica", "ultra realista", "fotorealista", "retrato",
+        "ilustracao", "arte digital", "visual 3d",
+    )
+    matches = sum(marker in normalized for marker in visual_markers)
+    return matches >= 2
 
 async def orquestrador(
     pedido: str,

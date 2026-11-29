@@ -1,0 +1,125 @@
+"""Optional, disabled-by-default Gemini image generation adapter for Nexuscore."""
+from __future__ import annotations
+
+import base64
+import binascii
+import os
+from typing import Any
+
+import httpx
+
+GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
+DEFAULT_MODEL = "gemini-3.1-flash-image"
+ESTIMATED_COST_USD_1K = 0.067
+MAX_IMAGE_BYTES = 15 * 1024 * 1024
+ALLOWED_ASPECT_RATIOS = {"1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16"}
+
+
+class ImageGenerationError(Exception):
+    def __init__(self, message: str, status_code: int = 502):
+        self.message = message
+        self.status_code = status_code
+        super().__init__(message)
+
+
+def _enabled() -> bool:
+    return os.getenv("NEXUSCORE_IMAGE_GENERATION_ENABLED", "false").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+
+
+def image_generation_status() -> dict[str, Any]:
+    configured = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    enabled = _enabled()
+    return {
+        "provider": "gemini",
+        "model": os.getenv("GEMINI_IMAGE_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL,
+        "configured": configured,
+        "enabled": enabled and configured,
+        "feature_enabled": enabled,
+        "available": enabled and configured,
+        "resolution": "1K",
+        "estimated_cost_usd": ESTIMATED_COST_USD_1K,
+        "billing": "paid_api",
+        "aspect_ratios": sorted(ALLOWED_ASPECT_RATIOS),
+    }
+
+
+def build_interaction_payload(prompt: str, aspect_ratio: str = "16:9") -> dict[str, Any]:
+    ratio = str(aspect_ratio or "16:9").strip()
+    if ratio not in ALLOWED_ASPECT_RATIOS:
+        raise ImageGenerationError("Proporção de imagem não suportada.", 422)
+    clean_prompt = str(prompt or "").strip()
+    if len(clean_prompt) < 20 or len(clean_prompt) > 6000:
+        raise ImageGenerationError("A descrição visual deve ter entre 20 e 6000 caracteres.", 422)
+    return {
+        "model": os.getenv("GEMINI_IMAGE_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL,
+        "input": clean_prompt,
+        "response_format": {
+            "type": "image",
+            "mime_type": "image/png",
+            "aspect_ratio": ratio,
+            "image_size": "1K",
+        },
+    }
+
+
+def extract_generated_image(payload: dict[str, Any]) -> tuple[bytes, str]:
+    output = payload.get("output_image")
+    if not isinstance(output, dict):
+        for item in payload.get("output", []) if isinstance(payload.get("output"), list) else []:
+            if isinstance(item, dict) and item.get("type") == "image":
+                output = item
+                break
+    if not isinstance(output, dict):
+        raise ImageGenerationError("O provedor não retornou uma imagem. Nenhum arquivo foi salvo.")
+    encoded = output.get("data") or output.get("image") or ""
+    mime_type = str(output.get("mime_type") or output.get("mimeType") or "image/png").lower()
+    if mime_type not in {"image/png", "image/jpeg", "image/webp"}:
+        raise ImageGenerationError("O provedor retornou um formato de imagem não permitido.")
+    try:
+        content = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError, TypeError):
+        raise ImageGenerationError("A imagem retornada pelo provedor está em formato inválido.")
+    if not content or len(content) > MAX_IMAGE_BYTES:
+        raise ImageGenerationError("A imagem retornada está vazia ou excede o limite de 15 MB.")
+    return content, mime_type
+
+
+async def generate_image(prompt: str, aspect_ratio: str = "16:9") -> dict[str, Any]:
+    status = image_generation_status()
+    if not status["feature_enabled"]:
+        raise ImageGenerationError("A geração visual está desativada no servidor. Nenhuma cobrança foi realizada.", 503)
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise ImageGenerationError("GEMINI_API_KEY não está configurada. Nenhuma chamada foi realizada.", 503)
+    request_payload = build_interaction_payload(prompt, aspect_ratio)
+    try:
+        async with httpx.AsyncClient(timeout=90.0) as client:
+            response = await client.post(
+                GEMINI_INTERACTIONS_URL,
+                headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+                json=request_payload,
+            )
+    except httpx.TimeoutException as exc:
+        raise ImageGenerationError("A geração visual excedeu o tempo limite. Tente novamente mais tarde.", 504) from exc
+    except httpx.HTTPError as exc:
+        raise ImageGenerationError("Não foi possível conectar ao provedor de imagens.", 502) from exc
+    if response.status_code != 200:
+        if response.status_code == 429:
+            raise ImageGenerationError("Limite de solicitações do provedor de imagens atingido. Tente mais tarde.", 429)
+        if response.status_code in {401, 403}:
+            raise ImageGenerationError("O provedor recusou a chave ou as permissões da Gemini API.", 502)
+        if response.status_code in {400, 404}:
+            raise ImageGenerationError("O provedor recusou o modelo ou os parâmetros de geração configurados.", 502)
+        raise ImageGenerationError(f"O provedor de imagens retornou HTTP {response.status_code}.", 502)
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise ImageGenerationError("O provedor retornou uma resposta inválida.") from exc
+    content, mime_type = extract_generated_image(data)
+    return {
+        "content": content,
+        "mime_type": mime_type,
+        "model": str(data.get("model") or request_payload["model"]),
+    }

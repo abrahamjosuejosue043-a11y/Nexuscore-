@@ -2451,7 +2451,7 @@ async def fabricar_blueprint_produto(
                 "integracoes_externas_ativas": False,
             },
         }
-        artifact_content = (json.dumps(payload, ensure_ascii=False, indent=2) + "\\n").encode("utf-8")
+        artifact_content = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     except ValueError as exc:
         logger.warning("Blueprint de produto rejeitado pela validação: %s", str(exc)[:250])
         raise HTTPException(status_code=502, detail="A especificação gerada não passou pela validação estrutural.") from exc

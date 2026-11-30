@@ -118,6 +118,28 @@ def parse_brave_results(payload: Any) -> tuple[str, list[dict[str, str]]]:
     return answer, sources
 
 
+def parse_gemini_generate_content(payload: Any) -> tuple[str, list[dict[str, str]]]:
+    """Parse Gemini generateContent Google Search grounding metadata."""
+    if not isinstance(payload, dict):
+        return "", []
+    answer_parts: list[str] = []
+    source_items: list[dict[str, str]] = []
+    for candidate in payload.get("candidates") or []:
+        if not isinstance(candidate, dict):
+            continue
+        content = candidate.get("content") or {}
+        for part in content.get("parts") or []:
+            if isinstance(part, dict) and isinstance(part.get("text"), str) and part["text"].strip():
+                answer_parts.append(part["text"].strip())
+        metadata = candidate.get("groundingMetadata") or candidate.get("grounding_metadata") or {}
+        chunks = metadata.get("groundingChunks") or metadata.get("grounding_chunks") or []
+        for chunk in chunks:
+            web = chunk.get("web") if isinstance(chunk, dict) else None
+            if isinstance(web, dict):
+                source_items.append({"title": str(web.get("title") or ""), "url": str(web.get("uri") or web.get("url") or "")})
+    return "\n\n".join(answer_parts).strip(), _unique_sources(source_items)
+
+
 def _model_candidates() -> list[str]:
     primary = (
         os.getenv("GEMINI_RESEARCH_MODEL", "").strip()
@@ -133,11 +155,16 @@ def _model_candidates() -> list[str]:
 
 
 async def pesquisar_com_gemini(prompt: str) -> tuple[str, str, list[dict[str, str]]]:
-    """Use Gemini's native Google Search tool and require returned citations."""
+    """Use Gemini Google Search with Interactions API and generateContent fallback."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip().strip('"').strip("'")
     if not api_key:
         raise ResearchAdapterError("Gemini Search", "GEMINI_API_KEY não está configurada.", 503)
-
+    instruction = (
+        "Pesquise na web usando Google Search. Responda em português do Brasil. "
+        "Use informações atuais, diferencie fatos de inferências e não invente fontes. "
+        "Inclua referências sustentadas pelos resultados da pesquisa.\n\n"
+        + str(prompt or "").strip()
+    )
     last_error = ResearchAdapterError("Gemini Search", "Gemini Search não retornou fontes verificáveis.", 502)
     async with httpx.AsyncClient(timeout=90.0) as client:
         for model in _model_candidates():
@@ -145,49 +172,57 @@ async def pesquisar_com_gemini(prompt: str) -> tuple[str, str, list[dict[str, st
                 response = await client.post(
                     "https://generativelanguage.googleapis.com/v1beta/interactions",
                     headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+                    json={"model": model, "input": instruction, "tools": [{"type": "google_search"}]},
+                )
+            except httpx.TimeoutException:
+                response = None
+                last_error = ResearchAdapterError("Gemini Search", "Tempo limite excedido na Interactions API.", 504)
+            except httpx.HTTPError:
+                response = None
+                last_error = ResearchAdapterError("Gemini Search", "Falha de conexão na Interactions API.", 502)
+
+            if response is not None and response.status_code == 200:
+                try:
+                    answer, sources = parse_gemini_interaction(response.json())
+                except ValueError:
+                    answer, sources = "", []
+                if answer and sources:
+                    return append_sources_to_text(answer, sources), model, sources
+                last_error = ResearchAdapterError("Gemini Search", "Interactions API respondeu sem citações URL verificáveis.", 502)
+            elif response is not None:
+                last_error = ResearchAdapterError("Gemini Search", f"Interactions API retornou HTTP {response.status_code}.", response.status_code)
+                if response.status_code in {401, 403}:
+                    raise last_error
+
+            # Endpoint alternativo oficial, mesma chave e Google Search grounding.
+            try:
+                legacy = await client.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                    headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
                     json={
-                        "model": model,
-                        "input": (
-                            "Pesquise na web usando Google Search. Responda em português do Brasil. "
-                            "Use informações atuais, diferencie fatos de inferências e não invente fontes. "
-                            "Inclua referências sustentadas pelos resultados da pesquisa.\n\n"
-                            + str(prompt or "").strip()
-                        ),
-                        "tools": [{"type": "google_search"}],
+                        "contents": [{"role": "user", "parts": [{"text": instruction}]}],
+                        "tools": [{"google_search": {}}],
+                        "generationConfig": {"temperature": 0.2},
                     },
                 )
             except httpx.TimeoutException:
-                last_error = ResearchAdapterError("Gemini Search", "Tempo limite excedido na pesquisa Google via Gemini.", 504)
+                last_error = ResearchAdapterError("Gemini Search", "Tempo limite excedido no fallback generateContent.", 504)
                 continue
             except httpx.HTTPError:
-                last_error = ResearchAdapterError("Gemini Search", "Não foi possível conectar à pesquisa Google via Gemini.", 502)
+                last_error = ResearchAdapterError("Gemini Search", "Falha de conexão no fallback generateContent.", 502)
                 continue
-
-            if response.status_code != 200:
-                last_error = ResearchAdapterError(
-                    "Gemini Search",
-                    f"Gemini Google Search retornou HTTP {response.status_code}.",
-                    response.status_code,
-                )
-                if response.status_code in {400, 401, 403}:
+            if legacy.status_code != 200:
+                last_error = ResearchAdapterError("Gemini Search", f"Gemini generateContent retornou HTTP {legacy.status_code}.", legacy.status_code)
+                if legacy.status_code in {401, 403}:
                     raise last_error
-                if response.status_code in {404, 429, 500, 502, 503, 504}:
-                    continue
-                raise last_error
-
-            try:
-                payload = response.json()
-            except ValueError:
-                last_error = ResearchAdapterError("Gemini Search", "Gemini Google Search retornou JSON inválido.", 502)
                 continue
-            answer, sources = parse_gemini_interaction(payload)
+            try:
+                answer, sources = parse_gemini_generate_content(legacy.json())
+            except ValueError:
+                answer, sources = "", []
             if answer and sources:
                 return append_sources_to_text(answer, sources), model, sources
-            last_error = ResearchAdapterError(
-                "Gemini Search",
-                "O Gemini respondeu sem citações URL verificáveis; a resposta não será apresentada como pesquisa concluída.",
-                502,
-            )
+            last_error = ResearchAdapterError("Gemini Search", "Gemini generateContent respondeu sem citações URL verificáveis.", 502)
     raise last_error
 
 

@@ -50,6 +50,7 @@ class GeminiInteractionParsingTests(unittest.TestCase):
         self.assertEqual(sources, [{"title": "Fonte válida", "url": "https://example.org"}])
 
 
+class GeminiSearchFallbackTests(unittest.IsolatedAsyncioTestCase):
     async def test_interactions_outage_falls_back_to_generate_content_google_search(self):
         import os
         from backend.research_providers import pesquisar_com_gemini
@@ -88,6 +89,7 @@ class GeminiInteractionParsingTests(unittest.TestCase):
         self.assertIn("Resposta pesquisada via grounding.", answer)
         self.assertEqual(model, "gemini-3.8-flash")
         self.assertEqual(sources[0]["url"], "https://example.com/source")
+
 
 class OptionalSearchProviderParsingTests(unittest.TestCase):
     def test_tavily_answer_and_sources(self):

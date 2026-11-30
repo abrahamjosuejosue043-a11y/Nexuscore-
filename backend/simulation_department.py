@@ -19,6 +19,7 @@ from backend.interactive_prototypes import (
     extract_interactive_html,
     normalize_interactive_prototype,
     normalize_interactive_prototype_plan,
+    validate_prototype_domain_alignment,
 )
 
 DEPARTMENT_ID = "simulacao"
@@ -128,6 +129,9 @@ async def create_simulation_prototype(
         )
         plan = normalize_interactive_prototype_plan(raw_plan)
 
+    # Bloqueia incompatibilidade de domínio antes de gastar tokens na geração do HTML.
+    validate_prototype_domain_alignment(idea, plan)
+
     html_prompt = build_simulation_department_html_prompt(
         idea, plan, conversation_context
     )
@@ -161,6 +165,9 @@ async def create_simulation_prototype(
         )
         html = extract_interactive_html(raw_html)
         prototype = normalize_interactive_prototype({**plan, "html": html})
+
+    # Verifica novamente o plano e o HTML final: o código também pode desviar do briefing.
+    validate_prototype_domain_alignment(idea, prototype, prototype["html"])
 
     used_model = html_model if plan_model == html_model else f"{plan_model} / {html_model}"
     return prototype, used_model

@@ -2833,9 +2833,17 @@ async def chat(request: ChatRequest, http_request: Request):
                 raw, model = await chamar_groq(prompt, json_mode=False, reasoning_effort="high")
                 prototype = normalize_interactive_prototype(raw)
             except ProviderError as first_error:
-                # Não desperdiça uma segunda chamada quando o provedor informa quota/rate limit.
-                if "limite de solicitações da groq" in str(first_error).lower():
-                    logger.warning("Groq sem quota disponível; ativando protótipo local determinístico.")
+                # Erros de quota, payload excessivo ou resposta vazia não podem bloquear
+                # um domínio que possua fallback local validado.
+                provider_message = str(first_error).lower()
+                use_local_fallback = (
+                    getattr(first_error, "status_code", None) == 413
+                    or "limite de solicitações da groq" in provider_message
+                    or "sem conteúdo de texto" in provider_message
+                    or "respondeu sem conteúdo" in provider_message
+                )
+                if use_local_fallback:
+                    logger.warning("Provedor indisponível para o protótipo; verificando fallback local validado.")
                     prototype = normalize_interactive_prototype(build_quota_fallback_prototype(request.texto))
                     model = "nexuscore-local-fallback"
                 else:

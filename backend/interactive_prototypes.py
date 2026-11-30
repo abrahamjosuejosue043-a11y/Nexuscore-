@@ -43,7 +43,7 @@ def build_interactive_prototype_prompt(idea: str, conversation_context: str = ""
     clean = str(idea or "").strip()
     if len(clean) < 12:
         raise ValueError("Descreva a ideia com pelo menos 12 caracteres.")
-    context = str(conversation_context or "").strip()[:5000]
+    context = str(conversation_context or "").strip()[:1200]
     return (
         "Você é o núcleo autônomo de Pesquisa, Produto, UX e Engenharia da Nexuscore. "
         "Transforme a ideia em um plano concreto e um protótipo HTML interativo e funcional. "
@@ -64,8 +64,8 @@ def build_interactive_prototype_prompt(idea: str, conversation_context: str = ""
         "arquitetura (array strings), fluxos (array strings), premissas (array strings), "
         "riscos (array strings), dependencias (array strings), testes (array strings), "
         "proximas_etapas (array strings), html (string com documento HTML completo). "
-        "Cada lista deve ter de 1 a 8 itens. O HTML deve implementar a ideia, não apenas descrevê-la.\n\n"
-        f"IDEIA DO USUÁRIO:\n{clean[:8000]}\n\nCONTEXTO DA CONVERSA:\n{context}"
+        "Cada lista deve ter de 1 a 5 itens. Mantenha o HTML compacto (idealmente abaixo de 25 KB), mas funcional.\n\n"
+        f"IDEIA DO USUÁRIO:\n{clean[:4000]}\n\nCONTEXTO DA CONVERSA:\n{context}"
     )
 
 

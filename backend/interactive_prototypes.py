@@ -202,7 +202,8 @@ def validate_prototype_quality(html: str) -> dict[str, Any]:
     }
 
 
-def normalize_interactive_prototype(payload: Any) -> dict[str, Any]:
+def normalize_interactive_prototype_plan(payload: Any) -> dict[str, Any]:
+    """Validate the domain-specific product brief before generating its UI."""
     data = _parse_payload(payload)
     result: dict[str, Any] = {}
     for field in ("nome", "resumo", "objetivo", "problema", "proposta_valor"):
@@ -225,25 +226,37 @@ def normalize_interactive_prototype(payload: Any) -> dict[str, Any]:
     if not isinstance(visual_prompt, str) or len(visual_prompt.strip()) < 40:
         raise ValueError("A IA não entregou uma direção visual específica para a ideia.")
     result["visual_prompt"] = visual_prompt.strip()[:1200]
+    return result
+
+
+def extract_interactive_html(payload: Any) -> str:
+    """Extract only the HTML deliverable from the second generation stage."""
+    data = _parse_payload(payload)
     html = data.get("html")
     if not isinstance(html, str) or not html.strip():
-        raise ValueError("A IA não entregou o código HTML do protótipo.")
-    html = html.strip()
+        raise ValueError("A etapa de interface não entregou o código HTML do protótipo.")
+    return html.strip()
+
+
+def normalize_interactive_prototype(payload: Any) -> dict[str, Any]:
+    data = _parse_payload(payload)
+    result = normalize_interactive_prototype_plan(data)
+    html = extract_interactive_html(data)
     if len(html.encode("utf-8")) > MAX_HTML_BYTES:
         raise ValueError("O protótipo excede o limite de tamanho permitido.")
-    if not re.search(r"<html\b", html, re.IGNORECASE) or not re.search(r"</html\s*>", html, re.IGNORECASE):
+    if not re.search(r"<html\\b", html, re.IGNORECASE) or not re.search(r"</html\\s*>", html, re.IGNORECASE):
         raise ValueError("O protótipo precisa ser um documento HTML completo.")
     if _REMOTE_RESOURCE.search(html):
         raise ValueError("O protótipo contém recursos externos não permitidos.")
     if _NETWORK_API.search(html):
         raise ValueError("O protótipo tentou incluir chamadas de rede. Gere uma versão local isolada.")
-    if re.search(r"(?:javascript\s*:|<form\b|\bonsubmit\s*=)", html, re.IGNORECASE):
+    if re.search(r"(?:javascript\\s*:|<form\\b|\\bonsubmit\\s*=)", html, re.IGNORECASE):
         raise ValueError("O protótipo contém navegação ou envio de formulário não permitido.")
-    if re.search(r"<meta[^>]+http-equiv\s*=\s*[^>]*content-security-policy", html, re.IGNORECASE):
+    if re.search(r"<meta[^>]+http-equiv\\s*=\\s*[^>]*content-security-policy", html, re.IGNORECASE):
         raise ValueError("O protótipo não pode substituir a política de segurança da prévia.")
     csp = f'<meta http-equiv="Content-Security-Policy" content="{_CSP}">'
-    if re.search(r"<head\b[^>]*>", html, re.IGNORECASE):
-        html = re.sub(r"(<head\b[^>]*>)", r"\1" + csp + _LOCKDOWN, html, count=1, flags=re.IGNORECASE)
+    if re.search(r"<head\\b[^>]*>", html, re.IGNORECASE):
+        html = re.sub(r"(<head\\b[^>]*>)", r"\\1" + csp + _LOCKDOWN, html, count=1, flags=re.IGNORECASE)
     else:
         html = "<!doctype html><html><head>" + csp + _LOCKDOWN + "</head><body>" + html + "</body></html>"
     result["html"] = html

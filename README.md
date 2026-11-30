@@ -14,6 +14,9 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 - `GROQ_API_KEY`: chave do provedor principal de linguagem, raciocínio e análise visual.
 - `OPENAI_API_KEY`: chave opcional para pesquisa externa com a ferramenta web_search da OpenAI Responses API. Se ausente, a pesquisa usa o Browser Search da Groq quando solicitado pelo usuário.
 - `OPENAI_RESEARCH_MODEL`: modelo da OpenAI para pesquisa externa (padrão `gpt-6.2-astra`). A pesquisa é opt-in por mensagem e pode gerar cobrança de uso da API do provedor selecionado.
+- `OPENAI_IMAGE_MODEL`: modelo de imagem da OpenAI (padrão `gpt-image-2.5-sunburst`).
+- `NEXUSCORE_IMAGE_PROVIDER`: provedor visual (`openai`, `gemini` ou `cloudflare`).
+- `NEXUSCORE_IMAGE_GENERATION_ENABLED`: ativação explícita do gerador visual (padrão `false`). A geração OpenAI é cobrada conforme tokens de imagem, tamanho e qualidade; o painel mostra que o custo é variável antes de gerar.
 - `ADMIN_TOKEN`: token forte para as rotas administrativas e criação/gestão de arquivos.
 - `GROQ_MODEL`: modelo de texto (padrão `openai/gpt-oss-120b`).
 - `GROQ_VISION_MODEL`: modelo multimodal para OCR e análise de imagens (padrão `qwen/qwen3.8-27b`).

@@ -149,5 +149,42 @@ class GeminiProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("gemini-3.8-flash:generateContent", client.post.await_args_list[1].args[0])
 
 
+    async def test_uses_flash_lite_when_primary_and_flash_are_unavailable(self):
+        client = AsyncMock()
+        request = lambda name: httpx.Request("POST", f"https://example.test/{name}")
+        client.post.side_effect = [
+            httpx.Response(429, headers={"retry-after": "120"}, request=request("pro")),
+            httpx.Response(503, request=request("flash")),
+            httpx.Response(503, request=request("flash")),
+            httpx.Response(503, request=request("flash")),
+            httpx.Response(200, json={
+                "modelVersion": "gemini-3.5-flash-lite",
+                "candidates": [{"content": {"parts": [{"text": "HTML recuperado"}]}}],
+            }, request=request("flash-lite")),
+        ]
+
+        class ClientContext:
+            async def __aenter__(self):
+                return client
+            async def __aexit__(self, *args):
+                return False
+
+        with patch.dict("os.environ", {
+            "GEMINI_API_KEY": "test-secret",
+            "GEMINI_SIMULATION_MODEL": "gemini-3.1-pro-preview",
+            "GEMINI_SIMULATION_FALLBACK_MODELS": "gemini-3.8-flash,gemini-3.5-flash-lite",
+            "GEMINI_RETRY_ATTEMPTS": "3",
+            "GEMINI_MAX_RETRY_DELAY_SECONDS": "20",
+        }, clear=True), patch("backend.gemini_provider.httpx.AsyncClient", return_value=ClientContext()), patch(
+            "backend.gemini_provider.asyncio.sleep", new_callable=AsyncMock
+        ):
+            answer, model = await chamar_gemini("Crie uma aplicação HTML")
+
+        self.assertEqual(answer, "HTML recuperado")
+        self.assertEqual(model, "gemini-3.5-flash-lite")
+        self.assertEqual(client.post.await_count, 5)
+        self.assertIn("gemini-3.5-flash-lite:generateContent", client.post.await_args_list[-1].args[0])
+
+
 if __name__ == "__main__":
     unittest.main()

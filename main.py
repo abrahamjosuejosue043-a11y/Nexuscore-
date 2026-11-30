@@ -516,7 +516,7 @@ async def chamar_ia_principal(
                 prompt,
                 imagens=imagens,
                 json_mode=json_mode,
-                reasoning_effort=reasoning_effort,
+                reasoning_effort=OPENAI_REASONING_EFFORT,
                 max_completion_tokens=max_completion_tokens,
             )
             return answer, f"OpenAI/{model}"

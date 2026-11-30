@@ -1186,6 +1186,18 @@ body{font-size:calc(15px * var(--reader-scale))}
 .gallery-card .gallery-delete:disabled{opacity:.55;cursor:wait}
 .accessibility-controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .accessibility-controls button,.accessibility-controls select{min-height:40px;border:1px solid var(--line-strong);border-radius:10px;background:#fff;color:var(--text);padding:7px 11px}
+.sidebar-recent{display:grid;gap:8px;margin:14px 2px 12px;padding-top:13px;border-top:1px solid var(--line)}
+.sidebar-recent-head{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:11px;padding:0 5px}
+.sidebar-recent-head button{width:30px;height:30px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--accent);font-size:18px}
+#sidebar-chat-search,.history-search-row input{width:100%;min-width:0;min-height:40px;border:1px solid var(--line-strong);border-radius:10px;background:#fff;padding:9px 11px;color:var(--text);font:inherit;font-size:12px}
+#sidebar-recent-list{display:grid;gap:4px;max-height:34vh;overflow:auto}
+.sidebar-recent-item{display:grid;gap:2px;width:100%;text-align:left;padding:9px 10px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--text)}
+.sidebar-recent-item:hover{background:#f0f6f5;border-color:#dcebe7}
+.sidebar-recent-item strong{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sidebar-recent-item small{font-size:9px;color:var(--muted)}
+.history-search-row{display:flex;gap:8px;margin:12px 0}
+.history-search-row .btn{flex:0 0 auto}
+@media(max-width:600px){.sidebar-recent{margin-top:10px}#sidebar-recent-list{max-height:28vh}.history-search-row input{font-size:16px}}
 @media(max-width:600px){
  .chat-shell{border-radius:0;border-left:0;border-right:0}
  #view-geral .chat{padding:12px 12px 18px}
@@ -1218,6 +1230,11 @@ body{font-size:calc(15px * var(--reader-scale))}
   <button data-view="historico"><span class="ico">◴</span>Conversas</button>
   <button data-view="config"><span class="ico">⚙</span>Acesso e sistema</button>
  </nav>
+ <section class="sidebar-recent" aria-label="Conversas recentes">
+  <div class="sidebar-recent-head"><strong>Conversas recentes</strong><button type="button" id="sidebar-new-chat" aria-label="Nova conversa">＋</button></div>
+  <input id="sidebar-chat-search" type="search" placeholder="Buscar conversas..." aria-label="Buscar conversas recentes">
+  <div id="sidebar-recent-list"><div class="empty">Entre para ver o histórico.</div></div>
+ </section>
  <div class="side-foot">Nexuscore AI · Ambiente de produção<br>Os recursos externos dependem das credenciais configuradas.</div>
 </aside>
 <main class="workspace">
@@ -1330,7 +1347,8 @@ body{font-size:calc(15px * var(--reader-scale))}
 </section>
 <section class="view" id="view-historico">
  <div class="view-head"><div><h2>Conversas</h2><p>Cada assunto tem seu próprio histórico, título e agente responsável.</p></div><div class="actions"><button class="btn" id="new-conversation">Nova conversa</button><button class="btn" id="load-history">Atualizar</button></div></div>
- <div class="notice">Você pode abrir, renomear ou limpar as mensagens de uma conversa mantendo o registro. Excluir remove a conversa e suas mensagens; tarefas e planos relacionados são preservados, mas deixam de apontar para a conversa excluída.</div>
+ <div class="notice">Projetos criados também recebem uma conversa principal. Pesquise pelo título, conteúdo das mensagens ou número do projeto para retomar o contexto.</div>
+ <div class="history-search-row"><input id="history-search" type="search" placeholder="Buscar em títulos, mensagens e projetos..." aria-label="Buscar conversas"><button class="btn primary" id="search-history" type="button">Buscar</button></div>
  <div id="history-result" class="list"><div class="empty">Informe o token administrativo em Conexões para consultar suas conversas.</div></div>
 </section>
 <section class="view" id="view-memoria">
@@ -1537,7 +1555,7 @@ function showView(name){
  const active=$("view-"+name);
  if(active)active.scrollTop=0;
  if(typeof setDrawerOpen==="function")setDrawerOpen(false);
- if(name==="historico")loadHistory();
+ if(name==="historico"){loadHistory();loadSidebarConversations();}
  if(name==="projeto")loadProjects();
  if(name==="arquivos"){loadArtifacts();loadVisualStatus();}
  if(CHAT_TYPES.includes(name))restoreActiveConversation(name);
@@ -1871,7 +1889,7 @@ async function saveAdminToken(){
   const data=await api("/api/auth/login",{method:"POST",body:JSON.stringify({token})});
   adminAuthenticated=!!data.authenticated;$("admin-token").value="";
   status.textContent="Sessão ativa por 48 horas. Expira em "+new Date(data.expires_at*1000).toLocaleString("pt-BR")+".";
-  await runDiagnostic();await refreshProjectSelectors();await loadDashboard();await loadEngineeringProposals();await loadVisualStatus();
+  await runDiagnostic();await refreshProjectSelectors();await loadDashboard();await loadEngineeringProposals();await loadVisualStatus();await loadSidebarConversations();
  }catch(error){adminAuthenticated=false;status.textContent=error.message;}
  finally{button.disabled=false;}
 }
@@ -1976,13 +1994,34 @@ async function deleteSavedConversation(item){
   );
  }catch(error){alert(error.message);}
 }
+async function loadSidebarConversations(){
+ const box=$("sidebar-recent-list");if(!box)return;
+ const query=$("sidebar-chat-search")?.value.trim()||"";
+ try{
+  const data=await api("/api/conversas?limit=10"+(query?"&q="+encodeURIComponent(query):""));
+  const items=data.items||[];box.replaceChildren();
+  if(!items.length){const empty=document.createElement("div");empty.className="empty";empty.textContent=query?"Nenhuma conversa encontrada.":"Nenhuma conversa salva ainda.";box.appendChild(empty);return;}
+  items.forEach(item=>{
+   const button=document.createElement("button");button.type="button";button.className="sidebar-recent-item";
+   const title=document.createElement("strong");title.textContent=item.title||"Nova conversa";
+   const meta=document.createElement("small");meta.textContent=(item.project_id?"Projeto #"+item.project_id+" · ":"")+formatConversationDate(item.updated_at);
+   button.append(title,meta);button.addEventListener("click",()=>openSavedConversation(item.id).catch(error=>alert(error.message)));box.appendChild(button);
+  });
+ }catch(error){box.replaceChildren();const empty=document.createElement("div");empty.className="empty";empty.textContent="Entre na sessão para acessar conversas.";box.appendChild(empty);}
+}
+$("sidebar-new-chat")?.addEventListener("click",()=>startNewChat("geral"));
+$("sidebar-chat-search")?.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();loadSidebarConversations();}});
+$("search-history")?.addEventListener("click",()=>loadHistory());
+$("history-search")?.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();loadHistory();}});
 async function loadHistory(){
  const box=$("history-result");
  box.innerHTML='<div class="empty">Carregando conversas...</div>';
  try{
-  const data=await api("/api/conversas?limit=100");
+  const query=$("history-search")?.value.trim()||"";
+  const data=await api("/api/conversas?limit=100"+(query?"&q="+encodeURIComponent(query):""));
   box.replaceChildren();
   const items=data.items||[];
+  await loadSidebarConversations();
   if(!items.length){box.innerHTML='<div class="empty">Nenhuma conversa registrada. Inicie um chat para criar a primeira.</div>';return;}
   items.forEach(item=>{
    const card=document.createElement("article");card.className="item conversation-row";

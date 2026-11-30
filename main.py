@@ -1752,6 +1752,15 @@ async def _department_execution_loop():
 async def initialize_persistent_storage():
     global _project_cleanup_task, _department_execution_task
     storage.initialize()
+    visual_status = image_generation_status()
+    logger.info(
+        "Provider readiness: image_provider=%s image_configured=%s image_enabled=%s image_available=%s openai_research_configured=%s groq_search_fallback_configured=%s gemini_simulation_configured=%s persistence=%s",
+        visual_status.get("provider"), bool(visual_status.get("configured")),
+        bool(visual_status.get("enabled")), bool(visual_status.get("available")),
+        bool(get_secret("OPENAI_API_KEY")), bool(get_secret("GROQ_API_KEY")),
+        bool(get_secret("GEMINI_API_KEY")),
+        "postgresql" if os.getenv("DATABASE_URL") else "sqlite",
+    )
     storage.purge_expired_rejected_projects()
     if _project_cleanup_task is None or _project_cleanup_task.done():
         _project_cleanup_task = asyncio.create_task(_project_cleanup_loop())

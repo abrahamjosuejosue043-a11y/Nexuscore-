@@ -206,6 +206,7 @@ class ChatRequest(BaseModel):
     conversa_id: Optional[str] = Field(default=None, max_length=36)
     project_id: Optional[int] = Field(default=None, ge=1)
     pesquisa_externa: bool = False
+    entrada_voz: bool = False
 
 
 class ConversationTitleRequest(BaseModel):
@@ -738,6 +739,42 @@ def normalize_type(value: str) -> str:
     if value not in {"geral", "diretoria", "programacao", "publicidade"}:
         return "geral"
     return value
+
+
+def normalize_voice_transcript(value: str) -> str:
+    """Corrige apenas erros recorrentes e inequívocos do ditado em português."""
+    text = unicodedata.normalize("NFKC", str(value or "")).strip()
+    text = re.sub(r"\bnexus\s+core\b", "Nexuscore", text, flags=re.IGNORECASE)
+    readiness_context = bool(re.search(
+        r"\b(?:pront[oa]s?|preparad[oa]s?|dispon[ií]vel|trabalhar|começar|comecar|iniciar)\b",
+        text, flags=re.IGNORECASE,
+    ))
+    if readiness_context:
+        text = re.sub(
+            r"\b(?:anexos\s+cores|nexos\s+cores|nexus\s+cores)\b",
+            "Nexuscore", text, flags=re.IGNORECASE,
+        )
+    text = re.sub(r"\bvc\s+e\b", "Você é", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bem[.,]?\s*q\s*\?", "em quê?", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s+([,.;:!?])", r"\1", text)
+    text = re.sub(r" {2,}", " ", text)
+    return text.strip()
+
+
+def is_assistant_readiness_check(text: str) -> bool:
+    """Reconhece uma chamada curta ao Nexuscore sem confundi-la com uma ordem de execução."""
+    normalized = normalize_project_reference(text)
+    if not normalized or is_explicit_execution_request(text):
+        return False
+    addresses_assistant = bool(re.search(
+        r"\b(?:nexuscore|nexus core|anexos cores|nexos cores)\b", normalized
+    ))
+    readiness = bool(re.search(
+        r"\b(?:esta|estou|ta|pronta|pronto|preparada|preparado|disponivel|"
+        r"pronto para trabalhar|pronta para trabalhar|a postos|pode comecar)\b",
+        normalized,
+    ))
+    return addresses_assistant and readiness and len(normalized.split()) <= 14
 
 
 def is_explicit_simulator_creation_request(text: str) -> bool:
@@ -1376,6 +1413,17 @@ def build_prompt(
         "Ao pesquisar, priorize fontes primárias e confiáveis, informe datas e links, separe fatos confirmados de interpretação e explique o significado prático dos achados. Nunca invente fontes, números ou citações. "
         "Se uma ferramenta falhar, explique a limitação de forma breve e não apresente um fallback como se fosse uma entrega concluída. Não diga que criou, salvou, enviou, pesquisou ou executou algo se isso não tiver sido feito e verificado."
     )
+    common += (
+        "IDENTIDADE E CONVERSA: você é o próprio Nexuscore, núcleo central da Roda Innova XR. "
+        "O nome correto da plataforma é Nexuscore (uma só palavra). Se o usuário disser que o Nexuscore está pronto, "
+        "chamar o Nexuscore, cumprimentá-lo ou verificar se está disponível, responda de forma breve e natural, "
+        "confirmando que está presente e perguntando como pode ajudar. Não transforme uma saudação ou afirmação de prontidão "
+        "em diagnóstico, projeto, lista de tarefas ou menu de opções. Não ofereça departamentos ou planos de trabalho "
+        "sem relação direta com o pedido. Se a frase ditada parecer truncada ou ambígua, faça uma única pergunta curta "
+        "para confirmar o sentido em vez de inventar uma intenção. O texto recebido por ditado pode conter erros de "
+        "reconhecimento; use o contexto da conversa para interpretar nomes próprios da Roda Innova XR, sem alterar "
+        "silenciosamente palavras cujo significado seja incerto."
+    )
     sections = [common, instructions[agent_type]]
     if shared_memories:
         memory_lines = []
@@ -1603,6 +1651,17 @@ async def orquestrador(
     conversation_id = str(conversa_id or uuid.uuid4())
     conversation_title = build_conversation_title(text)
     session = storage.ensure_conversation(conversation_id, conversation_title, agent_type)
+    if is_assistant_readiness_check(text):
+        answer = "Sim. Estou aqui e pronto para ajudar. Diga o que deseja fazer."
+        storage.save_message("user", agent_type, text, conversation_id=conversation_id)
+        storage.save_message("assistant", agent_type, answer, "Nexuscore", conversation_id=conversation_id)
+        return {
+            "resposta": answer, "origem": "nexuscore", "cerebro": "Nexuscore",
+            "modelo": None, "tempo_ms": int((time.perf_counter() - started) * 1000),
+            "conversa_id": conversation_id,
+            "titulo_conversa": session["title"] if session else conversation_title,
+            "projeto_id": session.get("project_id") if session else None,
+        }
     current_project_id = session.get("project_id") if session else None
     project_resolution_note = None
     available_projects = None
@@ -3274,6 +3333,8 @@ async def baixar_arquivo(artifact_id: int, x_admin_token: Optional[str] = Header
 async def chat(request: ChatRequest, http_request: Request):
     client_ip = http_request.client.host if http_request.client else None
     enforce_chat_rate_limit(client_ip)
+    if request.entrada_voz:
+        request.texto = normalize_voice_transcript(request.texto)
     execution_command = (
         not request.imagens
         and normalize_type(request.tipo) in {"geral", "diretoria"}

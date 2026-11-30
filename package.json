@@ -5,7 +5,7 @@
   "description": "Nexuscore AI Android wrapper",
   "scripts": {
     "android": "cap sync android",
-    "build:mobile": "esbuild speech-entry.js --bundle --platform=browser --format=iife --outfile=www/nexuscore-speech.js"
+    "build:mobile": "esbuild speech-entry.js --bundle --platform=browser --format=iife --outfile=www/nexuscore-speech.js && node -e \"require('fs').copyFileSync('frontend/index.html','www/index.html')\""
   },
   "dependencies": {
     "@capacitor/android": "^7.4.3",

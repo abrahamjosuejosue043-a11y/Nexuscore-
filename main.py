@@ -730,8 +730,6 @@ def is_explicit_execution_request(text: str) -> bool:
 
 def should_auto_research(text: str, images: Optional[list[str]] = None) -> bool:
     """Detect requests that need current, externally verifiable information."""
-    if images:
-        return False
     normalized = normalize_project_reference(text)
     if not normalized:
         return False
@@ -748,6 +746,29 @@ def should_auto_research(text: str, images: Optional[list[str]] = None) -> bool:
         r"desafios das empresas|principais problemas das empresas)\b", normalized,
     ))
     return explicit or current_or_evidence
+
+def build_visual_analysis_prompt(prompt: str, user_text: str) -> str:
+    """Adds a disciplined visual-inspection protocol whenever the user attaches images."""
+    return (
+        prompt
+        + "\n\nPROTOCOLO OBRIGATÓRIO DE ANÁLISE VISUAL — examine diretamente todas as imagens anexadas. "
+        "Não responda como se tivesse visto apenas o texto. Primeiro identifique o tipo de imagem "
+        "(foto, documento, gráfico, exame, captura de tela, objeto ou outro) e o que é possível observar. "
+        "Descreva os elementos visuais relevantes e leia números, rótulos e textos somente quando estiverem "
+        "realmente legíveis. Relacione a observação à pergunta do usuário. Separe claramente: "
+        "o que está visível, o que é uma interpretação provável e o que não pode ser confirmado pela foto. "
+        "Não invente medidas, diagnósticos, nomes de parâmetros ou detalhes encobertos, desfocados ou cortados. "
+        "Se a imagem estiver ruim, diga exatamente o que impede a leitura e peça uma foto mais nítida, "
+        "sem descartar o que já for possível reconhecer. Use linguagem simples, objetiva e organizada.\n\n"
+        "CUIDADO ESPECIAL COM IMAGENS MÉDICAS: reconheça o tipo de exame ou equipamento quando houver "
+        "elementos suficientes, mas não dê diagnóstico nem declare que paciente ou feto está bem ou mal. "
+        "Para cardiotocografia (cardiotoco), identifique o exame como provável somente se os rótulos, "
+        "traçados ou contexto sustentarem isso; explique em termos gerais o que os canais costumam registrar, "
+        "mas não interprete sofrimento fetal, frequência anormal ou resultado clínico sem avaliação obstétrica. "
+        "Se houver sinais de urgência relatados pelo usuário, oriente atendimento médico imediato.\n\n"
+        "PEDIDO ORIGINAL DO USUÁRIO:\n" + str(user_text or "")[:5000]
+    )
+
 
 async def generate_and_dispatch_director_plan(
     objective: str, project_id: int, conversation_id: str,
@@ -1528,8 +1549,6 @@ async def orquestrador(
     if not text:
         raise HTTPException(status_code=422, detail="O texto da mensagem está vazio.")
 
-    if pesquisa_externa and imagens:
-        raise HTTPException(status_code=422, detail="A pesquisa externa deve ser enviada em uma mensagem separada das imagens anexadas.")
     agent_type = normalize_type(tipo)
     execution_requested = (not imagens) and agent_type in {"geral", "diretoria"} and is_explicit_execution_request(text)
     director_mode = agent_type == "diretoria" or execution_requested
@@ -1751,6 +1770,8 @@ async def orquestrador(
                 "mantenha datas e números fiéis e cite as fontes fornecidas. Se houver conflito entre fontes, informe.\n"
                 + research_text[:14000]
             )
+        if imagens:
+            prompt = build_visual_analysis_prompt(prompt, text)
         answer, actual_model = await chamar_ia_principal(prompt, imagens)
         if actual_model.startswith("OpenAI/"):
             provider_name = "OpenAI Responses API"

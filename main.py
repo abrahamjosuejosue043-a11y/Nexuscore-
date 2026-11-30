@@ -66,7 +66,6 @@ from backend.simulation_engine import (
 from backend.interactive_prototypes import (
     build_interactive_prototype_prompt, normalize_interactive_prototype,
 )
-from backend.prototype_fallback import build_quota_fallback_prototype
 
 
 # ---------------------------------------------------------------------------
@@ -413,13 +412,14 @@ def is_explicit_simulator_creation_request(text: str) -> bool:
         return False
     has_simulator = bool(re.search(
         r"\b(?:simulador(?:es)?|simulacao|simular|simulator|simulation|bot trader|trading bot|"
-        r"aplicativo|aplicacao|app|sistema|plataforma|site|website|ferramenta|produto|"
+        r"aplicativo|aplicacao|app|sistema|plataforma|site|website|ferramenta|produto|ideia|conceito|solucao|jogo|experiencia|"
         r"prototipo|interface|dashboard|painel|software|programa)\b",
         normalized,
     ))
     has_creation = bool(re.search(
         r"\b(?:crie|cria|criar|construa|construir|desenvolva|desenvolve|desenvolver|monte|monta|montar|"
-        r"gere|gerar|faca|fazer|implemente|implementar|quero|preciso|produza|produzir)\b",
+        r"gere|gerar|faca|fazer|implemente|implementar|quero|preciso|produza|produzir|"
+        r"tenho uma ideia|minha ideia|vamos criar|quero transformar)\b",
         normalized,
     ))
     return has_simulator and has_creation

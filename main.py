@@ -1895,9 +1895,10 @@ async def initialize_persistent_storage():
     storage.initialize()
     visual_status = image_generation_status()
     logger.info(
-        "Provider readiness: image_provider=%s image_configured=%s image_enabled=%s image_available=%s openai_main_configured=%s openai_research_configured=%s groq_fallback_configured=%s gemini_simulation_configured=%s persistence=%s",
+        "Provider readiness: image_provider=%s image_configured=%s image_feature_flag_enabled=%s image_enabled=%s image_available=%s openai_main_configured=%s openai_research_configured=%s groq_fallback_configured=%s gemini_simulation_configured=%s persistence=%s",
         visual_status.get("provider"), bool(visual_status.get("configured")),
-        bool(visual_status.get("enabled")), bool(visual_status.get("available")),
+        bool(visual_status.get("feature_enabled")), bool(visual_status.get("enabled")),
+        bool(visual_status.get("available")),
         bool(get_secret("OPENAI_API_KEY")), bool(get_secret("OPENAI_API_KEY")),
         bool(get_secret("GROQ_API_KEY")), bool(get_secret("GEMINI_API_KEY")),
         "postgresql" if os.getenv("DATABASE_URL") else "sqlite",

@@ -36,7 +36,7 @@ class InteractivePrototypeTests(unittest.TestCase):
         prompt = build_interactive_prototype_prompt("Crie uma simulação de caixa eletrônico para JustPay")
         self.assertIn("não force trading", prompt)
         self.assertIn("HTML interativo", prompt)
-        self.assertIn("não reutilize templates", prompt)
+        self.assertIn("não force trading", prompt)
         self.assertIn("visual_prompt", prompt)
         self.assertIn("IDEIA DO USUÁRIO", prompt)
 

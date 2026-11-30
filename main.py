@@ -63,6 +63,7 @@ from backend.product_factory import (
 from backend.simulation_engine import (
     SimulationError, normalize_simulation_model, run_simulation,
 )
+from backend.gemini_provider import GeminiProviderError, chamar_gemini
 from backend.simulation_department import (
     DEPARTMENT_ID as SIMULATION_DEPARTMENT_ID,
     DEPARTMENT_NAME as SIMULATION_DEPARTMENT_NAME,
@@ -408,6 +409,50 @@ async def chamar_groq(
         raise ProviderError("Groq", "A Groq respondeu sem conteúdo de texto.", 502)
     actual_model = str(data.get("model") or selected_model)
     return answer, actual_model
+
+
+async def chamar_provedor_simulacao(
+    prompt: str,
+    imagens: Optional[list[str]] = None,
+    json_mode: bool = False,
+    reasoning_effort: str = "high",
+    model_override: Optional[str] = None,
+    max_completion_tokens: int = 6144,
+) -> tuple[str, str]:
+    """Usa Groq primeiro e Gemini Pro como provedor alternativo exclusivo da Simulação."""
+    try:
+        return await chamar_groq(
+            prompt,
+            imagens=imagens,
+            json_mode=json_mode,
+            reasoning_effort=reasoning_effort,
+            model_override=model_override,
+            max_completion_tokens=max_completion_tokens,
+        )
+    except ProviderError as groq_error:
+        if not get_secret("GEMINI_API_KEY"):
+            raise
+        logger.warning(
+            "Groq indisponível para Simulação; acionando Gemini alternativo (status=%s).",
+            groq_error.status_code,
+        )
+        try:
+            return await chamar_gemini(
+                prompt,
+                max_output_tokens=max_completion_tokens,
+            )
+        except GeminiProviderError as gemini_error:
+            logger.warning(
+                "Gemini alternativo também indisponível (status=%s).",
+                gemini_error.status_code,
+            )
+            raise ProviderError(
+                "Gemini",
+                "Groq e Gemini não conseguiram concluir a geração do protótipo. "
+                "Verifique GROQ_API_KEY, GEMINI_API_KEY e a disponibilidade dos modelos.",
+                gemini_error.status_code,
+                gemini_error.retry_after,
+            ) from gemini_error
 
 
 # ---------------------------------------------------------------------------
@@ -1620,9 +1665,12 @@ async def saude():
         "provedores_configurados": {
             "groq": bool(get_secret("GROQ_API_KEY")),
             "groq_vision": bool(get_secret("GROQ_API_KEY")),
+            "gemini_simulation": bool(get_secret("GEMINI_API_KEY")),
             "image_generation": image_generation_status()["available"],
         },
         "provedor_principal": "groq",
+        "provedor_alternativo_simulacao": "gemini" if get_secret("GEMINI_API_KEY") else None,
+        "modelo_simulacao_gemini": os.getenv("GEMINI_SIMULATION_MODEL", "gemini-3.1-pro-preview").strip(),
         "ferramentas_agente": agent_tools_status(model=GROQ_MODEL),
         "modelo_principal": GROQ_MODEL,
         "modelo_vision": GROQ_VISION_MODEL,
@@ -2840,7 +2888,7 @@ async def chat(request: ChatRequest, http_request: Request):
             context = "\n".join(f"{item.get('role', 'user')}: {str(item.get('content', ''))[:1200]}" for item in history[-8:])
             try:
                 prototype, model = await create_simulation_prototype(
-                    request.texto, context, chamar_groq
+                    request.texto, context, chamar_provedor_simulacao
                 )
             except ProviderError as provider_error:
                 logger.warning(

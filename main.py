@@ -793,14 +793,22 @@ def is_explicit_execution_request(text: str) -> bool:
         r"\b(?:plano|planejamento|analise|analises|relatorio|resumo|explicacao|"
         r"recomendacoes|organizar minhas financas)\b", normalized,
     ))
-    explicit_execution = bool(re.search(
-        r"\b(?:execute|executar|implemente|implementar|comece|comecar|inicie|iniciar|"
-        r"automatize|automatizar|coloque em pratica|colocar em pratica|"
-        r"trabalhe nisso|trabalhar nisso|continue trabalhando|continuar trabalhando|"
+    # Palavras vagas como "comece", "inicie" ou "avance" não autorizam
+    # distribuição automática quando o pedido é principalmente uma análise/plano.
+    # Nesses casos exigimos um verbo inequívoco de execução/delegação.
+    # Infinitivos como "executar" podem aparecer dentro de uma pergunta sobre etapas;
+    # só formas imperativas inequívocas autorizam a distribuição automática.
+    strong_execution = bool(re.search(
+        r"\b(?:execute|implemente|automatize|coloque em pratica|delegue|"
+        r"distribua as tarefas|encaminhe as tarefas|luz verde para)\b", normalized,
+    ))
+    if planning_only and not strong_execution:
+        return False
+    explicit_execution = strong_execution or bool(re.search(
+        r"\b(?:trabalhe nisso|trabalhar nisso|continue trabalhando|continuar trabalhando|"
         r"pode continuar trabalhando|continue com o desenvolvimento|pode seguir com o desenvolvimento|"
-        r"avance com|prossiga com|pode comecar|pode executar|pode implementar|"
-        r"inicie o trabalho|iniciar o trabalho|luz verde para|delegue|delegar|"
-        r"distribua as tarefas|encaminhe as tarefas)\b", normalized,
+        r"avance com|prossiga com|pode executar|pode implementar|"
+        r"inicie o trabalho|iniciar o trabalho)\b", normalized,
     ))
     explicit_project_creation = bool(re.search(
         r"\b(?:crie|criar|construa|construir)\s+(?:um\s+)?projeto\b", normalized,
@@ -3382,8 +3390,10 @@ async def chat(request: ChatRequest, http_request: Request):
         project_id = request.project_id or existing_project_id
         storage.save_message("user", agent_type, request.texto, conversation_id=conversa_id)
         try:
-            history = storage.conversation_messages(conversa_id, limit=8)
-            context = "\n".join(f"{item.get('role', 'user')}: {str(item.get('content', ''))[:1200]}" for item in history[-8:])
+            # Prototipagem deve partir da solicitação atual, não de mensagens antigas
+            # da mesma conversa. Isso impede que um produto anterior (ex.: HomeShield)
+            # contamine o nome, o domínio ou os requisitos do novo artefato.
+            context = ""
             research_record = None
             if request.pesquisa_externa:
                 research_prompt = (

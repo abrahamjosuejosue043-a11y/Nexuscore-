@@ -120,7 +120,7 @@ def normalize_interactive_prototype(payload: Any) -> dict[str, Any]:
         raise ValueError("O protótipo tentou incluir chamadas de rede. Gere uma versão local isolada.")
     if re.search(r"(?:javascript\s*:|<form\b|\bonsubmit\s*=)", html, re.IGNORECASE):
         raise ValueError("O protótipo contém navegação ou envio de formulário não permitido.")
-    if re.search(r"<meta[^>]+http-equiv\s*=\s*['"]?content-security-policy", html, re.IGNORECASE):
+    if re.search(r"<meta[^>]+http-equiv\\s*=\\s*[^>]*content-security-policy", html, re.IGNORECASE):
         raise ValueError("O protótipo não pode substituir a política de segurança da prévia.")
     csp = f'<meta http-equiv="Content-Security-Policy" content="{_CSP}">'
     if re.search(r"<head\b[^>]*>", html, re.IGNORECASE):

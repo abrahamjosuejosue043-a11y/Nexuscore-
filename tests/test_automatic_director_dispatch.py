@@ -241,9 +241,24 @@ class AutomaticDirectorDispatchTests(unittest.TestCase):
         self.assertFalse(main.should_auto_research(
             "Analise minha organização financeira usando apenas os dados que forneci."
         ))
-        self.assertFalse(main.should_auto_research(
+        self.assertTrue(main.should_auto_research(
             "Pesquise tendências atuais", images=["data:image/png;base64,ZmFrZQ=="]
         ))
+
+    def test_auto_research_can_be_combined_with_image_attachments(self):
+        self.assertTrue(main.should_auto_research(
+            "Pesquise dados recentes e analise esta imagem.",
+            images=["data:image/png;base64,ZmFrZQ=="],
+        ))
+
+    def test_visual_analysis_prompt_contains_image_inspection_and_medical_safety_rules(self):
+        prompt = main.build_visual_analysis_prompt(
+            "Analise este exame.", "O que aparece nesta foto?"
+        )
+        self.assertIn("examine diretamente todas as imagens anexadas", prompt)
+        self.assertIn("cardiotocografia", prompt)
+        self.assertIn("não dê diagnóstico", prompt.lower())
+        self.assertIn("PEDIDO ORIGINAL DO USUÁRIO", prompt)
 
     def test_question_about_how_to_execute_does_not_auto_dispatch(self):
         model = AsyncMock(return_value=("Explique o procedimento em etapas.", "test-model"))

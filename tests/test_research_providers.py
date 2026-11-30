@@ -189,7 +189,7 @@ class GeminiSearchRequestTests(unittest.IsolatedAsyncioTestCase):
             async def post(self, url, **kwargs):
                 self.requests.append((url, kwargs))
                 self.calls += 1
-                if self.calls == 1:
+                if self.calls <= 2:
                     return FakeResponse(503, {})
                 return FakeResponse(200, {
                     "output_text": "Resposta atualizada.",
@@ -220,7 +220,8 @@ class GeminiSearchRequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Resposta atualizada.", answer)
         self.assertEqual(sources[0]["url"], "https://example.com/source")
         self.assertEqual(client.requests[0][0], "https://generativelanguage.googleapis.com/v1beta/interactions")
-        self.assertEqual(client.requests[1][1]["json"]["tools"], [{"type": "google_search"}])
+        self.assertIn(":generateContent", client.requests[1][0])
+        self.assertEqual(client.requests[2][1]["json"]["tools"], [{"type": "google_search"}])
 
     async def test_gemini_without_citations_is_not_marked_as_research(self):
         import os

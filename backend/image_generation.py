@@ -1,4 +1,4 @@
-"""Optional image generation adapters for Nexuscore (Cloudflare default, Gemini opt-in)."""
+"""Image generation adapters for Nexuscore: OpenAI, Gemini, and Cloudflare Workers AI."""
 from __future__ import annotations
 
 import base64

@@ -99,6 +99,11 @@ class ProductFactoryTests(unittest.TestCase):
         self.assertEqual(result["passos"], 12)
         self.assertEqual(len(result["historico"]), 13)
         self.assertTrue(all(item["estoque"] >= 0 for item in result["historico"]))
+        # Com demanda 12/dia, o pedido dispara ao chegar a 28 unidades
+        # e chega após os três períodos configurados.
+        self.assertEqual(result["historico"][6]["dias_para_entrega"], 3.0)
+        self.assertEqual(result["historico"][9]["estoque"], 80.0)
+        self.assertEqual(result["historico"][9]["vendas_perdidas"], 8.0)
         self.assertIn("custo_acumulado", [item["chave"] for item in result["metricas"]])
 
     def test_serialization_is_utf8_json(self):

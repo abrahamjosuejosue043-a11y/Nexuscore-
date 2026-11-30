@@ -1,6 +1,7 @@
 """Helpers for parsing sourced responses from the OpenAI Responses API."""
 from __future__ import annotations
 
+import re
 from urllib.parse import urlparse
 from typing import Any
 
@@ -67,6 +68,24 @@ def extract_response_sources(payload: Any, limit: int = 12) -> list[dict[str, st
             continue
         title = str(candidate.get("title") or candidate.get("url") or parsed.netloc).strip()[:240]
         sources.append({"title": title, "url": url[:2000]})
+        seen.add(url)
+        if len(sources) >= max(1, min(int(limit), 30)):
+            break
+    return sources
+
+
+
+def extract_text_sources(text: str, limit: int = 12) -> list[dict[str, str]]:
+    """Recover explicit HTTP(S) links from a provider's cited research text."""
+    candidates = re.findall(r"https?://[^\\s<>\\]\)]+", str(text or ""), flags=re.IGNORECASE)
+    sources: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        url = candidate.rstrip(".,;:!?)]}\\\"'")
+        parsed = urlparse(url)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc or url in seen:
+            continue
+        sources.append({"title": parsed.netloc, "url": url[:2000]})
         seen.add(url)
         if len(sources) >= max(1, min(int(limit), 30)):
             break

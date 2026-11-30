@@ -409,7 +409,9 @@ def is_explicit_simulator_creation_request(text: str) -> bool:
     ):
         return False
     has_simulator = bool(re.search(
-        r"\b(?:simulador(?:es)?|simulacao|simular|simulator|simulation|bot trader|trading bot)\b",
+        r"\b(?:simulador(?:es)?|simulacao|simular|simulator|simulation|bot trader|trading bot|"
+        r"aplicativo|aplicacao|app|sistema|plataforma|site|website|ferramenta|produto|"
+        r"prototipo|interface|dashboard|painel|software|programa)\b",
         normalized,
     ))
     has_creation = bool(re.search(

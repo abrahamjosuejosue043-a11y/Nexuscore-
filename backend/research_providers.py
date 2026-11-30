@@ -66,7 +66,7 @@ def parse_gemini_interaction(payload: Any) -> tuple[str, list[dict[str, str]]]:
                     continue
                 if block.get("type") in {"text", "output_text"}:
                     value = str(block.get("text") or "").strip()
-                    if value:
+                    if value and value not in answer:
                         answer = (answer + "\n\n" + value).strip() if answer else value
                     for annotation in block.get("annotations") or []:
                         if isinstance(annotation, dict) and annotation.get("type") == "url_citation":

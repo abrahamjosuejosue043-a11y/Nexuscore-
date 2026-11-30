@@ -2833,27 +2833,24 @@ async def chat(request: ChatRequest, http_request: Request):
                 raw, model = await chamar_groq(prompt, json_mode=False, reasoning_effort="high")
                 prototype = normalize_interactive_prototype(raw)
             except ProviderError as first_error:
-                # Erros de quota, payload excessivo ou resposta vazia não podem bloquear
-                # um domínio que possua fallback local validado.
-                provider_message = str(first_error).lower()
-                use_local_fallback = (
-                    getattr(first_error, "status_code", None) == 413
-                    or "limite de solicitações da groq" in provider_message
-                    or "sem conteúdo de texto" in provider_message
-                    or "respondeu sem conteúdo" in provider_message
+                # Qualquer indisponibilidade do provedor deve permitir um protótipo
+                # exploratório local para qualquer domínio, sem alegar validação especializada.
+                logger.warning(
+                    "Provedor indisponível para protótipo (status=%s); ativando scaffold local universal.",
+                    getattr(first_error, "status_code", "unknown"),
                 )
-                if use_local_fallback:
-                    logger.warning("Provedor indisponível para o protótipo; verificando fallback local validado.")
-                    prototype = normalize_interactive_prototype(build_quota_fallback_prototype(request.texto))
-                    model = "nexuscore-local-fallback"
-                else:
-                    logger.warning("Falha do provedor ao gerar protótipo: %s", str(first_error)[:180])
-                    raise
+                prototype = normalize_interactive_prototype(build_quota_fallback_prototype(request.texto))
+                model = "nexuscore-universal-local-fallback"
             except ValueError as first_error:
                 logger.warning("Resposta do protótipo inválida; tentando uma única recuperação: %s", str(first_error)[:180])
-                retry_prompt = "Corrija a resposta e entregue JSON válido completo. Preserve o domínio da ideia. HTML funcional, autocontido, sem recursos externos nem chamadas de rede. Responda apenas JSON.\n\n" + prompt[:18000]
-                raw, model = await chamar_groq(retry_prompt, json_mode=False, reasoning_effort="high")
-                prototype = normalize_interactive_prototype(raw)
+                retry_prompt = "Corrija a resposta e entregue JSON válido completo. Preserve o domínio da ideia. HTML funcional, autocontido, sem recursos externos nem chamadas de rede. Responda apenas JSON.\n\n" + prompt[:12000]
+                try:
+                    raw, model = await chamar_groq(retry_prompt, json_mode=False, reasoning_effort="high")
+                    prototype = normalize_interactive_prototype(raw)
+                except (ProviderError, ValueError) as retry_error:
+                    logger.warning("Recuperação do protótipo falhou; usando scaffold local universal: %s", str(retry_error)[:180])
+                    prototype = normalize_interactive_prototype(build_quota_fallback_prototype(request.texto))
+                    model = "nexuscore-universal-local-fallback"
 
             if project_id is None:
                 project_id = storage.save_project(str(prototype["nome"])[:160], str(prototype["resumo"])[:8000])

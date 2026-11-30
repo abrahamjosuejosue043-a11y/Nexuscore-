@@ -20,7 +20,8 @@ class PrototypeFallbackTests(unittest.TestCase):
         ))
         self.assertIn("saúde", payload["problema"])
         self.assertIn("estrutura exploratória genérica", " ".join(payload["premissas"]))
-        self.assertIn("Registrar nota", payload["html"])
+        self.assertIn("Pacientes", payload["html"])
+        self.assertIn("Atendimentos", payload["html"])
 
     def test_arbitrary_open_domain_gets_a_valid_scaffold(self):
         payload = normalize_interactive_prototype(build_quota_fallback_prototype(
@@ -29,6 +30,23 @@ class PrototypeFallbackTests(unittest.TestCase):
         self.assertIn("voo espacial", payload["problema"])
         self.assertIn("Executar cenário", payload["html"])
         self.assertIn("sem rede", " ".join(payload["arquitetura"]))
+
+
+    def test_inventory_idea_gets_inventory_specific_interface_labels(self):
+        payload = normalize_interactive_prototype(build_quota_fallback_prototype(
+            "Crie um simulador de estoque para uma loja com vendas e reposição"
+        ))
+        self.assertIn("Itens em estoque", payload["html"])
+        self.assertIn("Capacidade de reposição", payload["html"])
+        self.assertIn("Falta estimada", payload["html"])
+
+    def test_arbitrary_idea_keeps_custom_title_and_operable_preview(self):
+        payload = normalize_interactive_prototype(build_quota_fallback_prototype(
+            "Crie uma plataforma para organizar missões de exploração submarina"
+        ))
+        self.assertIn("plataforma para organizar missões", payload["html"])
+        self.assertIn('id="run"', payload["html"])
+        self.assertIn('id="chart"', payload["html"])
 
     def test_short_idea_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "pelo menos 12"):

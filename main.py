@@ -2860,7 +2860,7 @@ async def chat(request: ChatRequest, http_request: Request):
                 "Ajuste os parâmetros, execute cenários e acompanhe os resultados no painel abaixo. "
                 "O modelo é matemático e seguro; não representa conexão com mercado, corretora, ERP ou estoque real."
             )
-            marker = f"\\n\\n[[NEXUSCORE_SIMULATOR:{blueprint_result['artifact_id']}]]"
+            marker = f"\n\n[[NEXUSCORE_SIMULATOR:{blueprint_result['artifact_id']}]]"
             storage.save_message(
                 "assistant", agent_type, answer + marker, "Nexuscore",
                 conversation_id=conversa_id,

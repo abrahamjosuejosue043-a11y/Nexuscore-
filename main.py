@@ -2452,7 +2452,25 @@ async def fabricar_blueprint_produto(
     try:
         raw, model = await chamar_groq(prompt, json_mode=True)
     except ProviderError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        # O Groq pode rejeitar uma geração JSON malformada em HTTP 400.
+        # Uma segunda tentativa em texto simples permite validar/recuperar o objeto
+        # sem relaxar nenhuma regra estrutural do blueprint.
+        if "HTTP 400" not in exc.message:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        logger.warning("Groq rejeitou o JSON do blueprint; tentando uma geração corretiva.")
+        retry_prompt = (
+            prompt
+            + "\n\nREVISÃO DE FORMATO: sua tentativa anterior não produziu JSON válido. "
+            "Retorne agora um único objeto JSON completo, sem Markdown, sem comentários, "
+            "sem texto antes ou depois. Use aspas duplas em todas as chaves e strings, "
+            "escape aspas internas, não use vírgula final. Mantenha todos os campos exigidos. "
+            "Para simulador, inclua simulacao como objeto declarativo válido; para os demais "
+            "tipos, use simulacao:null. Prefira conteúdo conciso e JSON sintaticamente válido."
+        )
+        try:
+            raw, model = await chamar_groq(retry_prompt, json_mode=False)
+        except ProviderError as retry_exc:
+            raise HTTPException(status_code=retry_exc.status_code, detail=retry_exc.message) from retry_exc
     try:
         blueprint = normalize_product_blueprint(raw)
         payload = {

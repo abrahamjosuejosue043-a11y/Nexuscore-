@@ -485,17 +485,32 @@ def messages(limit=50):
     return [dict(row) for row in reversed(rows)]
 
 
-def list_conversations(limit=100):
+def list_conversations(limit=100, query=None):
+    search = str(query or "").strip()
+    where = ""
+    params = []
+    if search:
+        pattern = f"%{search}%"
+        where = """WHERE LOWER(s.title) LIKE LOWER(?)
+                   OR CAST(s.project_id AS TEXT) LIKE ?
+                   OR EXISTS (
+                       SELECT 1 FROM conversations searchable
+                       WHERE searchable.conversation_id=s.id
+                         AND LOWER(searchable.content) LIKE LOWER(?)
+                   )"""
+        params.extend([pattern, pattern, pattern])
+    params.append(max(1, min(int(limit), 200)))
     with connection() as db:
         rows = db.execute(
             """SELECT s.id, s.title, s.agent, s.project_id, s.created_at, s.updated_at,
                       COUNT(m.id) AS message_count
                FROM chat_sessions s
                LEFT JOIN conversations m ON m.conversation_id=s.id
+               """ + where + """
                GROUP BY s.id, s.title, s.agent, s.project_id, s.created_at, s.updated_at
                ORDER BY s.updated_at DESC
                LIMIT ?""",
-            (max(1, min(int(limit), 200)),),
+            tuple(params),
         ).fetchall()
     return [dict(row) for row in rows]
 

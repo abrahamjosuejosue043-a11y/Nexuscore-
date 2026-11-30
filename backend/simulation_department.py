@@ -14,7 +14,11 @@ from typing import Awaitable, Callable
 
 from backend.interactive_prototypes import (
     build_interactive_prototype_prompt,
+    build_interactive_prototype_plan_prompt,
+    build_interactive_prototype_html_prompt,
+    extract_interactive_html,
     normalize_interactive_prototype,
+    normalize_interactive_prototype_plan,
 )
 
 DEPARTMENT_ID = "simulacao"
@@ -66,44 +70,97 @@ def build_simulation_department_prompt(idea: str, conversation_context: str = ""
     )
 
 
+def build_simulation_department_plan_prompt(idea: str, conversation_context: str = "") -> str:
+    """Build the first-stage domain analysis and product specification."""
+    return (
+        "DEPARTAMENTO RESPONSÁVEL: Departamento de Simulação. "
+        "A Nexuscore encaminhou uma solicitação explícita. Primeiro compreenda o produto; não escreva código nesta etapa. "
+        "Não reutilize templates de trading, estoque, finanças ou qualquer outro domínio sem relação. "
+        + build_interactive_prototype_plan_prompt(idea, conversation_context)
+    )
+
+
+def build_simulation_department_html_prompt(
+    idea: str, plan: dict, conversation_context: str = ""
+) -> str:
+    """Build the second-stage prompt that implements the approved product brief."""
+    return (
+        "DEPARTAMENTO RESPONSÁVEL: Departamento de Simulação. "
+        "Implemente o plano validado em uma aplicação HTML completa, visual e funcional. "
+        "Priorize um fluxo de ponta a ponta e controles ligados às regras reais do domínio; não entregue apenas um painel de sliders. "
+        + build_interactive_prototype_html_prompt(idea, plan, conversation_context)
+    )
+
+
 async def create_simulation_prototype(
     idea: str,
     conversation_context: str,
     generate: Callable[..., Awaitable[tuple[str, str]]],
 ) -> tuple[dict, str]:
-    """Generate, recover once from malformed JSON, then validate the complete prototype."""
-    prompt = build_simulation_department_prompt(idea, conversation_context)
+    """Plan the product first, generate its HTML separately, then validate both deliverables."""
     model = os.getenv("NEXUSCORE_SIMULATION_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
-    raw, used_model = await generate(
-        prompt,
-        # Qwen's Groq endpoint can reject constrained JSON mode with HTTP 400
-        # ("Failed to generate JSON"). The prompt already requires strict JSON;
-        # parse and validate the returned text locally instead.
+
+    plan_prompt = build_simulation_department_plan_prompt(idea, conversation_context)
+    raw_plan, plan_model = await generate(
+        plan_prompt,
+        json_mode=False,
+        reasoning_effort="medium",
+        model_override=model,
+        max_completion_tokens=4096,
+    )
+    try:
+        plan = normalize_interactive_prototype_plan(raw_plan)
+    except ValueError as first_error:
+        plan_recovery = (
+            "O plano do produto não passou na validação. Corrija apenas o JSON do plano, "
+            "sem escrever HTML ou código. Preserve a ideia e o domínio original. "
+            "Retorne todas as chaves obrigatórias com arrays de strings completos.\n\n"
+            + plan_prompt[:11000]
+            + "\n\nERRO DE VALIDAÇÃO: "
+            + str(first_error)[:500]
+        )
+        raw_plan, plan_model = await generate(
+            plan_recovery,
+            json_mode=False,
+            reasoning_effort="medium",
+            model_override=model,
+            max_completion_tokens=4096,
+        )
+        plan = normalize_interactive_prototype_plan(raw_plan)
+
+    html_prompt = build_simulation_department_html_prompt(
+        idea, plan, conversation_context
+    )
+    raw_html, html_model = await generate(
+        html_prompt,
         json_mode=False,
         reasoning_effort="medium",
         model_override=model,
         max_completion_tokens=6144,
     )
     try:
-        prototype = normalize_interactive_prototype(raw)
-        return prototype, used_model
+        html = extract_interactive_html(raw_html)
+        prototype = normalize_interactive_prototype({**plan, "html": html})
     except ValueError as first_error:
-        recovery = (
-            "A resposta anterior não passou na validação. Corrija somente os problemas "
-            "de estrutura e entregue um JSON completo, sem Markdown. Preserve o domínio "
-            "original. O campo html deve conter uma aplicação completa, responsiva e "
-            "interativa, abaixo de 18 KB, sem recursos externos ou chamadas de rede. "
-            "Não substitua por painel genérico.\n\n"
-            + prompt[:10000]
+        html_recovery = (
+            "O HTML gerado não passou na validação estrutural, de segurança ou de JavaScript. "
+            "Corrija somente a aplicação HTML. Preserve o plano e o domínio. "
+            "Retorne SOMENTE JSON válido com a chave html contendo o documento completo, "
+            "responsivo, funcional, sem recursos externos ou chamadas de rede. "
+            "Não reduza o produto a um painel genérico.\n\n"
+            + html_prompt[:12000]
             + "\n\nERRO DE VALIDAÇÃO: "
-            + str(first_error)[:500]
+            + str(first_error)[:700]
         )
-        raw, used_model = await generate(
-            recovery,
+        raw_html, html_model = await generate(
+            html_recovery,
             json_mode=False,
             reasoning_effort="medium",
             model_override=model,
             max_completion_tokens=6144,
         )
-        prototype = normalize_interactive_prototype(raw)
-        return prototype, used_model
+        html = extract_interactive_html(raw_html)
+        prototype = normalize_interactive_prototype({**plan, "html": html})
+
+    used_model = html_model if plan_model == html_model else f"{plan_model} / {html_model}"
+    return prototype, used_model

@@ -1070,7 +1070,7 @@ html,body{width:100%;height:100%;min-height:100%;overflow:hidden}
 @media(max-width:650px){.inline-product-simulator{padding:10px;border-radius:14px}.inline-product-head h3{font-size:18px}.inline-product-simulator .factory-sim-toolbar .btn{min-width:42%;}}
 /* A criação de produtos e simuladores passa a acontecer no chat central. */
 #view-fabrica{display:none!important}
-</style>
+\n.inline-universal-prototype{overflow:hidden}.inline-prototype-frame-wrap{width:100%;background:#080d16;border:1px solid rgba(113,184,220,.24);border-radius:14px;overflow:hidden}.inline-prototype-frame{display:block;width:100%;height:680px;border:0;background:#fff;color:#111}.inline-universal-prototype .inline-product-spec{margin-top:14px}@media(max-width:600px){.inline-prototype-frame{height:620px}}\n</style>
 </head>
 <body>
 <div class="shell">
@@ -1449,6 +1449,41 @@ function renderInlineSimulator(target,payload){
  });
  details.appendChild(body);card.appendChild(details);target.appendChild(card);
 }
+function prototypeMarker(content){
+ const match=String(content||"").match(/\\[\\[NEXUSCORE_PROTOTYPE:(\\d+)\\]\\]/);
+ return match?{id:Number(match[1]),text:String(content).replace(match[0],"").trim()}:{id:null,text:String(content||"")};
+}
+function renderInlinePrototype(target,payload){
+ const prototype=payload?.prototype||payload||{};
+ const card=document.createElement("section");card.className="inline-product-simulator inline-universal-prototype";
+ const head=document.createElement("div");head.className="inline-product-head";
+ const kicker=document.createElement("span");kicker.className="inline-product-kicker";kicker.textContent="NEXUSCORE · PROTÓTIPO INTERATIVO";
+ const title=document.createElement("h3");title.textContent=prototype.nome||"Protótipo criado";
+ const overview=document.createElement("p");overview.textContent=prototype.resumo||"Protótipo local gerado a partir da sua ideia.";
+ const chips=document.createElement("div");chips.className="inline-product-chips";
+ ["Plano criado","HTML interativo","Execução isolada"].forEach(value=>{const chip=document.createElement("span");chip.textContent=value;chips.appendChild(chip);});
+ head.append(kicker,title,overview,chips);card.appendChild(head);
+ const frameWrap=document.createElement("div");frameWrap.className="inline-prototype-frame-wrap";
+ const frame=document.createElement("iframe");frame.className="inline-prototype-frame";frame.title="Protótipo interativo: "+(prototype.nome||"Nexuscore");
+ frame.setAttribute("sandbox","allow-scripts");frame.setAttribute("referrerpolicy","no-referrer");frame.setAttribute("loading","lazy");
+ frame.srcdoc=payload.html||"<!doctype html><html><body><p>O código de prévia não foi incluído.</p></body></html>";
+ frameWrap.appendChild(frame);card.appendChild(frameWrap);
+ const details=document.createElement("details");details.className="inline-product-spec";
+ const summary=document.createElement("summary");summary.textContent="Ver análise, plano e arquitetura";details.appendChild(summary);
+ const body=document.createElement("div");
+ const fields=[["Problema","problema"],["Usuários","usuarios"],["Funcionalidades","funcionalidades"],["Arquitetura","arquitetura"],["Fluxos","fluxos"],["Premissas","premissas"],["Riscos","riscos"],["Dependências","dependencias"],["Testes","testes"],["Próximas etapas","proximas_etapas"]];
+ fields.forEach(([label,key])=>{const value=prototype[key];if(!value?.length&&typeof value!=="string")return;const section=document.createElement("section");const h=document.createElement("h4");h.textContent=label;section.appendChild(h);if(Array.isArray(value)){const ul=document.createElement("ul");value.forEach(entry=>{const li=document.createElement("li");li.textContent=entry;ul.appendChild(li);});section.appendChild(ul);}else{const p=document.createElement("p");p.textContent=value;section.appendChild(p);}body.appendChild(section);});
+ details.appendChild(body);card.appendChild(details);
+ if(payload.artifact_id){const meta=document.createElement("small");meta.className="inline-product-meta";meta.textContent="Projeto #"+(payload.project_id||"—")+" · salvo nos Arquivos · artefato #"+payload.artifact_id;card.appendChild(meta);}
+ target.appendChild(card);
+}
+async function restoreInlinePrototype(target,artifactId){
+ try{
+  const response=await fetch(API_BASE+"/api/arquivos/"+artifactId+"/download",{credentials:"include",headers:headers()});
+  if(!response.ok)throw new Error("Não foi possível recuperar o protótipo salvo.");
+  const payload=await response.json();renderInlinePrototype(target,{...payload,artifact_id:artifactId,project_id:payload.origem?.projeto_id,html:payload.html});
+ }catch(error){const note=document.createElement("div");note.className="notice error";note.textContent="O protótipo desta mensagem não pôde ser carregado: "+error.message;target.appendChild(note);}
+}
 async function restoreInlineSimulator(target,artifactId){
  try{
   const response=await fetch(API_BASE+"/api/arquivos/"+artifactId+"/download",{credentials:"include",headers:headers()});
@@ -1469,12 +1504,14 @@ function renderConversationMessages(type,messages){
  }
  messages.forEach(item=>{
   const role=item.role==="user"?"user":"assistant";
-  const parsed=role==="assistant"?simulatorMarker(item.content||""):{id:null,text:item.content||""};
+  const parsed=role==="assistant"?prototypeMarker(item.content||""):{id:null,text:item.content||""};
+  const legacy=role==="assistant"?simulatorMarker(parsed.text):{id:null,text:parsed.text};
   const bubble=addBubble(chat,parsed.text,role);
   if(role==="assistant"){
-   renderAssistantText(bubble,parsed.text);
-   addSpeakButton(bubble,parsed.text,type,false);
-   if(parsed.id)restoreInlineSimulator(bubble,parsed.id);
+   renderAssistantText(bubble,legacy.text);
+   addSpeakButton(bubble,legacy.text,type,false);
+   if(parsed.id)restoreInlinePrototype(bubble,parsed.id);
+   else if(legacy.id)restoreInlineSimulator(bubble,legacy.id);
   }
   const meta=[item.agent,item.provider,item.created_at].filter(Boolean).join(" · ");
   if(meta){const small=document.createElement("small");small.className="meta";small.textContent=meta;bubble.appendChild(small);}
@@ -1530,7 +1567,8 @@ async function sendChat(type,form){
   if(type==="diretoria"&&data.projeto_id)setDirectorProject(resolvedConversationId,data.projeto_id);
   restoredConversationIds.add(resolvedConversationId);
   renderAssistantText(pending,data.resposta||"O provedor respondeu sem conteúdo. Tente novamente.");
-  if(data.simulador_inline)renderInlineSimulator(pending,data.simulador_inline);
+  if(data.prototipo_inline)renderInlinePrototype(pending,data.prototipo_inline);
+  else if(data.simulador_inline)renderInlineSimulator(pending,data.simulador_inline);
   const generatedImages=Array.isArray(data.imagens)&&data.imagens.length?data.imagens:(data.imagem?[data.imagem]:[]);
   for(let index=0;index<generatedImages.length;index++){
    const item=generatedImages[index];

@@ -63,6 +63,9 @@ from backend.product_factory import (
 from backend.simulation_engine import (
     SimulationError, normalize_simulation_model, run_simulation,
 )
+from backend.interactive_prototypes import (
+    build_interactive_prototype_prompt, normalize_interactive_prototype,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -408,7 +411,9 @@ def is_explicit_simulator_creation_request(text: str) -> bool:
     ):
         return False
     has_simulator = bool(re.search(
-        r"\b(?:simulador(?:es)?|simulacao|simular|simulator|simulation|bot trader|trading bot)\b",
+        r"\b(?:simulador(?:es)?|simulacao|simular|simulator|simulation|bot trader|trading bot|"
+        r"aplicativo|aplicacao|app|sistema|plataforma|site|website|ferramenta|produto|"
+        r"prototipo|interface|dashboard|painel|software|programa)\b",
         normalized,
     ))
     has_creation = bool(re.search(
@@ -2809,85 +2814,73 @@ async def chat(request: ChatRequest, http_request: Request):
         and normalize_type(request.tipo) == "geral"
         and is_explicit_simulator_creation_request(request.texto)
     ):
-        # Entrega o simulador interativo na própria conversa, sem abrir a Fábrica.
+        # Simulações abertas são protótipos específicos do domínio pedido, nunca templates de trading.
         require_admin_token(http_request.headers.get("x-admin-token"))
         agent_type = "geral"
-        session = storage.ensure_conversation(
-            conversa_id, build_conversation_title(request.texto), agent_type
-        )
+        session = storage.ensure_conversation(conversa_id, build_conversation_title(request.texto), agent_type)
         current_conversation = storage.get_conversation(conversa_id) or {}
         existing_project_id = current_conversation.get("project_id")
-        if (
-            request.project_id is not None
-            and existing_project_id is not None
-            and int(request.project_id) != int(existing_project_id)
-        ):
-            raise HTTPException(
-                status_code=409,
-                detail="Esta conversa já está vinculada a outro projeto. Inicie uma nova conversa para criar um simulador separado.",
-            )
+        if request.project_id is not None and existing_project_id is not None and int(request.project_id) != int(existing_project_id):
+            raise HTTPException(status_code=409, detail="Esta conversa já está vinculada a outro projeto. Inicie uma nova conversa para criar um projeto separado.")
         project_id = request.project_id or existing_project_id
         storage.save_message("user", agent_type, request.texto, conversation_id=conversa_id)
         try:
-            blueprint_result = await fabricar_blueprint_produto(
-                ProductBlueprintRequest(ideia=request.texto, projeto_id=project_id),
-                http_request.headers.get("x-admin-token"),
-            )
-            blueprint = blueprint_result.get("blueprint") or {}
-            simulation_model = blueprint.get("simulacao")
-            if blueprint.get("tipo_prototipo") != "simulador" or not isinstance(simulation_model, dict):
-                raise HTTPException(
-                    status_code=502,
-                    detail="A Nexuscore não conseguiu gerar um modelo de simulação funcional para esta ideia. Nenhum simulador foi apresentado como concluído.",
-                )
+            history = storage.conversation_messages(conversa_id, limit=8)
+            context = "\n".join(f"{item.get('role', 'user')}: {str(item.get('content', ''))[:1200]}" for item in history[-8:])
+            prompt = build_interactive_prototype_prompt(request.texto, context)
+            try:
+                raw, model = await chamar_groq(prompt, json_mode=True, reasoning_effort="high")
+                prototype = normalize_interactive_prototype(raw)
+            except (ProviderError, ValueError) as first_error:
+                logger.warning("Primeira geração do protótipo universal falhou; tentando recuperação: %s", str(first_error)[:180])
+                retry_prompt = "Corrija a resposta e entregue JSON válido completo. Preserve o domínio da ideia. HTML funcional, autocontido, sem recursos externos nem chamadas de rede. Responda apenas JSON.\n\n" + prompt[:18000]
+                raw, model = await chamar_groq(retry_prompt, json_mode=True, reasoning_effort="high")
+                prototype = normalize_interactive_prototype(raw)
+
             if project_id is None:
-                project_id = storage.save_project(
-                    str(blueprint.get("nome") or "Simulador Nexuscore")[:160],
-                    str(blueprint.get("visao_geral") or request.texto)[:8000],
-                )
-                decision = storage.decide_project(
-                    project_id, "aprovado", actor="nexuscore_automatico"
-                )
+                project_id = storage.save_project(str(prototype["nome"])[:160], str(prototype["resumo"])[:8000])
+                decision = storage.decide_project(project_id, "aprovado", actor="nexuscore_automatico")
                 if not decision or decision.get("status") != "aprovado":
-                    raise RuntimeError("O projeto do simulador não pôde ser aprovado.")
+                    raise RuntimeError("O projeto criado automaticamente não pôde ser aprovado.")
                 if not storage.set_conversation_project(conversa_id, project_id):
-                    raise RuntimeError("O projeto do simulador não pôde ser vinculado à conversa.")
+                    raise RuntimeError("O projeto não pôde ser vinculado à conversa.")
             elif not current_conversation.get("project_id"):
                 if not storage.set_conversation_project(conversa_id, project_id):
                     raise HTTPException(status_code=404, detail="O projeto informado não pôde ser vinculado à conversa.")
-            answer = (
-                "A Nexuscore estruturou o produto e montou um simulador interativo para operar nesta conversa. "
-                "Ajuste os parâmetros, execute cenários e acompanhe os resultados no painel abaixo. "
-                "O modelo é matemático e seguro; não representa conexão com mercado, corretora, ERP ou estoque real."
+
+            artifact_payload = {
+                **prototype,
+                "origem": {"ideia_original": request.texto, "projeto_id": project_id, "modelo": model},
+                "estado_entrega": {"plano_gerado": True, "prototipo_html_gerado": True,
+                    "codigo_executado_no_servidor": False, "execucao_isolada_no_navegador": True,
+                    "integracoes_externas_ativas": False},
+            }
+            safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "-", prototype["nome"]).strip("-_").lower()[:48] or "nexuscore"
+            artifact_id = storage.save_artifact(
+                f"Protótipo interativo — {prototype['nome']}", f"prototipo-{safe_name}.json",
+                "json", "application/json; charset=utf-8",
+                (json.dumps(artifact_payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
             )
-            marker = f"\n\n[[NEXUSCORE_SIMULATOR:{blueprint_result['artifact_id']}]]"
-            storage.save_message(
-                "assistant", agent_type, answer + marker, "Nexuscore",
-                conversation_id=conversa_id,
-            )
-            return {
-                "resposta": answer,
-                "origem": "nexuscore",
-                "cerebro": "Nexuscore",
-                "modelo": blueprint_result.get("modelo"),
-                "tempo_ms": 0,
-                "conversa_id": conversa_id,
+            answer = (f"A Nexuscore analisou a ideia **{prototype['nome']}**, estruturou o plano e criou "
+                "um protótipo HTML interativo para testar nesta conversa. Os controles funcionam "
+                "localmente em ambiente isolado. Integrações e dados reais permanecem simulados "
+                "até serem implementados e autorizados.")
+            marker = f"\n\n[[NEXUSCORE_PROTOTYPE:{artifact_id}]]"
+            storage.save_message("assistant", agent_type, answer + marker, "Nexuscore", conversation_id=conversa_id)
+            return {"resposta": answer, "origem": "nexuscore", "cerebro": "Nexuscore", "modelo": model,
+                "tempo_ms": 0, "conversa_id": conversa_id,
                 "titulo_conversa": session.get("title") if session else "Nova conversa",
                 "projeto_id": project_id,
-                "simulador_inline": {
-                    "blueprint": blueprint,
-                    "artifact_id": blueprint_result["artifact_id"],
-                    "project_id": project_id,
-                    "url": blueprint_result["url"],
-                },
-            }
+                "prototipo_inline": {"artifact_id": artifact_id, "url": f"/api/arquivos/{artifact_id}/download",
+                    "prototype": {key: value for key, value in prototype.items() if key != "html"},
+                    "html": prototype["html"], "project_id": project_id}}
         except HTTPException as exc:
-            answer = "Não consegui montar o simulador nesta tentativa. " + str(exc.detail)
+            answer = "Não consegui criar o protótipo nesta tentativa. " + str(exc.detail)
             storage.save_message("assistant", agent_type, answer, "Nexuscore", conversation_id=conversa_id)
             raise
         except Exception as exc:
-            logger.exception("Falha ao criar simulador inline na conversa.")
-            answer = "A Nexuscore não conseguiu concluir a criação do simulador. Nenhum painel funcional foi entregue."
+            logger.exception("Falha ao gerar protótipo interativo universal.")
+            answer = "A Nexuscore não concluiu o protótipo. Nenhum resultado foi apresentado como funcional. Detalhe: " + str(exc)[:220]
             storage.save_message("assistant", agent_type, answer, "Nexuscore", conversation_id=conversa_id)
             raise HTTPException(status_code=502, detail=answer) from exc
 

@@ -1791,7 +1791,7 @@ function renderResearchSourceIcons(target,sources){
  if(!valid.length)return;
  const box=document.createElement("section");box.className="research-sources";box.setAttribute("aria-label","Sites consultados na pesquisa");
  const head=document.createElement("div");head.className="research-sources-head";const label=document.createElement("span");label.textContent="Fontes consultadas";const count=document.createElement("span");count.className="research-sources-count";count.textContent=valid.length+" sites";head.append(label,count);
- const row=document.createElement("div");row.className="research-favicon-row");
+ const row=document.createElement("div");row.className="research-favicon-row";
  valid.forEach(source=>{
   const link=document.createElement("a");link.className="research-favicon";link.href=source.url.href;link.target="_blank";link.rel="noopener noreferrer";link.title=source.title;link.setAttribute("aria-label","Abrir fonte: "+source.title);
   const img=document.createElement("img");img.src="https://www.google.com/s2/favicons?domain_url="+encodeURIComponent(source.origin)+"&sz=32";img.alt="";img.loading="lazy";

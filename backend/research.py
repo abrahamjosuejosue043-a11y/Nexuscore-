@@ -77,7 +77,7 @@ def extract_response_sources(payload: Any, limit: int = 12) -> list[dict[str, st
 
 def extract_text_sources(text: str, limit: int = 12) -> list[dict[str, str]]:
     """Recover explicit HTTP(S) links from a provider's cited research text."""
-    candidates = re.findall(r"https?://[^\\s<>\\]\)]+", str(text or ""), flags=re.IGNORECASE)
+    candidates = re.findall(r"https?://\S+", str(text or ""), flags=re.IGNORECASE)
     sources: list[dict[str, str]] = []
     seen: set[str] = set()
     for candidate in candidates:

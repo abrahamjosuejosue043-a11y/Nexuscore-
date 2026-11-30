@@ -85,15 +85,16 @@ def _domain_score(text: str, markers: tuple[str, ...]) -> int:
 def validate_prototype_domain_alignment(
     idea: str, plan: dict[str, Any], html: str = ""
 ) -> dict[str, int]:
-    """Fail closed when the generated product belongs to a different business domain."""
+    """Fail closed when the plan or final HTML belongs to a different business domain."""
     source = _plain_domain_text(idea)
-    generated = _plain_domain_text(
+    plan_text = _plain_domain_text(
         " ".join(
             str(value)
             for value in plan.values()
             if isinstance(value, (str, list, tuple))
-        ) + " " + str(html or "")
+        )
     )
+    html_text = _plain_domain_text(html or "")
     source_scores = {
         domain: _domain_score(source, markers)
         for domain, markers in _DOMAIN_MARKERS.items()
@@ -102,21 +103,26 @@ def validate_prototype_domain_alignment(
     if source_scores[expected] == 0:
         return source_scores
 
-    generated_scores = {
-        domain: _domain_score(generated, markers)
-        for domain, markers in _DOMAIN_MARKERS.items()
-    }
-    for domain, score in generated_scores.items():
-        if domain == expected:
-            continue
-        if score >= 2 and score >= generated_scores[expected] + 2:
-            raise ValueError(
-                "O protótipo gerado não corresponde ao domínio solicitado "
-                f"(pedido: {expected}; conteúdo gerado: {domain}). "
-                "A entrega foi bloqueada para evitar apresentar outro produto como resultado."
-            )
-    return generated_scores
+    def reject_foreign_domain(candidate: str, label: str) -> dict[str, int]:
+        scores = {
+            domain: _domain_score(candidate, markers)
+            for domain, markers in _DOMAIN_MARKERS.items()
+        }
+        for domain, score in scores.items():
+            if domain == expected:
+                continue
+            if score >= 2 and score >= scores[expected] + 2:
+                raise ValueError(
+                    "O protótipo gerado não corresponde ao domínio solicitado "
+                    f"(pedido: {expected}; {label}: {domain}). "
+                    "A entrega foi bloqueada para evitar apresentar outro produto como resultado."
+                )
+        return scores
 
+    plan_scores = reject_foreign_domain(plan_text, "plano gerado")
+    if html_text:
+        reject_foreign_domain(html_text, "HTML gerado")
+    return plan_scores
 
 def _plain_domain_text(value: str) -> str:
     normalized = unicodedata.normalize("NFKD", str(value or "").lower())

@@ -110,10 +110,13 @@ async def chamar_gemini(
     primary_model = os.getenv(
         "GEMINI_SIMULATION_MODEL", "gemini-3.1-pro-preview"
     ).strip() or "gemini-3.1-pro-preview"
-    fallback_model = os.getenv(
-        "GEMINI_SIMULATION_FALLBACK_MODEL", "gemini-3.8-flash"
-    ).strip() or "gemini-3.8-flash"
-    models = list(dict.fromkeys([primary_model, fallback_model]))
+    configured_fallbacks = os.getenv("GEMINI_SIMULATION_FALLBACK_MODELS", "").strip()
+    if configured_fallbacks:
+        fallback_models = [item.strip() for item in configured_fallbacks.split(",") if item.strip()]
+    else:
+        legacy_fallback = os.getenv("GEMINI_SIMULATION_FALLBACK_MODEL", "gemini-3.8-flash").strip()
+        fallback_models = [legacy_fallback or "gemini-3.8-flash", "gemini-3.5-flash-lite"]
+    models = list(dict.fromkeys([primary_model, *fallback_models]))
 
     thinking_level = os.getenv("GEMINI_SIMULATION_THINKING_LEVEL", "high").strip().lower()
     if thinking_level not in {"low", "medium", "high"}:

@@ -509,7 +509,9 @@ async def chamar_ia_principal(
     model_override: Optional[str] = None,
     max_completion_tokens: int = 8192,
 ) -> tuple[str, str]:
-    """Use OpenAI first when configured, with transparent Groq fallback."""
+    """Provider chain: OpenAI -> Groq -> Gemini, preserving image inputs."""
+    errors: list[ProviderError] = []
+
     if get_secret("OPENAI_API_KEY"):
         try:
             answer, model = await chamar_openai(
@@ -520,36 +522,53 @@ async def chamar_ia_principal(
                 max_completion_tokens=max_completion_tokens,
             )
             return answer, f"OpenAI/{model}"
-        except ProviderError as openai_error:
-            logger.warning(
-                "OpenAI principal indisponível; acionando Groq alternativo (status=%s).",
-                openai_error.status_code,
+        except ProviderError as exc:
+            errors.append(exc)
+            logger.warning("OpenAI principal indisponível; acionando Groq (status=%s).", exc.status_code)
+
+    if get_secret("GROQ_API_KEY"):
+        try:
+            answer, model = await chamar_groq(
+                prompt,
+                imagens=imagens,
+                json_mode=json_mode,
+                reasoning_effort=reasoning_effort,
+                model_override=model_override,
+                max_completion_tokens=max_completion_tokens,
             )
-            try:
-                answer, model = await chamar_groq(
-                    prompt,
-                    imagens=imagens,
-                    json_mode=json_mode,
-                    reasoning_effort=reasoning_effort,
-                    model_override=model_override,
-                    max_completion_tokens=max_completion_tokens,
-                )
-            except ProviderError as groq_error:
-                raise ProviderError(
-                    "Nexuscore",
-                    "OpenAI e Groq não conseguiram concluir a solicitação. Verifique as credenciais e os limites dos provedores.",
-                    groq_error.status_code,
-                ) from groq_error
-            return answer, f"Groq fallback/{model}"
-    answer, model = await chamar_groq(
-        prompt,
-        imagens=imagens,
-        json_mode=json_mode,
-        reasoning_effort=reasoning_effort,
-        model_override=model_override,
-        max_completion_tokens=max_completion_tokens,
+            prefix = "Groq fallback" if errors else "Groq"
+            return answer, f"{prefix}/{model}"
+        except ProviderError as exc:
+            errors.append(exc)
+            logger.warning("Groq indisponível; acionando Gemini (status=%s).", exc.status_code)
+
+    if get_secret("GEMINI_API_KEY"):
+        try:
+            answer, model = await chamar_gemini(
+                prompt,
+                imagens=imagens,
+                max_output_tokens=max_completion_tokens,
+                purpose="chat",
+            )
+            return answer, f"Gemini fallback/{model}"
+        except GeminiProviderError as exc:
+            errors.append(ProviderError("Gemini", exc.message, exc.status_code, exc.retry_after))
+
+    if errors:
+        last = errors[-1]
+        providers = ", ".join(dict.fromkeys(error.provider for error in errors))
+        raise ProviderError(
+            "Nexuscore",
+            f"Nenhum provedor disponível concluiu a solicitação ({providers}). Última falha: {last.message}",
+            last.status_code,
+            last.retry_after,
+        ) from last
+
+    raise ProviderError(
+        "Nexuscore",
+        "Nenhum provedor de IA está configurado. Configure OPENAI_API_KEY, GROQ_API_KEY ou GEMINI_API_KEY.",
+        503,
     )
-    return answer, f"Groq/{model}"
 
 
 async def _pesquisa_groq_fallback(
@@ -662,6 +681,7 @@ async def chamar_provedor_simulacao(
             return await chamar_gemini(
                 prompt,
                 max_output_tokens=max_completion_tokens,
+                purpose="simulation",
             )
         except GeminiProviderError as gemini_error:
             logger.warning(
@@ -1777,6 +1797,10 @@ async def orquestrador(
             provider_name = "OpenAI Responses API"
         elif actual_model.startswith("Groq fallback/"):
             provider_name = "Groq fallback"
+        elif actual_model.startswith("Gemini fallback/"):
+            provider_name = "Gemini fallback"
+        elif actual_model.startswith("Gemini/"):
+            provider_name = "Gemini"
         else:
             provider_name = "Groq"
     except ProviderError as exc:
@@ -1792,9 +1816,9 @@ async def orquestrador(
 
     result = {
         "resposta": answer,
-        "origem": "openai" if provider_name.startswith("OpenAI") else "groq",
+        "origem": "openai" if provider_name.startswith("OpenAI") else ("gemini" if provider_name.startswith("Gemini") else "groq"),
         "cerebro": provider_name,
-        "provedor_fallback": provider_name == "Groq fallback",
+        "provedor_fallback": provider_name in {"Groq fallback", "Gemini fallback"},
         "modelo": actual_model,
         "tempo_ms": int((time.perf_counter() - started) * 1000),
         "fontes_pesquisa": research_sources,
@@ -2009,6 +2033,7 @@ async def saude():
             "groq": bool(get_secret("GROQ_API_KEY")),
             "groq_vision": bool(get_secret("GROQ_API_KEY")),
             "gemini_simulation": bool(get_secret("GEMINI_API_KEY")),
+            "gemini_chat": bool(get_secret("GEMINI_API_KEY")),
             "openai_main": bool(get_secret("OPENAI_API_KEY")),
             "openai_research": bool(get_secret("OPENAI_API_KEY")),
             "image_generation": image_generation_status()["available"],
@@ -2025,6 +2050,7 @@ async def saude():
         "ferramentas_agente": agent_tools_status(model=GROQ_MODEL),
         "modelo_principal": OPENAI_MODEL if get_secret("OPENAI_API_KEY") else GROQ_MODEL,
         "modelo_groq_fallback": GROQ_MODEL,
+        "modelo_gemini_chat": os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash").strip(),
         "modelo_vision": OPENAI_MODEL if get_secret("OPENAI_API_KEY") else GROQ_VISION_MODEL,
         "geracao_visual": image_generation_status(),
         "modelo_groq_confirmado_por_resposta": False,

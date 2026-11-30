@@ -62,5 +62,5 @@ class SimulationDepartmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(prototype["tipo"], "prototipo_html_interativo")
         self.assertIn("connect-src 'none'", prototype["html"])
         self.assertEqual(calls[0]["model_override"], DEFAULT_MODEL)
-        self.assertTrue(calls[0]["json_mode"])
+        self.assertFalse(calls[0]["json_mode"])
         self.assertEqual(calls[0]["max_completion_tokens"], 6144)

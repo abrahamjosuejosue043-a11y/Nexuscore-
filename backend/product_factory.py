@@ -224,8 +224,9 @@ def build_inventory_simulator_blueprint(idea: str) -> dict[str, Any]:
             ],
             "regras": [
                 {"alvo": "demanda_nao_atendida", "operacao": "definir", "valor": 0},
+                {"alvo": "demanda_nao_atendida", "operacao": "definir", "origem": "demanda_dia", "condicao": {"variavel": "estoque", "operador": "lt", "valor": 12}},
+                {"alvo": "demanda_nao_atendida", "operacao": "subtrair", "origem": "estoque", "condicao": {"variavel": "estoque", "operador": "lt", "valor": 12}},
                 {"alvo": "estoque", "operacao": "subtrair", "origem": "demanda_dia"},
-                {"alvo": "demanda_nao_atendida", "operacao": "multiplicar", "valor": -1, "condicao": {"variavel": "estoque", "operador": "lt", "valor": 0}},
                 {"alvo": "estoque", "operacao": "maximo", "valor": 0},
                 {"alvo": "vendas_perdidas", "operacao": "somar", "origem": "demanda_nao_atendida"},
                 {"alvo": "custo_periodo", "operacao": "definir", "origem": "custo_unitario_dia"},

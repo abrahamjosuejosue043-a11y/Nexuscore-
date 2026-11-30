@@ -8,6 +8,7 @@ from backend.simulation_department import (
     create_simulation_prototype,
     is_explicit_simulation_request,
 )
+from backend.interactive_prototypes import validate_prototype_domain_alignment
 
 
 def valid_payload():
@@ -65,6 +66,86 @@ class SimulationDepartmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("não escreva código", plan_prompt.lower())
         self.assertIn("aplicação html", html_prompt.lower())
         self.assertIn("Não reutilize", plan_prompt)
+
+    def test_financial_request_rejects_home_security_blueprint(self):
+        plan = {
+            "nome": "HomeShield",
+            "resumo": "Sistema de segurança residencial para monitoramento de invasões.",
+            "objetivo": "Monitorar alarmes e sensores da casa.",
+            "problema": "Detectar invasões, incêndios e eventos domésticos.",
+            "proposta_valor": "Centralizar câmeras, portas e alertas.",
+            "usuarios": ["Moradores"],
+            "modulos": ["Alarmes", "Sensores"],
+            "funcionalidades": ["Detectar invasões", "Monitorar câmeras"],
+            "regras_negocio": ["Gerar alerta em caso de invasão."],
+        }
+        with self.assertRaisesRegex(ValueError, "não corresponde ao domínio"):
+            validate_prototype_domain_alignment(
+                "Crie uma aplicação HTML interativa de gestão financeira pessoal.",
+                plan,
+            )
+
+    def test_financial_request_accepts_financial_blueprint(self):
+        plan = {
+            "nome": "Controle Financeiro Pessoal",
+            "resumo": "Aplicativo para controle de receitas, despesas e orçamento.",
+            "objetivo": "Organizar as finanças pessoais e acompanhar o saldo.",
+            "modulos": ["Receitas", "Despesas", "Orçamento"],
+        }
+        result = validate_prototype_domain_alignment(
+            "Crie uma aplicação HTML interativa de gestão financeira pessoal.",
+            plan,
+        )
+        self.assertGreater(result["finance"], 0)
+
+    def test_security_request_is_not_mistaken_for_finance(self):
+        plan = {
+            "nome": "HomeShield",
+            "resumo": "Monitoramento de segurança residencial com sensores e alarmes.",
+            "objetivo": "Detectar invasões e alertar moradores.",
+        }
+        result = validate_prototype_domain_alignment(
+            "Crie uma simulação interativa de segurança residencial.",
+            plan,
+        )
+        self.assertGreater(result["home_security"], 0)
+
+    async def test_wrong_domain_plan_stops_before_html_generation(self):
+        import json
+        calls = []
+
+        async def fake_generate(prompt, **kwargs):
+            calls.append(prompt)
+            wrong = {
+                "nome": "HomeShield",
+                "resumo": "Sistema de segurança residencial para monitoramento de invasões.",
+                "objetivo": "Monitorar alarmes e sensores da casa.",
+                "problema": "Detectar invasões, incêndios e eventos domésticos.",
+                "proposta_valor": "Centralizar câmeras, portas e alertas.",
+                "usuarios": ["Moradores"],
+                "modulos": ["Alarmes"],
+                "funcionalidades": ["Detectar invasões"],
+                "regras_negocio": ["Gerar alerta em caso de invasão."],
+                "arquitetura": ["Painel de segurança residencial."],
+                "fluxos": ["Armar alarme."],
+                "plano_execucao": ["Configurar sensores."],
+                "pesquisa_pendente": ["Validar sensores."],
+                "premissas": ["Casa com sensores."],
+                "riscos": ["Falha de alarme."],
+                "dependencias": ["Câmeras e sensores."],
+                "testes": ["Testar invasão."],
+                "proximas_etapas": ["Instalar sensores."],
+                "visual_prompt": "Ilustração de casa com sensores e câmeras, sem texto, estilo editorial.",
+            }
+            return json.dumps(wrong), "test-model"
+
+        with self.assertRaisesRegex(ValueError, "não corresponde ao domínio"):
+            await create_simulation_prototype(
+                "Crie uma aplicação HTML interativa de gestão financeira pessoal.",
+                "",
+                fake_generate,
+            )
+        self.assertEqual(len(calls), 1)
 
     async def test_generation_uses_dedicated_model_and_validates_html(self):
         calls = []

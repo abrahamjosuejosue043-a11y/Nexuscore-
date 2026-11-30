@@ -2083,7 +2083,8 @@ async def saude():
         "modelo_principal": (OPENAI_MODEL if get_secret("OPENAI_API_KEY") else (GROQ_MODEL if get_secret("GROQ_API_KEY") else (os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash").strip() if get_secret("GEMINI_API_KEY") else None))),
         "modelo_groq_fallback": GROQ_MODEL,
         "modelo_gemini_chat": os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash").strip(),
-        "modelo_vision": (OPENAI_MODEL if get_secret("OPENAI_API_KEY") else (GROQ_VISION_MODEL if get_secret("GROQ_API_KEY") else (os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash").strip() if get_secret("GEMINI_API_KEY") else None))),
+        "provedor_vision": ("gemini" if get_secret("GEMINI_API_KEY") else ("openai" if get_secret("OPENAI_API_KEY") else ("groq" if get_secret("GROQ_API_KEY") else None))),
+        "modelo_vision": (os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash").strip() if get_secret("GEMINI_API_KEY") else (OPENAI_MODEL if get_secret("OPENAI_API_KEY") else (GROQ_VISION_MODEL if get_secret("GROQ_API_KEY") else None))),
         "geracao_visual": image_generation_status(),
         "modelo_groq_confirmado_por_resposta": False,
         "execucao_automatica": {
@@ -2367,7 +2368,7 @@ async def diagnostico(x_admin_token: Optional[str] = Header(default=None)):
             "GROQ_MODEL": GROQ_MODEL,
             "GROQ_VISION_MODEL": GROQ_VISION_MODEL,
             "FERRAMENTAS_AGENTE": agent_tools_status(model=GROQ_MODEL),
-            "PROVEDOR_PRINCIPAL": "Groq",
+            "PROVEDOR_PRINCIPAL": ("OpenAI" if get_secret("OPENAI_API_KEY") else ("Groq" if get_secret("GROQ_API_KEY") else ("Gemini" if get_secret("GEMINI_API_KEY") else "Não configurado"))),
             "GERACAO_VISUAL": image_generation_status(),
         },
         "observacao": (

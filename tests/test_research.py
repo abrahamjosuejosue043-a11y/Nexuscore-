@@ -13,6 +13,18 @@ class AutomaticResearchDecisionTests(unittest.TestCase):
     def test_stable_explanation_does_not_trigger_research(self):
         self.assertFalse(should_auto_research("Explique de forma simples o que é uma função matemática."))
 
+    def test_general_question_triggers_research_without_current_keywords(self):
+        self.assertTrue(should_auto_research("Como funciona a energia solar?"))
+
+    def test_question_without_question_mark_triggers_research(self):
+        self.assertTrue(should_auto_research("Quem criou a linguagem Python"))
+
+    def test_greeting_does_not_trigger_research(self):
+        self.assertFalse(should_auto_research("Oi, tudo bem?"))
+
+    def test_translation_request_does_not_trigger_research(self):
+        self.assertFalse(should_auto_research("Traduza esta frase para inglês: bom dia"))
+
 
 from backend.research import (
     append_sources_to_text,

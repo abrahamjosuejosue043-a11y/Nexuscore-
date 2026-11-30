@@ -57,7 +57,8 @@ from backend.visual_prompt import (
 from backend.marketing_artwork import MarketingArtworkError, compose_marketing_artwork
 from backend.engineering_visuals import render_engineering_diagram
 from backend.product_factory import (
-    build_product_blueprint_prompt, normalize_product_blueprint,\n    build_trading_simulator_blueprint, is_trading_simulation_idea,
+    build_product_blueprint_prompt, normalize_product_blueprint,
+    build_trading_simulator_blueprint, is_trading_simulation_idea,
 )
 from backend.simulation_engine import (
     SimulationError, normalize_simulation_model, run_simulation,

@@ -3907,14 +3907,7 @@ async def pwa_manifest():
 
 @app.get("/assets/nexuscore-icon.svg")
 async def pwa_icon():
-    svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#21c5d5"/><stop offset=".55" stop-color="#365fe8"/><stop offset="1" stop-color="#8559ed"/></linearGradient><filter id="s"><feGaussianBlur stdDeviation="16"/></filter></defs>
-    <rect x="22" y="22" width="468" height="468" rx="118" fill="#091426"/>
-    <circle cx="256" cy="250" r="170" fill="#315fe8" opacity=".22" filter="url(#s)"/>
-    <rect x="78" y="78" width="356" height="356" rx="92" fill="url(#g)"/>
-    <path d="M154 348V164h48l108 119V164h48v184h-47L202 226v122z" fill="#fff"/>
-    <circle cx="365" cy="145" r="19" fill="#b7fff4"/><circle cx="147" cy="368" r="12" fill="#b7fff4" opacity=".8"/>
-    </svg>"""
+    svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Nexuscore"><defs><linearGradient id="nexus-gradient" x1="78" y1="52" x2="430" y2="458" gradientUnits="userSpaceOnUse"><stop stop-color="#8af3e3"/><stop offset=".48" stop-color="#45b9e8"/><stop offset="1" stop-color="#8c7cff"/></linearGradient><radialGradient id="nexus-bg" cx="0" cy="0" r="1" gradientTransform="matrix(0 430 -430 0 256 80)" gradientUnits="userSpaceOnUse"><stop stop-color="#243b56"/><stop offset="1" stop-color="#0b101a"/></radialGradient><filter id="nexus-glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="12" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><rect x="16" y="16" width="480" height="480" rx="132" fill="url(#nexus-bg)"/><rect x="17" y="17" width="478" height="478" rx="131" stroke="#91dfe8" stroke-opacity=".18" stroke-width="2"/><g fill="none" stroke="url(#nexus-gradient)" stroke-linecap="round" stroke-linejoin="round" filter="url(#nexus-glow)"><path d="M256 73 411 162v188l-155 89-155-89V162L256 73Z" stroke-width="10" opacity=".82"/><path d="M256 116 374 184v144l-118 68-118-68V184l118-68Z" stroke-width="6" opacity=".48"/><path d="M256 150v60m0 92v60m-92-106h60m64 0h60M185 187l43 43m56 56 43 43m0-142-43 43m-56 56-43 43" stroke-width="8" opacity=".75"/><path d="m256 190 58 33v66l-58 33-58-33v-66l58-33Z" stroke-width="10"/><path d="m256 218 34 20v39l-34 20-34-20v-39l34-20Z" stroke-width="6"/></g><g fill="#d9fff8" filter="url(#nexus-glow)"><circle cx="256" cy="73" r="10"/><circle cx="411" cy="162" r="9"/><circle cx="411" cy="350" r="9"/><circle cx="256" cy="439" r="10"/><circle cx="101" cy="350" r="9"/><circle cx="101" cy="162" r="9"/><circle cx="256" cy="256" r="13" fill="#fff"/></g></svg>"""
     return Response(content=svg, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
 
 

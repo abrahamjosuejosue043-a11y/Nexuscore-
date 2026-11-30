@@ -1296,7 +1296,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-ser
 #view-geral .composer-main>textarea:focus{outline:0!important;box-shadow:none!important}
 #view-geral .composer-main>textarea::placeholder{color:#9aabc1!important}
 #view-geral .composer-plus,#view-geral .composer-mic,#view-geral .composer-main>.send{display:grid;place-items:center;width:42px;height:42px;min-width:42px;min-height:42px;padding:0;border:0;border-radius:50%;background:transparent;color:#b9c8dc}
-#view-geral .composer-plus svg,#view-geral .composer-mic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+#view-geral .composer-mic span{display:none}\n#view-geral .composer-plus svg,#view-geral .composer-mic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 #view-geral .composer-plus:hover,#view-geral .composer-mic:hover{background:#20334b;color:#fff}
 #view-geral .composer-mic.active-tool{background:#3a2430;color:#ffb8c0}
 #view-geral .composer-main>.send{grid-column:4;grid-row:1;background:#287e83;color:white;font-size:0}
@@ -1575,7 +1575,7 @@ function addComposerTools(){
 
   const main=document.createElement("div");main.className="composer-main";
   const plus=makeButton("composer-plus","","Abrir anexos e opções","plus");
-  const mic=makeButton("composer-mic","","Ditado por voz: transformar fala em texto","mic");
+  const mic=makeButton("composer-mic","Falar","Ditado por voz: transformar fala em texto","mic");
   const menu=document.createElement("div");menu.className="composer-menu";menu.hidden=true;menu.setAttribute("aria-label","Anexos e opções da conversa");
   const gallery=document.createElement("input");gallery.type="file";gallery.accept="image/*";gallery.multiple=true;gallery.hidden=true;
   const camera=document.createElement("input");camera.type="file";camera.accept="image/*";camera.capture="environment";camera.hidden=true;

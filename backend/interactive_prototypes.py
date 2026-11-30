@@ -167,7 +167,7 @@ def validate_prototype_quality(html: str) -> dict[str, Any]:
     if not scripts:
         raise ValueError("O protótipo precisa conter JavaScript inline funcional.")
     has_interaction = inspector.controls > 0 or any(
-        re.search(r"\\.addEventListener\\s*\\(|\\bon(?:click|change|input|submit)\\s*=", source, re.IGNORECASE)
+        re.search(r"\.addEventListener\s*\(|\bon(?:click|change|input|submit)\s*=", source, re.IGNORECASE)
         for source in scripts
     )
     if not has_interaction:

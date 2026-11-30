@@ -88,10 +88,10 @@ class SimulationEngineTests(unittest.TestCase):
             "condicao": {
                 "variavel": "capital",
                 "operador": "lt",
-                "origem": "taxa",
+                "origem": "limite",
             },
         }]
-        result = run_simulation(data, steps=1, parameters={"taxa": 2000})
+        result = run_simulation(data, steps=1, parameters={"limite": 1200})
         self.assertEqual(result["estado_final"]["saques"], 10.0)
 
     def test_blocks_division_by_zero(self):

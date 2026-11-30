@@ -734,7 +734,7 @@ async def pesquisar_externamente(
                     "Groq respondeu sem URLs verificáveis; a resposta não será marcada como pesquisa concluída.",
                     502,
                 )
-            return append_sources_to_text(answer, sources), model, "Groq Browser Search (contingência)", sources
+            return append_sources_to_text(answer, sources), model, "Groq Browser Search", sources
         except ProviderError as exc:
             last_status = exc.status_code
             failures.append(f"Groq Browser Search: {exc.message}")
@@ -1963,7 +1963,13 @@ async def orquestrador(
 
     # Pesquisa é decidida por intenção explícita ou por necessidade de fatos atuais.
     auto_research = should_auto_research(text, imagens)
-    research_requested = bool(pesquisa_externa or auto_research)
+    research_provider_configured = any(
+        get_secret(name)
+        for name in ("OPENAI_API_KEY", "GEMINI_API_KEY", "TAVILY_API_KEY", "BRAVE_SEARCH_API_KEY", "GROQ_API_KEY")
+    )
+    # Uma pergunta não deve quebrar o chat se o ambiente estiver sem credenciais de busca.
+    # Quando configurada, a pesquisa automática é executada; a solicitação explícita continua estrita.
+    research_requested = bool(pesquisa_externa or (auto_research and research_provider_configured))
     research_sources: list[dict[str, str]] = []
     research_provider = None
     research_model = None

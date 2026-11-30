@@ -1464,7 +1464,7 @@ async def orquestrador(
         try:
             execution_research_context, execution_research_model, execution_research_provider, execution_research_sources = await pesquisar_externamente(
                 "Pesquise fontes externas recentes e confiáveis necessárias para planejar a execução deste objetivo. "
-                "Identifique requisitos, dependências, riscos, limitações técnicas e fontes primárias. Diferencie fatos e hipóteses.\\n\\nOBJETIVO:\\n" + text[:6000]
+                "Identifique requisitos, dependências, riscos, limitações técnicas e fontes primárias. Diferencie fatos e hipóteses.\n\nOBJETIVO:\n" + text[:6000]
             )
             execution_research_record = {
                 "realizada": True, "provedor": execution_research_provider,

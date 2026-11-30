@@ -123,19 +123,34 @@ def normalize_simulation_model(payload: Any) -> dict[str, Any]:
         else:
             normalized_rule["valor"] = _number(literal, f"regras[{index}].valor")
 
-        condition = item.get("condicao")
-        if condition is not None:
+        raw_conditions = item.get("condicoes", [])
+        if not isinstance(raw_conditions, list) or len(raw_conditions) > 4:
+            raise SimulationError("Cada regra aceita no máximo quatro condições.")
+        conditions = list(raw_conditions)
+        if item.get("condicao") is not None:
+            if conditions:
+                raise SimulationError("Use condicao ou condicoes, não ambos.")
+            conditions = [item["condicao"]]
+        normalized_conditions = []
+        for condition_index, condition in enumerate(conditions):
             if not isinstance(condition, dict):
                 raise SimulationError("Condição de regra inválida.")
-            variable = _key(condition.get("variavel"), f"regras[{index}].condicao.variavel")
+            variable = _key(
+                condition.get("variavel"),
+                f"regras[{index}].condicoes[{condition_index}].variavel",
+            )
             comparator = condition.get("operador")
             if variable not in available_keys or not isinstance(comparator, str) or comparator not in _COMPARATORS:
                 raise SimulationError(f"Condição não permitida na regra {index + 1}.")
-            normalized_rule["condicao"] = {
+            normalized_conditions.append({
                 "variavel": variable,
                 "operador": comparator,
-                "valor": _number(condition.get("valor"), f"regras[{index}].condicao.valor"),
-            }
+                "valor": _number(condition.get("valor"), f"regras[{index}].condicoes.valor"),
+            })
+        if len(normalized_conditions) == 1:
+            normalized_rule["condicao"] = normalized_conditions[0]
+        elif normalized_conditions:
+            normalized_rule["condicoes"] = normalized_conditions
         rules.append(normalized_rule)
 
     raw_metrics = payload.get("metricas")
@@ -211,7 +226,10 @@ def step_simulation(
     next_state = dict(current)
     for rule in spec["regras"]:
         condition = rule.get("condicao")
+        conditions = rule.get("condicoes", [])
         if condition and not _condition_matches(condition, values):
+            continue
+        if conditions and not all(_condition_matches(item, values) for item in conditions):
             continue
         operand = values[rule["origem"]] if "origem" in rule else rule["valor"]
         target = next_state[rule["alvo"]]

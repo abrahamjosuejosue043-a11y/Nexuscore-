@@ -1,10 +1,12 @@
-"""Gemini Developer API adapter with bounded retries and a model fallback."""
+"""Gemini Developer API adapter with bounded, provider-aware recovery."""
 from __future__ import annotations
 
 import asyncio
 import logging
 import os
 import re
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Optional
 
 import httpx
@@ -42,7 +44,7 @@ def _response_text(payload: dict) -> str:
         for part in parts
         if isinstance(part, dict) and part.get("text") and not part.get("thought")
     ]
-    answer = "\\n".join(pieces).strip()
+    answer = "\n".join(pieces).strip()
     if not answer:
         finish_reason = str(candidate.get("finishReason") or "sem conteúdo")
         raise GeminiProviderError(
@@ -51,25 +53,48 @@ def _response_text(payload: dict) -> str:
     return answer
 
 
-def _retry_delay(response: httpx.Response, attempt: int) -> float:
-    """Read Retry-After/Google RetryInfo, bounded to keep requests responsive."""
-    raw = response.headers.get("retry-after", "")
+def _retry_delay(response: httpx.Response, attempt: int, max_delay: float = 30.0) -> float:
+    """Honor Retry-After/Google RetryInfo, including HTTP dates, with a safe cap."""
+    raw = response.headers.get("retry-after", "").strip()
     if not raw:
         try:
             data = response.json()
             for detail in (data.get("error") or {}).get("details", []):
-                if detail.get("@type", "").endswith("RetryInfo"):
-                    raw = str(detail.get("retryDelay", ""))
+                if isinstance(detail, dict) and detail.get("@type", "").endswith("RetryInfo"):
+                    raw = str(detail.get("retryDelay", "")).strip()
                     break
         except (ValueError, AttributeError, TypeError):
             pass
-    match = re.match(r"^([0-9]+(?:\\.[0-9]+)?)s$", raw.strip())
-    if match:
-        return min(5.0, max(0.5, float(match.group(1))))
+
+    if raw:
+        match = re.match(r"^([0-9]+(?:\.[0-9]+)?)s$", raw, re.IGNORECASE)
+        if match:
+            return min(max_delay, max(0.5, float(match.group(1))))
+        try:
+            retry_at = parsedate_to_datetime(raw)
+            if retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=timezone.utc)
+            seconds = (retry_at - datetime.now(timezone.utc)).total_seconds()
+            return min(max_delay, max(0.5, seconds))
+        except (TypeError, ValueError, OverflowError):
+            try:
+                return min(max_delay, max(0.5, float(raw)))
+            except (TypeError, ValueError):
+                pass
+
+    return min(max_delay, float(2 ** (attempt + 1)))
+
+
+def _retry_settings() -> tuple[int, float]:
     try:
-        return min(5.0, 1.0 * (2 ** attempt))
+        attempts = max(1, min(4, int(os.getenv("GEMINI_RETRY_ATTEMPTS", "3"))))
     except (TypeError, ValueError):
-        return 1.0
+        attempts = 3
+    try:
+        max_delay = max(1.0, min(60.0, float(os.getenv("GEMINI_MAX_RETRY_DELAY_SECONDS", "20"))))
+    except (TypeError, ValueError):
+        max_delay = 20.0
+    return attempts, max_delay
 
 
 async def chamar_gemini(
@@ -77,7 +102,7 @@ async def chamar_gemini(
     *,
     max_output_tokens: int = 6144,
 ) -> tuple[str, str]:
-    """Calls the configured Gemini model, then a Flash fallback on quota/capacity errors."""
+    """Call Gemini Pro, then Flash; retry transient capacity errors without hiding quota state."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip().strip('"').strip("'")
     if not api_key:
         raise GeminiProviderError("GEMINI_API_KEY não está configurada no Render.", 503)
@@ -85,16 +110,15 @@ async def chamar_gemini(
     primary_model = os.getenv(
         "GEMINI_SIMULATION_MODEL", "gemini-3.1-pro-preview"
     ).strip() or "gemini-3.1-pro-preview"
-    fallback_model = os.getenv(
-        "GEMINI_SIMULATION_FALLBACK_MODEL", "gemini-3.8-flash"
-    ).strip() or "gemini-3.8-flash"
-    models = [primary_model]
-    if fallback_model != primary_model:
-        models.append(fallback_model)
+    configured_fallbacks = os.getenv("GEMINI_SIMULATION_FALLBACK_MODELS", "").strip()
+    if configured_fallbacks:
+        fallback_models = [item.strip() for item in configured_fallbacks.split(",") if item.strip()]
+    else:
+        legacy_fallback = os.getenv("GEMINI_SIMULATION_FALLBACK_MODEL", "gemini-3.8-flash").strip()
+        fallback_models = [legacy_fallback or "gemini-3.8-flash", "gemini-3.5-flash-lite"]
+    models = list(dict.fromkeys([primary_model, *fallback_models]))
 
-    thinking_level = os.getenv(
-        "GEMINI_SIMULATION_THINKING_LEVEL", "high"
-    ).strip().lower()
+    thinking_level = os.getenv("GEMINI_SIMULATION_THINKING_LEVEL", "high").strip().lower()
     if thinking_level not in {"low", "medium", "high"}:
         thinking_level = "high"
 
@@ -103,7 +127,9 @@ async def chamar_gemini(
     except (TypeError, ValueError):
         timeout = 90.0
 
+    attempts, max_delay = _retry_settings()
     last_error: Optional[GeminiProviderError] = None
+
     async with httpx.AsyncClient(timeout=timeout) as client:
         for model_index, model in enumerate(models):
             level = thinking_level if model_index == 0 else "medium"
@@ -116,7 +142,7 @@ async def chamar_gemini(
             }
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
-            for attempt in range(2):
+            for attempt in range(attempts):
                 try:
                     response = await client.post(
                         url,
@@ -126,16 +152,20 @@ async def chamar_gemini(
                         },
                         json=payload,
                     )
-                except httpx.TimeoutException as exc:
+                except httpx.TimeoutException:
                     last_error = GeminiProviderError("Tempo limite excedido ao consultar Gemini.", 504)
-                    if attempt == 0:
-                        await asyncio.sleep(1.0)
+                    if attempt + 1 < attempts:
+                        delay = min(max_delay, float(2 ** (attempt + 1)))
+                        logger.warning("Timeout no Gemini %s; nova tentativa em %.1fs.", model, delay)
+                        await asyncio.sleep(delay)
                         continue
                     break
                 except httpx.HTTPError as exc:
                     last_error = GeminiProviderError("Não foi possível conectar ao Gemini.", 502)
-                    if attempt == 0:
-                        await asyncio.sleep(1.0)
+                    if attempt + 1 < attempts:
+                        delay = min(max_delay, float(2 ** (attempt + 1)))
+                        logger.warning("Falha de conexão no Gemini %s (%s); nova tentativa em %.1fs.", model, type(exc).__name__, delay)
+                        await asyncio.sleep(delay)
                         continue
                     break
 
@@ -150,18 +180,28 @@ async def chamar_gemini(
                 status = response.status_code
                 retry_after = response.headers.get("retry-after")
                 if status in {429, 503, 504}:
-                    last_error = GeminiProviderError(
+                    message = (
                         "Limite temporário de tokens/capacidade do Gemini atingido."
-                        if status == 429 else f"Gemini temporariamente indisponível (HTTP {status}).",
-                        status,
-                        retry_after,
+                        if status == 429
+                        else f"Gemini temporariamente indisponível (HTTP {status})."
                     )
-                    if attempt == 0:
-                        delay = _retry_delay(response, attempt)
-                        logger.warning("Gemini %s retornou HTTP %s; repetindo após %.1fs.", model, status, delay)
+                    last_error = GeminiProviderError(message, status, retry_after)
+                    delay = _retry_delay(response, attempt, max_delay)
+
+                    # A quota 429 pode indicar uma janela longa. Não bloqueie a requisição
+                    # inteira aguardando minutos: avance para o próximo modelo disponível.
+                    if status == 429 and delay >= max_delay and attempt == 0:
+                        logger.warning("Gemini %s em quota (HTTP 429); pulando para o próximo modelo.", model)
+                        break
+
+                    if attempt + 1 < attempts:
+                        logger.warning(
+                            "Gemini %s retornou HTTP %s; nova tentativa %s/%s em %.1fs.",
+                            model, status, attempt + 1, attempts - 1, delay,
+                        )
                         await asyncio.sleep(delay)
                         continue
-                    logger.warning("Gemini %s continua indisponível (HTTP %s).", model, status)
+                    logger.warning("Gemini %s esgotou tentativas com HTTP %s.", model, status)
                     break
 
                 if status in {401, 403}:

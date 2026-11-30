@@ -1553,6 +1553,7 @@ function safe(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;
 
 const AGENT_VOICE_PROFILE={geral:{pitch:1.02,rate:1.0},diretoria:{pitch:0.88,rate:0.94},programacao:{pitch:1.08,rate:0.98},publicidade:{pitch:1.18,rate:1.04}};
 let selectedMediaByForm={};
+let voiceInputByForm={};
 function addComposerTools(){
  document.querySelectorAll("form.composer[data-chat]").forEach(form=>{
   if(form.querySelector(".composer-main"))return;
@@ -1639,6 +1640,15 @@ async function refreshProjectSelectors(){
  }
 }
 function delay(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
+function normalizeVoiceTranscript(value){
+ let text=String(value||"").normalize("NFKC").trim();
+ text=text.replace(/\bnexus\s+core\b/gi,"Nexuscore");
+ if(/\b(?:anexos\s+cores|nexos\s+cores|nexus\s+cores)\b/i.test(text)&&/\b(?:pront[oa]s?|preparad[oa]s?|dispon[ií]vel|trabalhar|começar|comecar|iniciar)\b/i.test(text)){
+  text=text.replace(/\b(?:anexos\s+cores|nexos\s+cores|nexus\s+cores)\b/gi,"Nexuscore");
+ }
+ text=text.replace(/\bvc\s+e\b/gi,"Você é").replace(/\bem[.,]?\s*q\s*\?/gi,"em quê?");
+ return text.replace(/\s+([,.;:!?])/g,"$1").replace(/ {2,}/g," ").trim();
+}
 async function startDictation(type,button){
  const active=activeDictations.get(type);
  if(active){await active.stop?.();return;}
@@ -1649,7 +1659,7 @@ async function startDictation(type,button){
  if(ui){ui.classList.add("visible");ui.querySelector(".voice-recorder-label").textContent="Ouvindo sua voz… 00:00";}
  const renderText=()=>{const spoken=[state.finalText,state.interimText].filter(Boolean).join(" ").trim();box.value=[state.base.trimEnd(),spoken].filter(Boolean).join(state.base.trim()?" ":"");};
  const commitInterim=()=>{if(state.interimText){state.finalText=[state.finalText,state.interimText].filter(Boolean).join(" ").trim();state.interimText="";renderText();}};
- const cleanup=()=>{if(state.stopped)return;commitInterim();state.stopped=true;if(state.timer)clearInterval(state.timer);if(state.restartTimer)clearTimeout(state.restartTimer);state.listener?.remove?.();state.stateListener?.remove?.();activeDictations.delete(type);button.classList.remove("active-tool");button.querySelector("span").textContent="Falar";if(ui)ui.classList.remove("visible","native-wave");};
+ const cleanup=()=>{if(state.stopped)return;commitInterim();if([state.finalText,state.interimText].filter(Boolean).join(" ").trim())voiceInputByForm[type]=true;state.stopped=true;if(state.timer)clearInterval(state.timer);if(state.restartTimer)clearTimeout(state.restartTimer);state.listener?.remove?.();state.stateListener?.remove?.();activeDictations.delete(type);button.classList.remove("active-tool");button.querySelector("span").textContent="Falar";if(ui)ui.classList.remove("visible","native-wave");};
  const native=window.Capacitor?.isNativePlatform?.()&&window.NexuscoreSpeechRecognition;
  if(native){
   const Speech=native;
@@ -1909,7 +1919,7 @@ async function openSavedConversation(id){
 
 async function sendChat(type,form){
  const input=$("texto-"+type),button=form.querySelector("button[type=submit]");
- const text=input.value.trim(),files=(selectedMediaByForm[type]||[]).slice(0,3);
+ let text=input.value.trim();const voiceInput=Boolean(voiceInputByForm[type]);if(voiceInput){text=normalizeVoiceTranscript(text);input.value=text;voiceInputByForm[type]=false;}const files=(selectedMediaByForm[type]||[]).slice(0,3);
  if(!text&&!files.length)return;
  const chat=$("chat-"+type);
  const conversationId=getActiveConversation(type)||makeConversationId();
@@ -1922,7 +1932,7 @@ async function sendChat(type,form){
   const data=await api("/api/chat",{method:"POST",body:JSON.stringify({
    texto:text||"Analise detalhadamente as imagens anexadas.",tipo:type,imagens,conversa_id:conversationId,
    project_id:type==="diretoria"?(getDirectorProject(conversationId)||null):(getSelectedProject(type)?Number(getSelectedProject(type)):null),
-   pesquisa_externa:form._mediaInputs?.research?.dataset.enabled==="1"
+   pesquisa_externa:form._mediaInputs?.research?.dataset.enabled==="1",entrada_voz:voiceInput
   })});
   const resolvedConversationId=data.conversa_id||conversationId;
   setActiveConversation(type,resolvedConversationId);

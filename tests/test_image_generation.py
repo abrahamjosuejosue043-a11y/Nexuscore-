@@ -23,6 +23,8 @@ from backend.image_generation import (
     ImageGenerationError,
     build_cloudflare_payload,
     build_interaction_payload,
+    build_openai_payload,
+    extract_openai_image,
     extract_cloudflare_image,
     extract_generated_image,
     generate_image,
@@ -195,6 +197,57 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertFalse(status["feature_enabled"])
         self.assertFalse(status["configured"])
         self.assertEqual(status["provider"], "cloudflare")
+
+    def test_openai_image_provider_defaults_when_api_key_exists_but_stays_disabled(self):
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "test-key"}, clear=True):
+            status = image_generation_status()
+        self.assertEqual(status["provider"], "openai")
+        self.assertTrue(status["configured"])
+        self.assertFalse(status["enabled"])
+        self.assertFalse(status["available"])
+        self.assertEqual(status["billing"], "paid_api")
+
+    def test_openai_image_provider_requires_key_and_explicit_feature_flag(self):
+        with patch.dict(os.environ, {
+            "NEXUSCORE_IMAGE_PROVIDER": "openai",
+            "NEXUSCORE_IMAGE_GENERATION_ENABLED": "true",
+        }, clear=True):
+            status = image_generation_status()
+        self.assertFalse(status["configured"])
+        self.assertFalse(status["available"])
+
+    def test_openai_image_provider_enables_only_with_key_and_feature_flag(self):
+        with patch.dict(os.environ, {
+            "OPENAI_API_KEY": "test-key",
+            "NEXUSCORE_IMAGE_GENERATION_ENABLED": "true",
+        }, clear=True):
+            status = image_generation_status()
+        self.assertEqual(status["provider"], "openai")
+        self.assertTrue(status["enabled"])
+        self.assertTrue(status["available"])
+        self.assertEqual(status["model"], "gpt-image-2.5-sunburst")
+        self.assertIsNone(status["estimated_cost_usd"])
+        self.assertIn("variável", status["estimated_cost_label"])
+
+    def test_openai_payload_uses_high_quality_and_aspect_ratio_dimensions(self):
+        payload = build_openai_payload("A detailed, premium architectural visualization of a modern smart home.", "16:9")
+        self.assertEqual(payload["model"], "gpt-image-2.5-sunburst")
+        self.assertEqual(payload["size"], "1536x864")
+        self.assertEqual(payload["quality"], "high")
+        self.assertEqual(payload["output_format"], "png")
+        self.assertEqual(payload["n"], 1)
+
+    def test_openai_payload_rejects_invalid_ratio_and_short_prompt(self):
+        with self.assertRaises(ImageGenerationError):
+            build_openai_payload("A detailed visual concept with enough characters.", "7:5")
+        with self.assertRaises(ImageGenerationError):
+            build_openai_payload("short", "1:1")
+
+    def test_extract_openai_png(self):
+        encoded = base64.b64encode(b"fake-openai-png").decode("ascii")
+        content, mime_type = extract_openai_image({"data": [{"b64_json": encoded}]})
+        self.assertEqual(content, b"fake-openai-png")
+        self.assertEqual(mime_type, "image/png")
 
     def test_cloudflare_requires_account_and_token(self):
         with patch.dict(os.environ, {

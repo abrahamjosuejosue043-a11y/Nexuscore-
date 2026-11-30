@@ -1213,6 +1213,74 @@ body{font-size:calc(15px * var(--reader-scale))}
 }
 @media(prefers-reduced-motion:reduce){.chat{scroll-behavior:auto}}
 
+
+/* NEXUSCORE VISUAL SYSTEM — dark-first, accessible contrast, fixed typography */
+:root{
+ color-scheme:dark;
+ --bg:#080d17;--surface:#101a2a;--surface-soft:#142238;--surface-hover:#1a2b43;
+ --line:#263951;--line-strong:#36506d;--text:#edf4ff;--muted:#a9bad0;
+ --subtle:#8499b5;--accent:#55c7d5;--accent-hover:#78d9e3;--accent-soft:#153545;
+ --teal:#55c7d5;--green:#57c995;--red:#ff858c;--amber:#f0c16c;
+ --radius:16px;--shadow:0 12px 34px rgba(0,0,0,.24);
+ --reader-scale:1;
+}
+html,body{background:var(--bg)!important;color:var(--text)!important}
+body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif!important;font-size:15px!important;line-height:1.65!important}
+.shell{background:radial-gradient(ellipse at 52% -24%,rgba(35,91,123,.22),transparent 58%),var(--bg)!important}
+.topbar{background:rgba(12,20,34,.94)!important;border-color:var(--line)!important}
+.brand strong,.view-head h2,.dashboard-head h2{color:#f3f7ff!important}
+.brand span,.view-head p,.dashboard-head p{color:var(--muted)!important}
+.sidebar,.workspace,.chat-shell,.panel,.item,.status-card,.metric-card,.agent-card,.task-history,.chat-toolbar{
+ background:var(--surface)!important;color:var(--text)!important;border-color:var(--line)!important;box-shadow:var(--shadow)!important
+}
+.workspace{background:transparent!important;box-shadow:none!important;border:0!important}
+.sidebar{background:linear-gradient(180deg,#111e31,#0d1727)!important}
+.nav button{color:#c2d0e3!important}
+.nav button:hover,.nav button.active{background:#173448!important;border-color:#28536a!important;color:#f4fbff!important}
+.nav .ico,.nav button.active .ico{color:#82dce4!important}
+.side-foot,.nav-label,.agent-meta small,.item small,.metric-card small,.metric-card span,.muted,.hint{color:var(--muted)!important}
+.view-head h2,.panel h3,.item strong,.status-card strong,.agent-card strong,.metric-card strong{color:#edf4ff!important}
+.tag{background:#142b3d!important;border-color:#31556b!important;color:#a8e7ec!important}
+.btn{background:#17263b!important;border-color:#38516d!important;color:#e7f0ff!important}
+.btn:hover{background:#203650!important;color:#fff!important}
+.btn.primary,.send{background:linear-gradient(135deg,#16899b,#2868b8)!important;border-color:#2c9cad!important;color:#fff!important}
+.btn.danger{background:#351f2a!important;border-color:#74404d!important;color:#ffd5da!important}
+.chat{background:#0b1422!important;color:var(--text)!important}
+.chat-toolbar{background:#111d30!important}
+.agent-avatar{background:#173b50!important;color:#a8edf0!important}
+.welcome,.welcome div{color:#aebed2!important}
+.welcome h3{color:#f0f6ff!important}
+.bubble{font-size:14px!important;line-height:1.7!important}
+.bubble.user{background:#2459a8!important;border-color:#3976cb!important;color:#fff!important}
+.bubble.assistant{background:#132238!important;border:1px solid #2b405c!important;border-radius:14px!important;color:#edf4ff!important;padding:13px 15px!important}
+.bubble.assistant h3,.bubble.assistant h4{color:#f1f7ff!important}
+.bubble.assistant code{background:#20334c!important;color:#b8eaf0!important}
+.bubble .meta{color:#9aacc4!important}
+.composer{background:#0d1727!important;border-color:var(--line)!important}
+.composer>textarea,.field input,.field textarea,.field select,.token-row input{
+ background:#0a1321!important;color:#f0f6ff!important;border-color:#354b66!important
+}
+.composer textarea::placeholder,input::placeholder,textarea::placeholder{color:#8499b5!important}
+.field label{color:#c3d1e3!important}
+.notice{background:#302718!important;border-color:#71572e!important;color:#f5d99f!important}
+.notice.error{background:#351f2a!important;border-color:#75414d!important;color:#ffd5da!important}
+.notice.success{background:#143127!important;border-color:#28644e!important;color:#b5f0d2!important}
+.empty{background:#0d1828!important;border-color:#3a526d!important;color:#a9bad0!important}
+.quick-actions button{background:#142238!important;border-color:#304863!important;color:#e4efff!important}
+.quick-actions button:hover{background:#1b304a!important;color:#a9e9ef!important}
+.install-banner{background:#123344!important;border-color:#2b6576!important;color:#d8f5f7!important}
+.research-sources{background:#12283a!important;border-color:#31576b!important;color:#d9edf1!important}
+.research-sources a{color:#8de3eb!important}
+.conversation-meta,.history-event small{color:#a9bad0!important}
+.history-event strong{color:#edf4ff!important}
+:where(.bubble,.panel,.item,.workspace,.sidebar,.chat,.composer,.field) a{color:#8ddce8}
+@media(max-width:600px){
+ body{font-size:15px!important}
+ .bubble{font-size:14px!important}
+ .shell{padding-left:10px!important;padding-right:10px!important}
+ .chat{background:#0b1422!important}
+}
+
 </style>
 </head>
 <body>
@@ -1246,7 +1314,7 @@ body{font-size:calc(15px * var(--reader-scale))}
 <main class="workspace">
 <section class="view" id="view-dashboard"><div class="dashboard-head"><div><div class="eyebrow">Gestão executiva</div><h2>Painel do CEO</h2><p id="dashboard-date">Visão consolidada da Ignova XR e do Nexuscore</p></div><button class="btn" id="refresh-dashboard">Atualizar painel</button></div><div class="dashboard-grid"><div class="metric-card"><small>Conversas</small><strong id="metric-messages">—</strong><span>Assuntos organizados</span></div><div class="metric-card"><small>Projetos ativos</small><strong id="metric-projects">—</strong><span>Em acompanhamento</span></div><div class="metric-card"><small>Ideias</small><strong id="metric-ideas">—</strong><span>Banco de ideias</span></div><div class="metric-card"><small>Plataforma</small><strong id="metric-health">—</strong><span id="metric-provider">Verificando</span></div></div><div class="panel"><h3>Seus agentes</h3><p class="muted">Acesse cada área de trabalho.</p><div class="agent-cards"><div class="agent-card" data-open-view="diretoria"><strong>Diretoria</strong><p>Estratégia, prioridades e decisões.</p><span>Abrir agente →</span></div><div class="agent-card" data-open-view="programacao"><strong>Engenharia</strong><p>Programação e validação técnica.</p><span>Abrir agente →</span></div><div class="agent-card" data-open-view="publicidade"><strong>Marketing</strong><p>Marca, campanhas e crescimento.</p><span>Abrir agente →</span></div></div></div><div class="panel ceo-management-panel"><h3>Gestão do CEO</h3><p class="muted">Acesse projetos, execução, memória, relatórios e configurações em um único lugar.</p><div class="quick-actions ceo-management-actions"><button data-open-view="projeto">Projetos e aprovações</button><button data-open-view="tarefas">Execução e departamentos</button><button data-open-view="historico">Conversas e histórico</button><button data-open-view="memoria">Memória compartilhada</button><button data-open-view="ideias">Banco de ideias</button><button data-open-view="arquivos">Relatórios e arquivos</button><button data-open-view="email">Central de e-mail</button><button data-open-view="config">Conexões e integrações</button></div></div><div class="dashboard-columns"><div class="panel"><h3>Acesso rápido</h3><div class="quick-actions"><button data-open-view="geral">Conversar com Nexuscore</button><button data-open-view="projeto">Projetos</button><button data-open-view="ideias">Registrar ideia</button><button data-open-view="historico">Histórico</button></div></div><div class="panel"><h3>Atividade recente</h3><div id="dashboard-activity" class="list"><div class="empty">Carregando...</div></div></div></div></section><section class="view active" id="view-geral">
  <div class="view-head"><div><h2>Converse com o Nexuscore</h2><p>Descreva o resultado que deseja. O Nexuscore entende o objetivo, coordena Engenharia e Marketing e acompanha as entregas.</p></div><span class="tag">Agente central</span></div>
- <div class="chat-shell"><div class="chat-toolbar"><div class="agent-meta"><div class="agent-avatar">N</div><div><strong>Nexuscore · Assistente central</strong><small>Um único ponto de entrada para todos os departamentos</small></div></div><div class="reader-toolbar accessibility-controls" aria-label="Leitura"><button type="button" id="font-smaller" aria-label="Diminuir fonte">A−</button><button type="button" id="font-larger" aria-label="Aumentar fonte">A+</button><select id="font-family" aria-label="Família da fonte"><option value="system">Sistema</option><option value="arial">Arial</option><option value="verdana">Verdana</option><option value="georgia">Georgia</option></select><button type="button" id="font-reset" title="Restaurar leitura padrão" aria-label="Restaurar leitura padrão">↺</button><span id="font-status" class="reader-scale-label" aria-live="polite">100%</span></div><button class="btn" data-new-chat="geral" type="button">Nova conversa</button></div>
+ <div class="chat-shell"><div class="chat-toolbar"><div class="agent-meta"><div class="agent-avatar">N</div><div><strong>Nexuscore · Assistente central</strong><small>Um único ponto de entrada para todos os departamentos</small></div></div><button class="btn" data-new-chat="geral" type="button">Nova conversa</button></div>
  <div class="chat" id="chat-geral"><div class="welcome"><div class="welcome-icon">◈</div><h3>Transforme uma ideia em resultado.</h3><div>Descreva o que deseja construir, analisar ou resolver. O Nexuscore deverá interpretar o objetivo, planejar o trabalho e entregar a solução adequada.</div><div class="welcome-prompts"><button type="button" data-prompt="Tenho uma ideia de produto. Analise o problema, os usuários, as funcionalidades e transforme-a em um plano de execução detalhado.">Transformar ideia em plano</button><button type="button" data-prompt="Crie uma aplicação HTML interativa e funcional para esta ideia: [descreva aqui]. Entregue uma experiência completa e específica do domínio.">Criar simulação interativa</button></div></div></div>
  <form class="composer" data-chat="geral"><textarea id="texto-geral" rows="1" placeholder="Descreva o resultado que você quer alcançar..." aria-label="Mensagem para o Nexuscore"></textarea><button class="send" type="submit">Enviar ↗</button></form><div class="hint">Pesquisa externa automática quando o assunto exige dados atuais ou fontes verificáveis · Enter envia · Shift + Enter cria uma nova linha</div></div>
 </section>
@@ -1398,21 +1466,6 @@ body{font-size:calc(15px * var(--reader-scale))}
 <script>
 const $=id=>document.getElementById(id);
 const CHAT_TYPES=["geral","diretoria","programacao","publicidade"];
-function applyReadingPreferences(){
- let scale=1,family="system";
- try{scale=Number(localStorage.getItem("nexuscore_font_scale")||1);family=localStorage.getItem("nexuscore_font_family")||"system";}catch(e){}
- scale=Math.max(.9,Math.min(1.2,Number.isFinite(scale)?scale:1));
- const stacks={system:'Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',arial:'Arial,Helvetica,sans-serif',verdana:'Verdana,Geneva,sans-serif',georgia:'Georgia,"Times New Roman",serif'};
- document.documentElement.style.setProperty("--reader-scale",String(scale));
- document.body.style.fontFamily=stacks[family]||stacks.system;
- const select=$("font-family");if(select)select.value=family;
- const status=$("font-status");if(status)status.textContent=Math.round(scale*100)+"%";
-}
-$("font-smaller")?.addEventListener("click",()=>{let n=1;try{n=Number(localStorage.getItem("nexuscore_font_scale")||1);}catch(e){}n=Math.max(.9,Math.round((n-.05)*100)/100);try{localStorage.setItem("nexuscore_font_scale",String(n));}catch(e){}applyReadingPreferences();});
-$("font-larger")?.addEventListener("click",()=>{let n=1;try{n=Number(localStorage.getItem("nexuscore_font_scale")||1);}catch(e){}n=Math.min(1.2,Math.round((n+.05)*100)/100);try{localStorage.setItem("nexuscore_font_scale",String(n));}catch(e){}applyReadingPreferences();});
-$("font-family")?.addEventListener("change",event=>{try{localStorage.setItem("nexuscore_font_family",event.target.value);}catch(e){}applyReadingPreferences();});
-$("font-reset")?.addEventListener("click",()=>{try{localStorage.removeItem("nexuscore_font_scale");localStorage.removeItem("nexuscore_font_family");}catch(e){}applyReadingPreferences();});
-applyReadingPreferences();
 
 const activeConversationIds={};
 const selectedProjectIds={};

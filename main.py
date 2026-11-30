@@ -688,6 +688,28 @@ async def pesquisar_externamente(
             failures.append(f"Brave Search: {exc.message}")
             logger.warning("Brave Search indisponível (status=%s).", exc.status_code)
 
+    if get_secret("GROQ_API_KEY"):
+        try:
+            answer, model = await chamar_groq(
+                prompt,
+                reasoning_effort="low",
+                model_override=BUILTIN_TOOLS_MODEL,
+                max_completion_tokens=6144,
+                pesquisa_externa=True,
+            )
+            sources = extract_text_sources(answer)
+            if not sources:
+                raise ProviderError(
+                    "Groq Browser Search",
+                    "Groq respondeu sem URLs verificáveis; a resposta não será marcada como pesquisa concluída.",
+                    502,
+                )
+            return append_sources_to_text(answer, sources), model, "Groq Browser Search", sources
+        except ProviderError as exc:
+            last_status = exc.status_code
+            failures.append(f"Groq Browser Search: {exc.message}")
+            logger.warning("Groq Browser Search indisponível (status=%s).", exc.status_code)
+
     if not failures:
         failures.append(
             "Nenhum provedor de pesquisa configurado. Configure OPENAI_API_KEY ou GEMINI_API_KEY; "
@@ -2172,9 +2194,9 @@ async def saude():
         "provedor_principal": ("openai" if get_secret("OPENAI_API_KEY") else ("groq" if get_secret("GROQ_API_KEY") else ("gemini" if get_secret("GEMINI_API_KEY") else None))),
         "modelo_openai": OPENAI_MODEL if get_secret("OPENAI_API_KEY") else None,
         "pesquisa_externa": {
-            "disponivel": bool(get_secret("OPENAI_API_KEY") or get_secret("GEMINI_API_KEY") or get_secret("TAVILY_API_KEY") or get_secret("BRAVE_SEARCH_API_KEY")),
+            "disponivel": bool(get_secret("OPENAI_API_KEY") or get_secret("GEMINI_API_KEY") or get_secret("TAVILY_API_KEY") or get_secret("BRAVE_SEARCH_API_KEY") or get_secret("GROQ_API_KEY")),
             "provedor_preferencial": ("openai" if get_secret("OPENAI_API_KEY") else ("gemini_google_search" if get_secret("GEMINI_API_KEY") else ("tavily" if get_secret("TAVILY_API_KEY") else ("brave" if get_secret("BRAVE_SEARCH_API_KEY") else None)))),
-            "provedores_na_ordem": [name for name, enabled in [("openai", bool(get_secret("OPENAI_API_KEY"))), ("gemini_google_search", bool(get_secret("GEMINI_API_KEY"))), ("tavily", bool(get_secret("TAVILY_API_KEY"))), ("brave", bool(get_secret("BRAVE_SEARCH_API_KEY")))] if enabled],
+            "provedores_na_ordem": [name for name, enabled in [("openai", bool(get_secret("OPENAI_API_KEY"))), ("gemini_google_search", bool(get_secret("GEMINI_API_KEY"))), ("tavily", bool(get_secret("TAVILY_API_KEY"))), ("brave", bool(get_secret("BRAVE_SEARCH_API_KEY"))), ("groq_browser_search", bool(get_secret("GROQ_API_KEY")))] if enabled],
             "modelo_openai": OPENAI_RESEARCH_MODEL if get_secret("OPENAI_API_KEY") else None,
         },
         "provedor_alternativo_simulacao": "gemini" if get_secret("GEMINI_API_KEY") else None,

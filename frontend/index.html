@@ -1787,7 +1787,7 @@ function showAssistantActivity(target){
  wrap.append(orbit,copy,pulse);target.appendChild(wrap);return {wrap,detail};
 }
 function renderResearchSourceIcons(target,sources){
- const valid=(Array.isArray(sources)?sources:[]).slice(0,12).map(source=>{try{const url=new URL(source.url);if(!["http:","https:"].includes(url.protocol))return null;return {url,title:String(source.title||url.hostname),host:url.hostname.replace(/^www\\./i,""),origin:url.origin};}catch(error){return null;}}).filter(Boolean);
+ const valid=(Array.isArray(sources)?sources:[]).slice(0,12).map(source=>{try{const url=new URL(source.url);if(!["http:","https:"].includes(url.protocol))return null;return {url,title:String(source.title||url.hostname),host:url.hostname.replace(/^www\./i,""),origin:url.origin};}catch(error){return null;}}).filter(Boolean);
  if(!valid.length)return;
  const box=document.createElement("section");box.className="research-sources";box.setAttribute("aria-label","Sites consultados na pesquisa");
  const head=document.createElement("div");head.className="research-sources-head";const label=document.createElement("span");label.textContent="Fontes consultadas";const count=document.createElement("span");count.className="research-sources-count";count.textContent=valid.length+" sites";head.append(label,count);

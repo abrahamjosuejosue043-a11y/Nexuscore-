@@ -703,26 +703,51 @@ def is_explicit_simulator_creation_request(text: str) -> bool:
 
 
 def is_explicit_execution_request(text: str) -> bool:
-    """Recognizes clear execute/delegate commands, not questions about how to execute."""
+    """Only explicit commands to execute or delegate work enter the task pipeline."""
     normalized = normalize_project_reference(text)
     if not normalized:
         return False
     if re.match(r"^(?:como|o que|qual|quais|por que|porque|explique|me explique|pode explicar)\b", normalized):
         return False
-    # No chat central, pedidos de criação/produção também iniciam o fluxo
-    # coordenado. Perguntas e pedidos de explicação continuam sendo conversacionais.
-    return bool(re.search(
+    planning_only = bool(re.search(
+        r"\b(?:plano|planejamento|analise|analises|relatorio|resumo|explicacao|"
+        r"recomendacoes|organizar minhas financas)\b", normalized,
+    ))
+    explicit_execution = bool(re.search(
         r"\b(?:execute|executar|implemente|implementar|comece|comecar|inicie|iniciar|"
-        r"crie|criar|construa|construir|desenvolva|desenvolver|produza|produzir|"
-        r"prepare|preparar|organize|organizar|faca|fazer|automatize|automatizar|"
-        r"coloque em pratica|colocar em pratica|"
+        r"automatize|automatizar|coloque em pratica|colocar em pratica|"
         r"trabalhe nisso|trabalhar nisso|continue trabalhando|continuar trabalhando|"
         r"pode continuar trabalhando|continue com o desenvolvimento|pode seguir com o desenvolvimento|"
         r"avance com|prossiga com|pode comecar|pode executar|pode implementar|"
-        r"inicie o trabalho|iniciar o trabalho|luz verde para)\b",
-        normalized,
+        r"inicie o trabalho|iniciar o trabalho|luz verde para|delegue|delegar|"
+        r"distribua as tarefas|encaminhe as tarefas)\b", normalized,
     ))
+    explicit_project_creation = bool(re.search(
+        r"\b(?:crie|criar|construa|construir)\s+(?:um\s+)?projeto\b", normalized,
+    )) and bool(re.search(r"\b(?:tarefas|entregas|departamentos|execucao)\b", normalized))
+    return explicit_execution or (explicit_project_creation and not planning_only)
 
+
+def should_auto_research(text: str, images: Optional[list[str]] = None) -> bool:
+    """Detect requests that need current, externally verifiable information."""
+    if images:
+        return False
+    normalized = normalize_project_reference(text)
+    if not normalized:
+        return False
+    explicit = bool(re.search(
+        r"\b(?:pesquise|pesquisar|pesquisa|faca uma pesquisa|busque fontes|"
+        r"procure fontes|investigue|levantamento de mercado)\b", normalized,
+    ))
+    current_or_evidence = bool(re.search(
+        r"\b(?:hoje|atualmente|agora|recente|recentes|atualizado|atualizada|"
+        r"ultimos|ultimas|este ano|em 2026|em 2025|noticias|tendencias|estatisticas|"
+        r"dados atuais|dados de mercado|fontes confiaveis|segundo pesquisas|"
+        r"taxa selic|inflacao|cotacao|preco atual|legislacao|regulamentacao|"
+        r"concorrentes|benchmark|mercado brasileiro|problemas operacionais|"
+        r"desafios das empresas|principais problemas das empresas)\b", normalized,
+    ))
+    return explicit or current_or_evidence
 
 async def generate_and_dispatch_director_plan(
     objective: str, project_id: int, conversation_id: str,
@@ -1274,12 +1299,13 @@ def build_prompt(
         ),
     }
     common = (
-        "Estilo de conversa natural, profissional e claro. Primeiro identifique a intenção real e o resultado que o usuário espera receber; não confunda detalhes técnicos internos, códigos HTTP ou mensagens de API com a entrega solicitada. "
-        "Para perguntas simples, responda de forma concisa. Para ideias, pedidos amplos, criação de produtos, aplicações, simulações, planos ou análises, faça uma análise proporcional à complexidade: explicite objetivo, público/usuários, contexto, requisitos funcionais, regras, dependências, riscos, premissas e critérios de sucesso; depois entregue o artefato ou resultado pedido, não apenas uma descrição do que poderia ser feito. "
-        "Não force templates de outros domínios. Quando faltar um detalhe não essencial, declare uma premissa razoável e avance; pergunte somente quando a ambiguidade impedir uma decisão correta ou segura. "
-        "Use pesquisa externa quando ela for solicitada ou necessária para fatos atuais; diferencie fatos verificados, hipóteses e estimativas, cite fontes disponíveis e nunca invente pesquisas ou referências. "
-        "Se uma ferramenta falhar, explique a limitação e ofereça a alternativa útil mais próxima, sem apresentar um fallback genérico como produto concluído. "
-        "Não diga que criou, salvou, enviou, pesquisou ou executou algo se isso não tiver sido feito e verificado."
+        "Estilo de conversa natural, profissional, simples e direto, em português brasileiro quando o usuário escrever em português. Comece pela resposta principal em 1 a 3 frases; depois explique somente o necessário, em ordem lógica. "
+        "Prefira palavras comuns, frases curtas e exemplos concretos. Explique qualquer termo técnico na primeira ocorrência. Evite introduções genéricas, repetições, jargão sem explicação, tabelas longas e listas excessivas; use tabela apenas quando facilitar uma comparação. "
+        "A resposta deve ser compreensível para uma pessoa que não é especialista. Se o pedido for amplo, apresente primeiro um resumo executivo curto e depois prioridades, cálculos, riscos e próximos passos. Mostre as fórmulas e os dados usados em cálculos; se faltarem dados, declare a premissa e não invente valores. "
+        "Não transforme automaticamente uma pergunta, plano, análise ou pedido de orientação em projeto, plano de tarefas ou delegação entre departamentos. Só crie projetos e distribua trabalho quando o usuário pedir claramente execução, implementação ou delegação. "
+        "Use pesquisa externa automaticamente quando a resposta depender de fatos atuais, dados recentes, notícias, legislação, preços, taxas, estatísticas, tendências, concorrentes ou quando o usuário pedir pesquisa. Não pesquise para perguntas conceituais estáveis, cálculos simples ou aconselhamento baseado apenas nos dados fornecidos. "
+        "Ao pesquisar, priorize fontes primárias e confiáveis, informe datas e links, separe fatos confirmados de interpretação e explique o significado prático dos achados. Nunca invente fontes, números ou citações. "
+        "Se uma ferramenta falhar, explique a limitação de forma breve e não apresente um fallback como se fosse uma entrega concluída. Não diga que criou, salvou, enviou, pesquisou ou executou algo se isso não tiver sido feito e verificado."
     )
     sections = [common, instructions[agent_type]]
     if shared_memories:
@@ -1701,29 +1727,45 @@ async def orquestrador(
             "fontes_pesquisa": execution_research_sources,
         }
 
-    # Pesquisa explícita usa OpenAI Responses + web_search quando a chave existe;
-    # sem ela, mantém o fallback de pesquisa hospedada da Groq.
-    provider_name = "Groq"
+    # Pesquisa é decidida por intenção explícita ou por necessidade de fatos atuais.
+    auto_research = should_auto_research(text, imagens)
+    research_requested = bool(pesquisa_externa or auto_research)
     research_sources: list[dict[str, str]] = []
+    research_provider = None
+    research_model = None
+    provider_name = "Groq"
     try:
-        if pesquisa_externa:
-            answer, actual_model, provider_name, research_sources = await pesquisar_externamente(prompt)
+        if research_requested:
+            research_prompt = (
+                "Pesquise na web somente informações necessárias para responder à pergunta. "
+                "Priorize fontes primárias, órgãos oficiais, pesquisas originais e publicações reconhecidas. "
+                "Use dados recentes quando o assunto exigir atualidade. Registre a data, o dado exato, "
+                "o que a fonte realmente comprova e o link. Se não encontrar evidência suficiente, diga isso. "
+                "Produza notas factuais objetivas para uma síntese posterior.\n\nPERGUNTA DO USUÁRIO:\n"
+                + text[:6000]
+            )
+            research_text, research_model, research_provider, research_sources = await pesquisar_externamente(research_prompt)
+            prompt += (
+                "\n\nPESQUISA EXTERNA VERIFICADA — use como evidência para responder ao usuário. "
+                "Não copie a pesquisa inteira. Sintetize em linguagem simples, explique o significado prático, "
+                "mantenha datas e números fiéis e cite as fontes fornecidas. Se houver conflito entre fontes, informe.\n"
+                + research_text[:14000]
+            )
+        answer, actual_model = await chamar_ia_principal(prompt, imagens)
+        if actual_model.startswith("OpenAI/"):
+            provider_name = "OpenAI Responses API"
+        elif actual_model.startswith("Groq fallback/"):
+            provider_name = "Groq fallback"
         else:
-            answer, actual_model = await chamar_ia_principal(prompt, imagens)
-            if actual_model.startswith("OpenAI/"):
-                provider_name = "OpenAI Responses API"
-            elif actual_model.startswith("Groq fallback/"):
-                provider_name = "Groq fallback"
-            else:
-                provider_name = "Groq"
+            provider_name = "Groq"
     except ProviderError as exc:
         logger.warning("%s indisponível: %s", exc.provider, exc.message)
         raise HTTPException(
             status_code=exc.status_code,
             detail={
-                "mensagem": "A pesquisa ou resposta do Nexuscore não pôde ser concluída.",
+                "mensagem": "A resposta do Nexuscore não pôde ser concluída.",
                 "motivos": [exc.message],
-                "orientacao": "Confira a credencial e as permissões do provedor indicado; nenhuma pesquisa será apresentada como concluída sem fontes.",
+                "orientacao": "Confira os créditos, limites e permissões do provedor indicado. Nenhuma pesquisa será apresentada como concluída sem fontes.",
             },
         ) from exc
 
@@ -1735,7 +1777,15 @@ async def orquestrador(
         "modelo": actual_model,
         "tempo_ms": int((time.perf_counter() - started) * 1000),
         "fontes_pesquisa": research_sources,
+        "pesquisa_externa": {
+            "realizada": bool(research_requested),
+            "automatica": bool(auto_research and not pesquisa_externa),
+            "provedor": research_provider,
+            "modelo": research_model,
+            "fontes": research_sources,
+        },
     }
+
     storage.save_message("user", agent_type, text, conversation_id=conversation_id)
     storage.save_message(
         "assistant", agent_type, answer, provider_name,
@@ -1744,7 +1794,6 @@ async def orquestrador(
     result["conversa_id"] = conversation_id
     result["titulo_conversa"] = session["title"] if session else conversation_title
     result["projeto_id"] = active_project_id
-    result["pesquisa_externa"] = bool(pesquisa_externa)
     return result
 
 

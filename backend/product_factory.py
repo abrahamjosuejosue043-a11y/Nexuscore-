@@ -59,7 +59,7 @@ def build_product_blueprint_prompt(idea: str, project_context: str = "") -> str:
         "metricas:[{chave,nome,variavel,unidade}]}. "
         "Operações permitidas: somar, subtrair, multiplicar, dividir, definir, minimo, maximo, variacao_percentual. "
         "Operadores de condição permitidos: lt, lte, gt, gte, eq, neq. "
-        "Use 1 a 20 variáveis de estado, até 12 parâmetros, 1 a 24 regras e 1 a 12 métricas. "
+        "Use 1 a 20 variáveis de estado, até 12 parâmetros, 1 a 48 regras e 1 a 12 métricas. "
         "Cada regra altera uma variável de estado existente e usa exatamente uma origem (outra variável/parâmetro) ou valor numérico. "
         "Não inclua expressões, funções, scripts, código, loops ou chamadas externas. Para tipos diferentes de simulador, use simulacao:null. "
         "Se a ideia envolver finanças, inclua custos de negociação, spread, slippage, risco, "

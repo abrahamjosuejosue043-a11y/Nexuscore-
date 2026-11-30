@@ -66,6 +66,7 @@ from backend.simulation_engine import (
 from backend.interactive_prototypes import (
     build_interactive_prototype_prompt, normalize_interactive_prototype,
 )
+from backend.prototype_fallback import build_quota_fallback_prototype
 
 
 # ---------------------------------------------------------------------------
@@ -2831,8 +2832,17 @@ async def chat(request: ChatRequest, http_request: Request):
             try:
                 raw, model = await chamar_groq(prompt, json_mode=False, reasoning_effort="high")
                 prototype = normalize_interactive_prototype(raw)
-            except (ProviderError, ValueError) as first_error:
-                logger.warning("Primeira geração do protótipo universal falhou; tentando recuperação: %s", str(first_error)[:180])
+            except ProviderError as first_error:
+                # Não desperdiça uma segunda chamada quando o provedor informa quota/rate limit.
+                if "limite de solicitações da groq" in str(first_error).lower():
+                    logger.warning("Groq sem quota disponível; ativando protótipo local determinístico.")
+                    prototype = normalize_interactive_prototype(build_quota_fallback_prototype(request.texto))
+                    model = "nexuscore-local-fallback"
+                else:
+                    logger.warning("Falha do provedor ao gerar protótipo: %s", str(first_error)[:180])
+                    raise
+            except ValueError as first_error:
+                logger.warning("Resposta do protótipo inválida; tentando uma única recuperação: %s", str(first_error)[:180])
                 retry_prompt = "Corrija a resposta e entregue JSON válido completo. Preserve o domínio da ideia. HTML funcional, autocontido, sem recursos externos nem chamadas de rede. Responda apenas JSON.\n\n" + prompt[:18000]
                 raw, model = await chamar_groq(retry_prompt, json_mode=False, reasoning_effort="high")
                 prototype = normalize_interactive_prototype(raw)

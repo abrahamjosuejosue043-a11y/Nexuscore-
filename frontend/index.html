@@ -7,6 +7,7 @@
 <title>Nexuscore AI — Workspace</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230e7490'/%3E%3Cpath d='M18 46V18h7l14 17V18h7v28h-7L25 29v17z' fill='white'/%3E%3C/svg%3E">
 <style>
+.research-sources{margin-top:12px;padding:11px 13px;border:1px solid #dce6e4;border-radius:11px;background:#f6faf9;color:#344a48;font-size:11px}.research-sources strong{display:block;margin-bottom:6px;font-size:11px}.research-sources ul{margin:0;padding-left:18px}.research-sources li{margin:4px 0}.research-sources a{color:#0f766e;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
 :root{
  color-scheme:dark;
  --bg:#f4f6fa;--surface:#fff;--surface-soft:#f8fafc;--surface-hover:#f1f5f9;
@@ -1583,6 +1584,16 @@ async function sendChat(type,form){
   renderAssistantText(pending,data.resposta||"O provedor respondeu sem conteúdo. Tente novamente.");
   if(data.prototipo_inline)renderInlinePrototype(pending,data.prototipo_inline);
   else if(data.simulador_inline)renderInlineSimulator(pending,data.simulador_inline);
+
+  const researchSources=Array.isArray(data.fontes_pesquisa)?data.fontes_pesquisa:(Array.isArray(data.pesquisa_externa?.fontes)?data.pesquisa_externa.fontes:[]);
+  if(researchSources.length){
+   const sourceBox=document.createElement("div");sourceBox.className="research-sources";
+   const sourceTitle=document.createElement("strong");sourceTitle.textContent="Fontes externas consultadas";sourceBox.appendChild(sourceTitle);
+   const sourceList=document.createElement("ul");
+   researchSources.slice(0,12).forEach(source=>{try{const url=new URL(source.url);if(!["http:","https:"].includes(url.protocol))return;const li=document.createElement("li"),a=document.createElement("a");a.href=url.href;a.target="_blank";a.rel="noopener noreferrer";a.textContent=source.title||url.hostname;li.appendChild(a);sourceList.appendChild(li);}catch(error){}});
+   if(sourceList.childElementCount){sourceBox.appendChild(sourceList);pending.appendChild(sourceBox);}
+  }
+
   const generatedImages=Array.isArray(data.imagens)&&data.imagens.length?data.imagens:(data.imagem?[data.imagem]:[]);
   for(let index=0;index<generatedImages.length;index++){
    const item=generatedImages[index];

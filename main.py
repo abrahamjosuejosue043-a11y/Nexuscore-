@@ -58,6 +58,7 @@ from backend.marketing_artwork import MarketingArtworkError, compose_marketing_a
 from backend.engineering_visuals import render_engineering_diagram
 from backend.product_factory import (
     build_product_blueprint_prompt, normalize_product_blueprint,
+    build_trading_simulator_blueprint, is_trading_simulation_idea,
 )
 from backend.simulation_engine import (
     SimulationError, normalize_simulation_model, run_simulation,
@@ -2522,48 +2523,52 @@ async def fabricar_blueprint_produto(
             # equações explícitas. Isso mantém a Fábrica útil sem fingir que a IA
             # respondeu e sem aceitar código gerado.
             from backend.product_factory import (
-                build_inventory_simulator_blueprint,
-                is_inventory_simulation_idea,
+                build_inventory_simulator_blueprint, is_inventory_simulation_idea,
+                build_trading_simulator_blueprint, is_trading_simulation_idea,
             )
-            if not is_inventory_simulation_idea(idea):
+            if is_trading_simulation_idea(idea):
+                raw = build_trading_simulator_blueprint(idea)
+                model = "nexuscore-trading-backtest-v1"
+                logger.warning("Backtest trader criado pelo modelo matemático local validado.")
+            elif is_inventory_simulation_idea(idea):
+                raw = build_inventory_simulator_blueprint(idea)
+                model = "nexuscore-inventory-simulation-template-v1"
+                logger.warning("Blueprint de estoque criado pelo modelo matemático local validado.")
+            else:
                 raise HTTPException(
                     status_code=retry_error.status_code,
-                    detail=(
-                        "A IA não conseguiu gerar o blueprint após duas tentativas. "
-                        "Nenhum artefato foi criado. Tente novamente em alguns minutos."
-                    ),
+                    detail="A IA não conseguiu gerar o blueprint após duas tentativas. Nenhum artefato foi criado. Tente novamente em alguns minutos.",
                 ) from retry_error
-            raw = build_inventory_simulator_blueprint(idea)
-            model = "nexuscore-inventory-simulation-template-v1"
-            logger.warning("Blueprint de estoque criado pelo modelo matemático local validado.")
     try:
         blueprint = normalize_product_blueprint(raw)
     except ValueError as generated_error:
-        # Resposta estruturalmente inválida também aciona o modelo local conhecido
-        # para estoque; antes, o fallback só era usado em falhas HTTP do provedor.
         from backend.product_factory import (
-            build_inventory_simulator_blueprint,
-            is_inventory_simulation_idea,
+            build_inventory_simulator_blueprint, is_inventory_simulation_idea,
+            build_trading_simulator_blueprint, is_trading_simulation_idea,
         )
-        if is_inventory_simulation_idea(idea):
+        if is_trading_simulation_idea(idea) or is_inventory_simulation_idea(idea):
             try:
-                blueprint = build_inventory_simulator_blueprint(idea)
-                model = "nexuscore-inventory-simulation-template-v1"
+                if is_trading_simulation_idea(idea):
+                    blueprint = build_trading_simulator_blueprint(idea)
+                    model = "nexuscore-trading-backtest-v1"
+                else:
+                    blueprint = build_inventory_simulator_blueprint(idea)
+                    model = "nexuscore-inventory-simulation-template-v1"
                 logger.warning(
-                    "Blueprint IA inválido (%s); usando simulador de estoque validado.",
+                    "Blueprint IA inválido (%s); usando simulador local validado.",
                     str(generated_error)[:180],
                 )
             except ValueError as fallback_error:
-                logger.exception("O modelo local de estoque também falhou na validação.")
+                logger.exception("O modelo local de simulação também falhou na validação.")
                 raise HTTPException(
                     status_code=500,
-                    detail=f"O modelo local de estoque não passou na validação: {fallback_error}",
+                    detail=f"O modelo local não passou na validação: {fallback_error}",
                 ) from fallback_error
         else:
             logger.warning("Blueprint de produto rejeitado pela validação: %s", str(generated_error)[:250])
             raise HTTPException(
                 status_code=502,
-                detail=f"A especificação gerada não passou pela validação: {generated_error}",
+                detail=f"A especificação gerada não passou na validação: {generated_error}",
             ) from generated_error
     try:
         payload = {
@@ -2855,7 +2860,7 @@ async def chat(request: ChatRequest, http_request: Request):
                 "Ajuste os parâmetros, execute cenários e acompanhe os resultados no painel abaixo. "
                 "O modelo é matemático e seguro; não representa conexão com mercado, corretora, ERP ou estoque real."
             )
-            marker = f"\\n\\n[[NEXUSCORE_SIMULATOR:{blueprint_result['artifact_id']}]]"
+            marker = f"\n\n[[NEXUSCORE_SIMULATOR:{blueprint_result['artifact_id']}]]"
             storage.save_message(
                 "assistant", agent_type, answer + marker, "Nexuscore",
                 conversation_id=conversa_id,

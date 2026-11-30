@@ -106,6 +106,31 @@ class ProductFactoryTests(unittest.TestCase):
         self.assertEqual(result["historico"][9]["vendas_perdidas"], 8.0)
         self.assertIn("custo_acumulado", [item["chave"] for item in result["metricas"]])
 
+    def test_trading_fallback_builds_runnable_strategy_backtest(self):
+        from backend.product_factory import build_trading_simulator_blueprint, is_trading_simulation_idea
+        from backend.simulation_engine import run_simulation
+
+        idea = "Crie um simulador de estratégia para um robô trader com capital, alvo e stop."
+        self.assertTrue(is_trading_simulation_idea(idea))
+        blueprint = build_trading_simulator_blueprint(idea)
+        model = blueprint["simulacao"]
+        self.assertEqual(blueprint["tipo_prototipo"], "simulador")
+        self.assertLessEqual(len(model["regras"]), 48)
+        result = run_simulation(model, steps=12)
+        self.assertEqual(result["passos"], 12)
+        self.assertEqual(len(result["historico"]), 13)
+        self.assertTrue(all(isinstance(item["patrimonio"], float) for item in result["historico"]))
+        self.assertTrue(all(item["capital"] >= 0 for item in result["historico"]))
+
+    def test_trading_fallback_stop_scenario_closes_position(self):
+        from backend.product_factory import build_trading_simulator_blueprint
+        from backend.simulation_engine import run_simulation
+
+        model = build_trading_simulator_blueprint("simulador de robô trader")["simulacao"]
+        result = run_simulation(model, steps=12, parameters={"variacao_preco_pct": -2.0})
+        self.assertEqual(result["estado_final"]["quantidade"], 0.0)
+        self.assertGreater(result["estado_final"]["taxas_acumuladas"], 0.0)
+
     def test_serialization_is_utf8_json(self):
         encoded = serialize_product_blueprint(valid_blueprint())
         self.assertIn(b"Nexuscore Trader", encoded)

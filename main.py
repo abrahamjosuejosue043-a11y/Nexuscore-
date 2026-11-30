@@ -2811,7 +2811,17 @@ async def chat(request: ChatRequest, http_request: Request):
             conversa_id, build_conversation_title(request.texto), agent_type
         )
         current_conversation = storage.get_conversation(conversa_id) or {}
-        project_id = request.project_id or current_conversation.get("project_id")
+        existing_project_id = current_conversation.get("project_id")
+        if (
+            request.project_id is not None
+            and existing_project_id is not None
+            and int(request.project_id) != int(existing_project_id)
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Esta conversa já está vinculada a outro projeto. Inicie uma nova conversa para criar um simulador separado.",
+            )
+        project_id = request.project_id or existing_project_id
         storage.save_message("user", agent_type, request.texto, conversation_id=conversa_id)
         try:
             blueprint_result = await fabricar_blueprint_produto(

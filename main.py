@@ -902,7 +902,7 @@ def should_auto_research(text: str, images: Optional[list[str]] = None) -> bool:
         return False
 
     if re.fullmatch(
-        r"(?:oi|ola|bom dia|boa tarde|boa noite|tudo bem|como vai|obrigado|obrigada|"
+        r"(?:oi|ola|oi tudo bem|ola tudo bem|bom dia|boa tarde|boa noite|tudo bem|como vai|obrigado|obrigada|"
         r"valeu|ate logo|tchau|hello|hi|thanks)[.!?\s]*",
         normalized,
     ):

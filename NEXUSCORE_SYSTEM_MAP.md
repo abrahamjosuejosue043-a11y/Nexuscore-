@@ -166,6 +166,7 @@ frontend/index.html (Render)       www/index.html (Capacitor)
 - A disponibilidade de uma chave não comprova que a chamada funcione; diagnóstico deve separar configurado de testado.
 - `frontend/index.html` e `www/index.html` estão em versões diferentes. O build mobile deve sincronizá-los.
 - A UI deve ser validada em navegador real e Android; testes de sintaxe não provam usabilidade visual.
+- O repositório não contém a pasta nativa Android (`android/`); a marca do cabeçalho, favicon e ícone PWA estão versionados, mas o recurso mipmap do launcher APK depende do projeto Android local.
 - A leitura em voz alta agora usa SpeechSynthesis do navegador quando ativada; a compatibilidade deve ser validada em Android. A transcrição de voz existente converte fala em texto e não equivale a enviar áudio para análise.
 - As animações de atividade foram aprovadas pelo utilizador e devem ser preservadas.
 - Os testes automatizados precisam cobrir falhas 429/500/503, ausência de fontes, resposta malformada, isolamento de contexto, intenção de execução e integridade dos protótipos.

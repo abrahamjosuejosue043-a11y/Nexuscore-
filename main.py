@@ -617,11 +617,19 @@ async def execute_claimed_automated_task(task: dict) -> dict:
                 'Responda somente JSON: {"approved":true|false,"feedback":"..."}.\n\n'
                 f"TAREFA:\n{title}\n{description}\n\nENTREGA:\n{delivery[:6500]}"
             )
-            raw_review, _ = await chamar_groq(review_prompt, json_mode=True)
+            raw_review, _ = await chamar_groq(
+                review_prompt, json_mode=False, reasoning_effort="low"
+            )
             try:
                 parsed = json.loads(raw_review)
-            except (ValueError, TypeError) as exc:
-                raise ProviderError("Groq", "A revisão da Diretoria retornou JSON inválido.", 502) from exc
+            except (ValueError, TypeError):
+                start, end = raw_review.find("{"), raw_review.rfind("}")
+                try:
+                    if start < 0 or end <= start:
+                        raise ValueError("JSON não encontrado")
+                    parsed = json.loads(raw_review[start:end + 1])
+                except (ValueError, TypeError) as exc:
+                    raise ProviderError("Groq", "A revisão do Nexuscore retornou JSON inválido.", 502) from exc
             if not isinstance(parsed, dict) or not isinstance(parsed.get("approved"), bool):
                 raise ProviderError("Groq", "A revisão da Diretoria não informou uma decisão válida.", 502)
             return parsed["approved"], str(parsed.get("feedback") or "").strip()[:1200]

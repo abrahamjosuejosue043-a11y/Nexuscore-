@@ -29,6 +29,23 @@ class StorageTests(unittest.TestCase):
         items = self.storage.messages(10)
         self.assertTrue(any(item["content"] == "Teste de persistência" for item in items))
 
+    def test_project_creation_also_creates_a_linked_primary_conversation(self):
+        project_id = self.storage.save_project(
+            "Projeto com conversa", "Descrição do projeto aguardando aprovação."
+        )
+        conversation_id = "project-primary-thread"
+        session = self.storage.ensure_project_conversation(
+            conversation_id, project_id, "Projeto · Projeto com conversa"
+        )
+        self.assertIsNotNone(session)
+        self.assertEqual(session["project_id"], project_id)
+        self.assertEqual(session["agent"], "geral")
+        listed = next(
+            item for item in self.storage.list_conversations(200)
+            if item["id"] == conversation_id
+        )
+        self.assertEqual(listed["project_id"], project_id)
+
     def test_save_and_download_artifact(self):
         artifact_id = self.storage.save_artifact("Relatório", "relatorio.txt", "txt", "text/plain", b"conteudo")
         item = self.storage.artifact(artifact_id)

@@ -402,17 +402,17 @@ def is_explicit_simulator_creation_request(text: str) -> bool:
     """Detects explicit requests to create a working simulator, not general discussion."""
     normalized = normalize_project_reference(text)
     if not normalized or re.match(
-        r"^(?:como|o que|qual|quais|por que|porque|explique|me explique|pode explicar)\\b",
+        r"^(?:como|o que|qual|quais|por que|porque|explique|me explique|pode explicar)\b",
         normalized,
     ):
         return False
     has_simulator = bool(re.search(
-        r"\\b(?:simulador(?:es)?|simulacao|simular|simulator|simulation|bot trader|trading bot)\\b",
+        r"\b(?:simulador(?:es)?|simulacao|simular|simulator|simulation|bot trader|trading bot)\b",
         normalized,
     ))
     has_creation = bool(re.search(
-        r"\\b(?:crie|criar|construa|construir|desenvolva|desenvolver|monte|montar|"
-        r"gere|gerar|faca|fazer|implemente|implementar|quero|preciso|produza|produzir)\\b",
+        r"\b(?:crie|criar|construa|construir|desenvolva|desenvolver|monte|montar|"
+        r"gere|gerar|faca|fazer|implemente|implementar|quero|preciso|produza|produzir)\b",
         normalized,
     ))
     return has_simulator and has_creation

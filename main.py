@@ -490,6 +490,8 @@ async def chamar_openai(
         data = response.json()
     except ValueError as exc:
         raise ProviderError("OpenAI", "A OpenAI retornou uma resposta inválida.", 502) from exc
+    if not isinstance(data, dict):
+        raise ProviderError("OpenAI", "A OpenAI retornou um formato de resposta inválido.", 502)
     if data.get("status") == "incomplete":
         reason = str((data.get("incomplete_details") or {}).get("reason") or "limite de saída")
         raise ProviderError("OpenAI", f"A resposta ficou incompleta ({reason}).", 502)
@@ -550,12 +552,12 @@ async def chamar_ia_principal(
     return answer, f"Groq/{model}"
 
 
-async def pesquisar_externamente(
-    prompt: str,
+async def _pesquisa_groq_fallback(
+    prompt: str, reason: Optional[str] = None
 ) -> tuple[str, str, str, list[dict[str, str]]]:
-    """Searches with OpenAI Responses web_search when configured, otherwise Groq Browser Search."""
-    api_key = get_secret("OPENAI_API_KEY")
-    if not api_key:
+    if reason:
+        logger.warning("Pesquisa OpenAI indisponível; usando Groq Browser Search (%s).", reason)
+    try:
         answer, model = await chamar_groq(
             prompt,
             reasoning_effort="high",
@@ -563,8 +565,23 @@ async def pesquisar_externamente(
             max_completion_tokens=6144,
             pesquisa_externa=True,
         )
-        sources = extract_text_sources(answer)
-        return append_sources_to_text(answer, sources), model, "Groq Browser Search", sources
+    except ProviderError as groq_error:
+        raise ProviderError(
+            "Nexuscore",
+            "A pesquisa externa não pôde ser concluída pela OpenAI nem pela Groq.",
+            groq_error.status_code,
+        ) from groq_error
+    sources = extract_text_sources(answer)
+    return append_sources_to_text(answer, sources), model, "Groq Browser Search", sources
+
+
+async def pesquisar_externamente(
+    prompt: str,
+) -> tuple[str, str, str, list[dict[str, str]]]:
+    """Searches with OpenAI Responses web_search when configured, otherwise Groq Browser Search."""
+    api_key = get_secret("OPENAI_API_KEY")
+    if not api_key:
+        return await _pesquisa_groq_fallback(prompt, "OPENAI_API_KEY não configurada")
 
     payload = {
         "model": OPENAI_RESEARCH_MODEL,
@@ -585,10 +602,10 @@ async def pesquisar_externamente(
                 },
                 json=payload,
             )
-    except httpx.TimeoutException as exc:
-        raise ProviderError("OpenAI", "A pesquisa externa da OpenAI excedeu o tempo limite.", 504) from exc
-    except httpx.HTTPError as exc:
-        raise ProviderError("OpenAI", "Não foi possível conectar à API de pesquisa da OpenAI.", 502) from exc
+    except httpx.TimeoutException:
+        return await _pesquisa_groq_fallback(prompt, "tempo limite da OpenAI")
+    except httpx.HTTPError:
+        return await _pesquisa_groq_fallback(prompt, "falha de conexão com a OpenAI")
 
     if response.status_code != 200:
         if response.status_code == 429:
@@ -599,17 +616,19 @@ async def pesquisar_externamente(
             message = "A OpenAI recusou o modelo ou os parâmetros de pesquisa configurados."
         else:
             message = f"A API de pesquisa da OpenAI retornou HTTP {response.status_code}."
-        raise ProviderError("OpenAI", message, response.status_code)
+        return await _pesquisa_groq_fallback(prompt, message)
 
     try:
         data = response.json()
-    except ValueError as exc:
-        raise ProviderError("OpenAI", "A API de pesquisa retornou uma resposta inválida.", 502) from exc
+    except ValueError:
+        return await _pesquisa_groq_fallback(prompt, "resposta JSON inválida da OpenAI")
 
+    if not isinstance(data, dict):
+        return await _pesquisa_groq_fallback(prompt, "formato de resposta inválido da OpenAI")
     answer = extract_response_text(data)
     sources = extract_response_sources(data)
     if not answer:
-        raise ProviderError("OpenAI", "A pesquisa externa não retornou texto utilizável.", 502)
+        return await _pesquisa_groq_fallback(prompt, "a OpenAI não retornou texto de pesquisa")
     answer = append_sources_to_text(answer, sources)
     return answer, OPENAI_RESEARCH_MODEL, "OpenAI Responses API", sources
 

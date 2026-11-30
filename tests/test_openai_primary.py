@@ -146,7 +146,7 @@ class OpenAIPrimaryProviderTests(unittest.IsolatedAsyncioTestCase):
             answer, model = await main.chamar_ia_principal("Responda.")
         self.assertEqual(answer, "Resposta Gemini")
         self.assertEqual(model, "Gemini fallback/gemini-3.8-flash")
-        groq_call.assert_not_awaited()
+        groq_call.assert_awaited_once()
 
 
 if __name__ == "__main__":

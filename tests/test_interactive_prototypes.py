@@ -51,7 +51,7 @@ class InteractivePrototypeTests(unittest.TestCase):
         prompt = build_interactive_prototype_plan_prompt("Crie um simulador de caixa eletrônico.")
         self.assertIn("Não escreva HTML", prompt)
         self.assertIn("IDEIA DO USUÁRIO", prompt)
-        self.assertNotIn("chave html", prompt.lower())
+        self.assertIn("não inclua a chave html nesta etapa", prompt.lower())
 
     def test_html_prompt_uses_domain_plan_and_requires_real_interactions(self):
         prompt = build_interactive_prototype_html_prompt(

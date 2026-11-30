@@ -5,7 +5,7 @@ Arquivo: main.py (raiz do repositório)
 Esta versão mantém as rotas principais do projeto e organiza:
 - Inicialização do FastAPI e armazenamento SQLite
 - Comunicação assíncrona com Groq
-- Seleção de perfil de agente com Groq como provedor único
+- Seleção de perfil de agente com Groq como principal e Gemini Pro como alternativa da Simulação
 - Histórico, ideias e rotas administrativas protegidas
 - Integrações SMTP/IMAP sob demanda
 
@@ -1451,8 +1451,8 @@ async def orquestrador(
             "reutilizado": reused,
         }
 
-    # Groq é o único provedor de inteligência do Nexuscore.
-    # Para imagens, usa o modelo multimodal dedicado da própria Groq.
+    # Groq permanece como provedor principal do chat geral.
+    # O Gemini Pro é alternativa isolada do Departamento de Simulação.
     provider_name = "Groq"
     try:
         answer, actual_model = await chamar_groq(prompt, imagens)

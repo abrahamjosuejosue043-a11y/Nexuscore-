@@ -1908,6 +1908,7 @@ async function logoutAdminSession(){
 async function checkAdminSession(){
  try{const data=await api("/api/auth/status");adminAuthenticated=!!data.authenticated;
   $("token-status").textContent=adminAuthenticated?"Sessão administrativa ativa até "+new Date(data.expires_at*1000).toLocaleString("pt-BR")+".":"Nenhuma sessão ativa. Informe o token para entrar.";
+  if(adminAuthenticated)await loadSidebarConversations();
  }catch(error){adminAuthenticated=false;$("token-status").textContent="Não foi possível verificar a sessão: "+error.message;}
 }
 $("save-token").addEventListener("click",saveAdminToken);

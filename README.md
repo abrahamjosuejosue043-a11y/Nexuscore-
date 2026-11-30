@@ -4,9 +4,9 @@ API central FastAPI com um agente central e três perfis especializados (Diretor
 
 ## Pesquisa externa
 
-A pesquisa é executada por uma cadeia independente do chat: OpenAI Responses `web_search` → Gemini Interactions API com `google_search` → Tavily (opcional) → Brave Search (opcional). O Nexuscore exige fontes HTTP(S) retornadas pelo provedor antes de marcar uma pesquisa como concluída. Se todos os provedores configurados falharem ou não retornarem fontes verificáveis, a pesquisa falha de forma explícita; o sistema não fabrica links nem apresenta uma resposta sem fontes como pesquisa concluída.
+A pesquisa é executada por uma cadeia independente do chat: OpenAI Responses `web_search` → Gemini Interactions API com `google_search` → Tavily (opcional) → Brave Search (opcional) → Groq Browser Search (`openai/gpt-oss-120b`). O Nexuscore exige fontes HTTP(S) retornadas pelo provedor antes de marcar uma pesquisa como concluída. Se todos os provedores configurados falharem ou não retornarem fontes verificáveis, a pesquisa falha de forma explícita; o sistema não fabrica links nem apresenta uma resposta sem fontes como pesquisa concluída.
 
-A integração Groq permanece disponível para conversação e ferramentas compatíveis, mas não é usada como rota obrigatória de pesquisa externa. A ferramenta Compound da Groq foi descontinuada em setembro de 2026.
+A integração Groq permanece disponível para conversação e como contingência final de pesquisa via Browser Search, recurso ainda documentado para `openai/gpt-oss-120b`. O produto Compound da Groq é separado dessa ferramenta e não é usado como dependência.
 
 ## Execução
 

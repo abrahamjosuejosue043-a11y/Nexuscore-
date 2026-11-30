@@ -139,7 +139,7 @@ class GeminiProviderTests(unittest.IsolatedAsyncioTestCase):
         }, clear=True), patch("backend.gemini_provider.httpx.AsyncClient", return_value=ClientContext()), patch(
             "backend.gemini_provider.asyncio.sleep", new_callable=AsyncMock
         ) as sleep:
-            answer, model = await chamar_gemini("Crie uma aplicação HTML")
+            answer, model = await chamar_gemini("Crie uma aplicação HTML", purpose="simulation")
 
         self.assertEqual(answer, "HTML funcional")
         self.assertEqual(model, "gemini-3.8-flash")
@@ -178,7 +178,7 @@ class GeminiProviderTests(unittest.IsolatedAsyncioTestCase):
         }, clear=True), patch("backend.gemini_provider.httpx.AsyncClient", return_value=ClientContext()), patch(
             "backend.gemini_provider.asyncio.sleep", new_callable=AsyncMock
         ):
-            answer, model = await chamar_gemini("Crie uma aplicação HTML")
+            answer, model = await chamar_gemini("Crie uma aplicação HTML", purpose="simulation")
 
         self.assertEqual(answer, "HTML recuperado")
         self.assertEqual(model, "gemini-3.5-flash-lite")

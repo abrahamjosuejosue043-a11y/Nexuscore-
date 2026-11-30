@@ -27,7 +27,7 @@ def extract_response_text(payload: Any) -> str:
                 value = part.get("text")
                 if isinstance(value, str) and value.strip():
                     parts.append(value.strip())
-    return "\\n\\n".join(parts).strip()
+    return "\n\n".join(parts).strip()
 
 
 def extract_response_sources(payload: Any, limit: int = 12) -> list[dict[str, str]]:
@@ -78,9 +78,9 @@ def append_sources_to_text(text: str, sources: list[dict[str, str]]) -> str:
     answer = str(text or "").strip()
     if not sources:
         return answer
-    source_block = "Fontes consultadas:\\n" + "\\n".join(
+    source_block = "Fontes consultadas:\n" + "\n".join(
         f"- {item['title']} — {item['url']}" for item in sources
     )
     if all(item["url"] in answer for item in sources):
         return answer
-    return (answer + "\\n\\n" + source_block).strip()
+    return (answer + "\n\n" + source_block).strip()

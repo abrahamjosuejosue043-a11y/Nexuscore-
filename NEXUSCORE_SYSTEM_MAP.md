@@ -166,7 +166,7 @@ frontend/index.html (Render)       www/index.html (Capacitor)
 - A disponibilidade de uma chave não comprova que a chamada funcione; diagnóstico deve separar configurado de testado.
 - `frontend/index.html` e `www/index.html` estão em versões diferentes. O build mobile deve sincronizá-los.
 - A UI deve ser validada em navegador real e Android; testes de sintaxe não provam usabilidade visual.
-- O recurso de leitura em voz alta e anexos de documentos precisa de auditoria funcional; a transcrição de voz existente não é o mesmo que enviar áudio para análise.
+- A leitura em voz alta agora usa SpeechSynthesis do navegador quando ativada; a compatibilidade deve ser validada em Android. A transcrição de voz existente converte fala em texto e não equivale a enviar áudio para análise.
 - As animações de atividade foram aprovadas pelo utilizador e devem ser preservadas.
 - Os testes automatizados precisam cobrir falhas 429/500/503, ausência de fontes, resposta malformada, isolamento de contexto, intenção de execução e integridade dos protótipos.
 

@@ -46,14 +46,14 @@ def build_interactive_prototype_prompt(idea: str, conversation_context: str = ""
     clean = str(idea or "").strip()
     if len(clean) < 12:
         raise ValueError("Descreva a ideia com pelo menos 12 caracteres.")
-    context = str(conversation_context or "").strip()[:1200]
+    context = str(conversation_context or "").strip()[:14000]
     return (
         "Você é o núcleo integrado de Pesquisa, Produto, UX, Arquitetura e Engenharia da Nexuscore. "
         "Converta a ideia original em um produto demonstrável, não em um painel genérico de métricas. "
         "O domínio é aberto: deduza o contexto a partir da ideia; não force trading nem reutilize templates de estoque, finanças ou qualquer outro domínio sem relação. "
         "Antes do código, defina objetivo, usuários, proposta de valor, módulos, regras de negócio, fluxos, estados, validações, exceções e critérios de sucesso coerentes com o domínio. "
         "O plano deve ser específico: explique decisões de arquitetura, etapas de execução em ordem, riscos, dependências reais e perguntas ainda não respondidas. "
-        "Não invente pesquisas, fontes consultadas, estatísticas, integrações, credenciais ou fatos. Quando pesquisa externa for necessária e não tiver sido feita, registre-a como pesquisa pendente com perguntas e fontes-alvo. "
+        "Não invente pesquisas, fontes consultadas, estatísticas, integrações, credenciais ou fatos. Quando houver um bloco PESQUISA EXTERNA REALIZADA no contexto, use apenas as evidências e URLs nele contidas, confira se são pertinentes ao domínio e registre fontes relevantes no plano; se não houver esse bloco, não alegue pesquisa concluída e registre-a como pendente quando necessária. "
         "Crie uma direção visual original e específica para a ideia e forneça visual_prompt em português ou inglês, descrevendo uma imagem ilustrativa conceitual sem texto, adequada para gerar uma peça visual coerente com o produto. "
         "Depois construa um protótipo HTML interativo: uma aplicação HTML completa e responsiva, com identidade visual própria, navegação interna se fizer sentido, componentes específicos do domínio, dados demonstrativos claramente identificados e JavaScript funcional. "
         "Os controles precisam produzir efeitos observáveis e coerentes com regras do domínio; não basta alterar números sem relação entre si. Inclua estados vazios, validação de entradas, feedback de ações, pelo menos um fluxo completo de ponta a ponta e visualizações úteis quando fizerem sentido. "

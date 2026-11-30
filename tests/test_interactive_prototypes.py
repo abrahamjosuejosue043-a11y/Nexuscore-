@@ -40,6 +40,7 @@ class InteractivePrototypeTests(unittest.TestCase):
         self.assertIn("HTML interativo", prompt)
         self.assertIn("não force trading", prompt)
         self.assertIn("visual_prompt", prompt)
+        self.assertIn("Não invente pesquisas", prompt)
         self.assertIn("IDEIA DO USUÁRIO", prompt)
 
     def test_normalize_prototype_adds_isolation_policy(self):

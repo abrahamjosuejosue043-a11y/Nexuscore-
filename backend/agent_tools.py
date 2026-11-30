@@ -12,6 +12,14 @@ SUPPORTED_GROQ_TOOLS = frozenset({"browser_search", "code_interpreter"})
 BUILTIN_TOOLS_MODEL = "openai/gpt-oss-120b"
 
 
+def external_research_tools(model: Optional[str] = None) -> list[dict[str, str]]:
+    """Returns the hosted browser-search tool only for a model that supports it."""
+    selected_model = (model or os.getenv("GROQ_MODEL", BUILTIN_TOOLS_MODEL)).strip()
+    if selected_model != BUILTIN_TOOLS_MODEL:
+        return []
+    return [{"type": "browser_search"}]
+
+
 def configured_groq_tools(
     raw: Optional[str] = None,
     model: Optional[str] = None,

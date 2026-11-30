@@ -2,7 +2,10 @@ import os
 import unittest
 from unittest.mock import patch
 
-from backend.agent_tools import agent_tools_status, configured_groq_tools
+from backend.agent_tools import (
+    BUILTIN_TOOLS_MODEL, agent_tools_status, configured_groq_tools,
+    external_research_tools,
+)
 
 
 class GroqAgentToolsTests(unittest.TestCase):
@@ -27,6 +30,13 @@ class GroqAgentToolsTests(unittest.TestCase):
             ),
             [],
         )
+
+    def test_external_research_is_available_only_for_supported_model(self):
+        self.assertEqual(
+            external_research_tools(BUILTIN_TOOLS_MODEL),
+            [{"type": "browser_search"}],
+        )
+        self.assertEqual(external_research_tools("qwen/qwen3.8-27b"), [])
 
     def test_status_does_not_expose_configuration_secrets(self):
         status = agent_tools_status(

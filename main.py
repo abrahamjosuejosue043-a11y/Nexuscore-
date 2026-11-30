@@ -508,6 +508,7 @@ async def chamar_ia_principal(
     reasoning_effort: str = "high",
     model_override: Optional[str] = None,
     max_completion_tokens: int = 8192,
+    allow_gemini: bool = True,
 ) -> tuple[str, str]:
     """Provider chain: OpenAI -> Groq -> Gemini, preserving image inputs."""
     errors: list[ProviderError] = []
@@ -542,7 +543,7 @@ async def chamar_ia_principal(
             errors.append(exc)
             logger.warning("Groq indisponível; acionando Gemini (status=%s).", exc.status_code)
 
-    if get_secret("GEMINI_API_KEY"):
+    if allow_gemini and get_secret("GEMINI_API_KEY"):
         try:
             answer, model = await chamar_gemini(
                 prompt,
@@ -669,6 +670,7 @@ async def chamar_provedor_simulacao(
             reasoning_effort=reasoning_effort,
             model_override=model_override,
             max_completion_tokens=max_completion_tokens,
+            allow_gemini=False,
         )
     except ProviderError as groq_error:
         if not get_secret("GEMINI_API_KEY"):

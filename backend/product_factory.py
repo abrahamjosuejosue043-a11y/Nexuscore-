@@ -113,10 +113,20 @@ def _object_list(value: Any, field: str, keys: tuple[str, ...],
 def normalize_product_blueprint(payload: Any) -> dict[str, Any]:
     """Validates and bounds a product blueprint before persistence or display."""
     if isinstance(payload, str):
+        raw_text = payload.strip()
         try:
-            payload = json.loads(payload)
-        except (TypeError, ValueError) as exc:
-            raise ValueError("A IA não retornou JSON válido para o blueprint.") from exc
+            payload = json.loads(raw_text)
+        except (TypeError, ValueError):
+            # Recupera respostas em texto simples que vieram cercadas por Markdown
+            # ou por uma frase introdutória; a validação abaixo continua obrigatória.
+            start = raw_text.find("{")
+            end = raw_text.rfind("}")
+            if start < 0 or end <= start:
+                raise ValueError("A IA não retornou JSON válido para o blueprint.")
+            try:
+                payload = json.loads(raw_text[start:end + 1])
+            except (TypeError, ValueError) as exc:
+                raise ValueError("A IA não retornou JSON válido para o blueprint.") from exc
     if not isinstance(payload, dict):
         raise ValueError("O blueprint precisa ser um objeto JSON.")
 

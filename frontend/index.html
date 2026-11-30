@@ -1011,6 +1011,20 @@ html,body{width:100%;height:100%;min-height:100%;overflow:hidden}
 
 /* Atividade permanece como monitor; criação manual de tarefas deixa de ser o fluxo principal. */
 #view-tarefas #manual-plan-panel,#view-tarefas #manual-task-panel{display:none!important}
+ 
+/* Acompanhamento simplificado: ações raras ficam recolhidas por padrão. */
+.task-advanced{margin-top:14px}
+.task-advanced-title{cursor:pointer;list-style:none;font-weight:700;color:var(--text);padding:4px 0}
+.task-advanced-title::-webkit-details-marker{display:none}
+.task-advanced-title::before{content:"＋";display:inline-block;margin-right:9px;color:var(--accent)}
+.task-advanced[open]>.task-advanced-title::before{content:"−"}
+.task-actions{margin-top:12px;border-top:1px solid var(--border);padding-top:10px}
+.task-actions>summary{cursor:pointer;list-style:none;font-weight:650;color:var(--muted);padding:7px 0}
+.task-actions>summary::-webkit-details-marker{display:none}
+.task-actions>summary::before{content:"＋";margin-right:8px;color:var(--accent)}
+.task-actions[open]>summary::before{content:"−"}
+.task-actions[open]>summary{color:var(--text)}
+@media(max-width:600px){.task-actions .grid2{grid-template-columns:1fr}.task-advanced{padding:14px}}
 </style>
 </head>
 <body>
@@ -1098,7 +1112,7 @@ html,body{width:100%;height:100%;min-height:100%;overflow:hidden}
 <section class="view" id="view-tarefas">
  <div class="view-head"><div><h2>Execução e acompanhamento</h2><p>Acompanhe o trabalho distribuído automaticamente pelo Nexuscore e os resultados de cada área.</p></div><button class="btn" id="load-tasks">Atualizar</button></div>
  <div class="notice">O Nexuscore distribui tarefas automaticamente. O executor de IA produz entregas textuais e valida os resultados antes de registrar a conclusão. Alterações de código, publicações, pagamentos e ações externas ficam bloqueadas até que as integrações e aprovações necessárias existam.</div><div id="execution-summary" class="status-grid" aria-live="polite"></div>
- <div class="panel" id="engineering-diagnosis-panel">
+ <details class="panel task-advanced"><summary class="task-advanced-title">Ferramentas técnicas avançadas · abrir somente quando necessário</summary>\n <div class="panel" id="engineering-diagnosis-panel">
   <h3>Diagnóstico técnico da Engenharia</h3>
   <p class="muted">A IA consulta arquivos permitidos do repositório e apresenta evidências, hipótese de causa, plano de correção e testes recomendados. Esta etapa não altera código nem executa testes.</p>
   <div class="field"><label for="engineering-objective">Problema ou objetivo técnico</label><textarea id="engineering-objective" maxlength="8000" placeholder="Descreva o comportamento observado, erro, resultado esperado e contexto..."></textarea></div>
@@ -1121,16 +1135,16 @@ html,body{width:100%;height:100%;min-height:100%;overflow:hidden}
    <div id="engineering-proposal-queue-status" class="hint" role="status" aria-live="polite"></div>
    <div id="engineering-proposal-queue" class="list"><div class="empty">Entre na sessão administrativa para consultar propostas.</div></div>
   </div>
- <div class="panel" id="manual-plan-panel">
+ </details>\n <div class="panel" id="manual-plan-panel">
   <h3>Gerar plano com a Diretoria</h3>
   <div class="field"><label for="plan-project">Projeto</label><select id="plan-project"><option value="">Carregando projetos...</option></select></div>
   <div class="field"><label for="plan-objective">Objetivo e contexto</label><textarea id="plan-objective" maxlength="8000" placeholder="Descreva o que deseja alcançar, restrições, prazo e resultado esperado..."></textarea></div>
   <div class="actions"><button class="btn primary" id="generate-plan">Gerar plano para revisão</button></div>
   <div id="plan-generate-status" class="hint" aria-live="polite"></div>
  </div>
- <div class="view-head" style="margin-top:22px"><div><h2 style="font-size:17px">Planos e automações</h2><p>Registro das distribuições realizadas pelo Nexuscore.</p></div><button class="btn" id="load-plans">Atualizar planos</button></div>
+ <details class="panel task-advanced"><summary class="task-advanced-title">Histórico de planos e automações</summary>\n <div class="view-head" style="margin-top:22px"><div><h2 style="font-size:17px">Planos e automações</h2><p>Registro das distribuições realizadas pelo Nexuscore.</p></div><button class="btn" id="load-plans">Atualizar planos</button></div>
  <div id="plan-list" class="list"><div class="empty">Carregando planos...</div></div>
- <div class="panel" id="manual-task-panel">
+ </details>\n <div class="panel" id="manual-task-panel">
   <h3>Encaminhar tarefa manualmente</h3>
   <div class="field"><label for="task-title">Título da tarefa</label><input id="task-title" maxlength="160" placeholder="Ex.: Revisar fluxo de cadastro"></div>
   <div class="field"><label for="task-description">Descrição e resultado esperado</label><textarea id="task-description" maxlength="8000" placeholder="Explique o que precisa ser feito, contexto, critérios de aceitação e restrições..."></textarea></div>
@@ -1895,7 +1909,10 @@ async function loadTasks(){
    const title=document.createElement("strong");title.textContent="#"+task.id+" · "+(task.title||"Tarefa sem título");
    const description=document.createElement("p");description.textContent=task.description||"";
    const meta=document.createElement("small");
-   meta.textContent=taskDepartmentLabel(task.assigned_department)+(task.project_id?" · Projeto #"+task.project_id:"")+(task.plan_id?" · Plano #"+task.plan_id:"")+" · Prioridade "+(task.priority||"média")+" · Criada "+formatConversationDate(task.created_at);
+   meta.textContent=taskDepartmentLabel(task.assigned_department)+" · "+taskStatusLabel(task.status||"pendente")+(task.project_id?" · Projeto #"+task.project_id:"")+" · "+formatConversationDate(task.created_at);
+   const taskActions=document.createElement("details");taskActions.className="task-actions";
+   const taskActionsSummary=document.createElement("summary");taskActionsSummary.textContent=task.status==="em_revisao"?"Revisão necessária · abrir ações":"Ações e histórico";
+   taskActions.appendChild(taskActionsSummary);
    const controls=document.createElement("div");controls.className="grid2";controls.style.marginTop="10px";
    const statusWrap=document.createElement("div");statusWrap.className="field";
    const statusLabel=document.createElement("label");statusLabel.textContent="Andamento";
@@ -1924,7 +1941,7 @@ async function loadTasks(){
      await loadTasks();
     }catch(error){alert(error.message);save.disabled=false;save.textContent="Salvar atualização";}
    });
-   card.append(title,description,meta,controls,saved,save);
+   taskActions.append(controls,saved,save);
    if(task.project_id&&task.status==="em_revisao"){
     const validate=document.createElement("button");validate.type="button";validate.className="btn primary";validate.textContent="Registrar validação da Diretoria";validate.style.marginTop="8px";
     validate.addEventListener("click",async()=>{
@@ -1933,7 +1950,7 @@ async function loadTasks(){
      try{await api("/api/tarefas/"+task.id+"/validar",{method:"POST",body:JSON.stringify({})});await loadTasks();}
      catch(error){alert(error.message);validate.disabled=false;validate.textContent="Registrar validação da Diretoria";}
     });
-    card.appendChild(validate);
+    taskActions.appendChild(validate);
    }
    const historyButton=document.createElement("button");historyButton.type="button";historyButton.className="btn";historyButton.textContent="Ver histórico";historyButton.style.marginTop="8px";
    const historyPanel=document.createElement("div");historyPanel.className="task-history";historyPanel.hidden=true;
@@ -1963,7 +1980,8 @@ async function loadTasks(){
      historyPanel.replaceChildren();const notice=document.createElement("p");notice.className="notice error";notice.textContent="Não foi possível carregar o histórico: "+error.message;historyPanel.appendChild(notice);historyPanel.hidden=false;
     }finally{historyButton.disabled=false;if(!historyLoaded)historyButton.textContent="Tentar novamente";}
    });
-   card.append(historyButton,historyPanel);
+   taskActions.append(historyButton,historyPanel);
+   card.append(title,description,meta,taskActions);
    box.appendChild(card);
   });
  }catch(error){

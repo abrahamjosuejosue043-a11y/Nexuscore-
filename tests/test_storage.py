@@ -29,6 +29,23 @@ class StorageTests(unittest.TestCase):
         items = self.storage.messages(10)
         self.assertTrue(any(item["content"] == "Teste de persistência" for item in items))
 
+    def test_project_creation_also_creates_a_linked_primary_conversation(self):
+        project_id = self.storage.save_project(
+            "Projeto com conversa", "Descrição do projeto aguardando aprovação."
+        )
+        conversation_id = "project-primary-thread"
+        session = self.storage.ensure_project_conversation(
+            conversation_id, project_id, "Projeto · Projeto com conversa"
+        )
+        self.assertIsNotNone(session)
+        self.assertEqual(session["project_id"], project_id)
+        self.assertEqual(session["agent"], "geral")
+        listed = next(
+            item for item in self.storage.list_conversations(200)
+            if item["id"] == conversation_id
+        )
+        self.assertEqual(listed["project_id"], project_id)
+
     def test_save_and_download_artifact(self):
         artifact_id = self.storage.save_artifact("Relatório", "relatorio.txt", "txt", "text/plain", b"conteudo")
         item = self.storage.artifact(artifact_id)
@@ -40,6 +57,15 @@ class StorageTests(unittest.TestCase):
         items = self.storage.artifacts(10)
         self.assertTrue(any(item["filename"] == "arquivo.md" for item in items))
         self.assertNotIn("content", items[0])
+
+    def test_delete_artifact_removes_file_from_gallery_and_download_lookup(self):
+        artifact_id = self.storage.save_artifact(
+            "Imagem removível", "imagem.png", "png", "image/png", b"\x89PNG"
+        )
+        self.assertIsNotNone(self.storage.artifact(artifact_id))
+        self.assertTrue(self.storage.delete_artifact(artifact_id))
+        self.assertIsNone(self.storage.artifact(artifact_id))
+        self.assertFalse(self.storage.delete_artifact(artifact_id))
 
     def test_save_and_read_idea(self):
         idea_id = self.storage.save_idea("Ideia de teste", "Resumo de teste", "alta")
@@ -96,6 +122,19 @@ class StorageTests(unittest.TestCase):
             [item["content"] for item in items],
             [f"Mensagem {index}" for index in range(4, 12)],
         )
+
+    def test_conversation_search_matches_title_project_id_and_message_content(self):
+        conversation_id = "conversation-search-check"
+        project_id = self._approved_project("Pesquisa Nexuscore", "Projeto de pesquisa")
+        self.storage.ensure_conversation(conversation_id, "Conversa de análise", "geral")
+        self.storage.set_conversation_project(conversation_id, project_id)
+        self.storage.save_message(
+            "user", "geral", "Quero comparar tendências do mercado solar.",
+            conversation_id=conversation_id,
+        )
+        self.assertTrue(any(x["id"] == conversation_id for x in self.storage.list_conversations(100, query="mercado solar")))
+        self.assertTrue(any(x["id"] == conversation_id for x in self.storage.list_conversations(100, query=str(project_id))))
+        self.assertTrue(any(x["id"] == conversation_id for x in self.storage.list_conversations(100, query="análise")))
 
     def test_chat_conversation_groups_messages_and_can_be_renamed(self):
         conversation_id = "thread-test-001"

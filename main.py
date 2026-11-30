@@ -786,7 +786,12 @@ def should_auto_research(text: str, images: Optional[list[str]] = None) -> bool:
         r"dados atuais|dados de mercado|fontes confiaveis|segundo pesquisas|"
         r"taxa selic|inflacao|cotacao|preco atual|legislacao|regulamentacao|"
         r"concorrentes|benchmark|mercado brasileiro|problemas operacionais|"
-        r"desafios das empresas|principais problemas das empresas)\b", normalized,
+        r"desafios das empresas|principais problemas das empresas|"
+        r"instagram|tiktok|facebook|twitter|reddit|youtube|redes sociais|"
+        r"comentarios|avaliacoes|reviews|reputacao digital|sentimento do publico|"
+        r"participacao de mercado|market share|ranking|mais vendidos|mais populares|"
+        r"melhor ferramenta|melhor plataforma|plataformas de ia|lideres do mercado|"
+        r"sites oficiais|fontes online|pesquisa online|na internet|na web)\b", normalized,
     ))
     return explicit or current_or_evidence
 
@@ -1801,9 +1806,14 @@ async def orquestrador(
             research_prompt = (
                 "Pesquise na web somente informações necessárias para responder à pergunta. "
                 "Priorize fontes primárias, órgãos oficiais, pesquisas originais e publicações reconhecidas. "
-                "Use dados recentes quando o assunto exigir atualidade. Registre a data, o dado exato, "
-                "o que a fonte realmente comprova e o link. Se não encontrar evidência suficiente, diga isso. "
-                "Produza notas factuais objetivas para uma síntese posterior.\n\nPERGUNTA DO USUÁRIO:\n"
+                "Use dados recentes quando o assunto exigir atualidade. Consulte fontes primárias, sites oficiais, "
+                "documentação técnica e publicações confiáveis. Quando a pergunta envolver opinião pública, marcas, "
+                "produtos ou tendências digitais, inclua conteúdo público relevante de redes sociais e comunidades "
+                "como evidência de percepção, nunca como prova isolada de fatos. Tente confirmar afirmações "
+                "centrais em pelo menos duas fontes independentes quando disponíveis, compare divergências, "
+                "registre data, dado exato, o que cada fonte realmente comprova e o link. Diferencie fato, opinião, "
+                "estimativa e hipótese. Se não encontrar evidência suficiente, diga isso. Produza notas factuais "
+                "objetivas para uma síntese posterior.\n\nPERGUNTA DO USUÁRIO:\n"
                 + text[:6000]
             )
             research_text, research_model, research_provider, research_sources = await pesquisar_externamente(research_prompt)
@@ -2076,7 +2086,8 @@ async def saude():
         "modelo_principal": (OPENAI_MODEL if get_secret("OPENAI_API_KEY") else (GROQ_MODEL if get_secret("GROQ_API_KEY") else (os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash").strip() if get_secret("GEMINI_API_KEY") else None))),
         "modelo_groq_fallback": GROQ_MODEL,
         "modelo_gemini_chat": os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash").strip(),
-        "modelo_vision": (OPENAI_MODEL if get_secret("OPENAI_API_KEY") else (GROQ_VISION_MODEL if get_secret("GROQ_API_KEY") else (os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash").strip() if get_secret("GEMINI_API_KEY") else None))),
+        "provedor_vision": ("gemini" if get_secret("GEMINI_API_KEY") else ("openai" if get_secret("OPENAI_API_KEY") else ("groq" if get_secret("GROQ_API_KEY") else None))),
+        "modelo_vision": (os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash").strip() if get_secret("GEMINI_API_KEY") else (OPENAI_MODEL if get_secret("OPENAI_API_KEY") else (GROQ_VISION_MODEL if get_secret("GROQ_API_KEY") else None))),
         "geracao_visual": image_generation_status(),
         "modelo_groq_confirmado_por_resposta": False,
         "execucao_automatica": {
@@ -2360,7 +2371,7 @@ async def diagnostico(x_admin_token: Optional[str] = Header(default=None)):
             "GROQ_MODEL": GROQ_MODEL,
             "GROQ_VISION_MODEL": GROQ_VISION_MODEL,
             "FERRAMENTAS_AGENTE": agent_tools_status(model=GROQ_MODEL),
-            "PROVEDOR_PRINCIPAL": "Groq",
+            "PROVEDOR_PRINCIPAL": ("OpenAI" if get_secret("OPENAI_API_KEY") else ("Groq" if get_secret("GROQ_API_KEY") else ("Gemini" if get_secret("GEMINI_API_KEY") else "Não configurado"))),
             "GERACAO_VISUAL": image_generation_status(),
         },
         "observacao": (
@@ -2373,9 +2384,13 @@ async def diagnostico(x_admin_token: Optional[str] = Header(default=None)):
 
 
 @app.get("/api/conversas")
-async def listar_conversas(limit: int = 100, x_admin_token: Optional[str] = Header(default=None)):
+async def listar_conversas(
+    limit: int = 100,
+    q: Optional[str] = None,
+    x_admin_token: Optional[str] = Header(default=None),
+):
     require_admin_token(x_admin_token)
-    return {"items": storage.list_conversations(limit)}
+    return {"items": storage.list_conversations(limit, query=q)}
 
 
 @app.delete("/api/conversas/{conversa_id}/mensagens")
@@ -2786,7 +2801,18 @@ async def criar_projeto(request: dict, x_admin_token: Optional[str] = Header(def
     if not titulo or not resumo:
         raise HTTPException(status_code=422, detail="Informe nome e descrição do projeto.")
     project_id = storage.save_project(titulo[:200], resumo[:10000])
-    return {"id": project_id, "status": "aguardando_aprovacao"}
+    conversation_id = str(uuid.uuid4())
+    session = storage.ensure_project_conversation(
+        conversation_id, project_id, f"Projeto · {titulo[:80]}"
+    )
+    if not session:
+        raise HTTPException(status_code=500, detail="O projeto foi criado, mas sua conversa principal não pôde ser registrada.")
+    return {
+        "id": project_id,
+        "status": "aguardando_aprovacao",
+        "conversa_id": conversation_id,
+        "conversa_titulo": session["title"],
+    }
 
 
 
@@ -3224,6 +3250,14 @@ async def gerar_arquivo(request: ArtifactRequest, x_admin_token: Optional[str] =
         content = buffer.getvalue()
     artifact_id = storage.save_artifact(titulo, filename, formato, mime_types[formato], content)
     return {"id": artifact_id, "titulo": titulo, "filename": filename, "formato": formato, "modelo": model, "bytes": len(content), "status": "criado"}
+
+
+@app.delete("/api/arquivos/{artifact_id}")
+async def excluir_arquivo(artifact_id: int, x_admin_token: Optional[str] = Header(default=None)):
+    require_admin_token(x_admin_token)
+    if not storage.delete_artifact(artifact_id):
+        raise HTTPException(status_code=404, detail="Arquivo não encontrado.")
+    return {"id": artifact_id, "status": "excluido"}
 
 
 @app.get("/api/arquivos/{artifact_id}/download")

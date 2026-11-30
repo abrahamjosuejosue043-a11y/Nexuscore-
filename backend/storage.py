@@ -430,6 +430,23 @@ def ensure_conversation(conversation_id, title, agent):
     return dict(row) if row else None
 
 
+def ensure_project_conversation(conversation_id, project_id, title):
+    """Cria a conversa principal do projeto e mantém o vínculo mesmo na fila de aprovação."""
+    with connection() as db:
+        project = db.execute("SELECT id FROM projects WHERE id=?", (int(project_id),)).fetchone()
+        if not project:
+            return None
+        db.execute(
+            """INSERT INTO chat_sessions(id,title,agent,project_id) VALUES(?,?,?,?)
+               ON CONFLICT(id) DO NOTHING""",
+            (str(conversation_id), str(title)[:100] or "Projeto", "geral", int(project_id)),
+        )
+        row = db.execute(
+            "SELECT * FROM chat_sessions WHERE id=?", (str(conversation_id),)
+        ).fetchone()
+    return dict(row) if row else None
+
+
 def set_conversation_project(conversation_id, project_id):
     """Associa ou desassocia explicitamente uma conversa a um projeto existente."""
     value = int(project_id) if project_id is not None else None
@@ -468,17 +485,32 @@ def messages(limit=50):
     return [dict(row) for row in reversed(rows)]
 
 
-def list_conversations(limit=100):
+def list_conversations(limit=100, query=None):
+    search = str(query or "").strip()
+    where = ""
+    params = []
+    if search:
+        pattern = f"%{search}%"
+        where = """WHERE LOWER(s.title) LIKE LOWER(?)
+                   OR CAST(s.project_id AS TEXT) LIKE ?
+                   OR EXISTS (
+                       SELECT 1 FROM conversations searchable
+                       WHERE searchable.conversation_id=s.id
+                         AND LOWER(searchable.content) LIKE LOWER(?)
+                   )"""
+        params.extend([pattern, pattern, pattern])
+    params.append(max(1, min(int(limit), 200)))
     with connection() as db:
         rows = db.execute(
             """SELECT s.id, s.title, s.agent, s.project_id, s.created_at, s.updated_at,
                       COUNT(m.id) AS message_count
                FROM chat_sessions s
                LEFT JOIN conversations m ON m.conversation_id=s.id
+               """ + where + """
                GROUP BY s.id, s.title, s.agent, s.project_id, s.created_at, s.updated_at
                ORDER BY s.updated_at DESC
                LIMIT ?""",
-            (max(1, min(int(limit), 200)),),
+            tuple(params),
         ).fetchall()
     return [dict(row) for row in rows]
 
@@ -1411,6 +1443,13 @@ def artifact(artifact_id):
     with connection() as db:
         row = db.execute("SELECT * FROM artifacts WHERE id=?", (int(artifact_id),)).fetchone()
     return dict(row) if row else None
+
+
+def delete_artifact(artifact_id):
+    """Remove permanentemente um arquivo armazenado e retorna se havia registro."""
+    with connection() as db:
+        cur = db.execute("DELETE FROM artifacts WHERE id=?", (int(artifact_id),))
+        return cur.rowcount > 0
 
 
 def save_engineering_proposal(objective, summary, diff, sources_json, tests_json, risks_json, model=""):

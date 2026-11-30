@@ -1163,6 +1163,56 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;le
 @media(prefers-reduced-motion:reduce){
  .nav button,.btn,.welcome-prompts button{transition:none!important}
 }
+
+/* Nexuscore mobile workspace refinement — readable, calm, touch-first. */
+:root{--reader-scale:1}
+body{font-size:calc(15px * var(--reader-scale))}
+.chat{scroll-behavior:smooth}
+.chat-shell{border:1px solid #dce5ec;border-radius:20px;box-shadow:0 10px 32px rgba(24,43,67,.055);overflow:hidden}
+.chat-toolbar{background:rgba(255,255,255,.96);backdrop-filter:blur(14px);border-bottom:1px solid #e7edf2}
+#view-geral .chat{background:linear-gradient(180deg,#fbfcfd 0%,#f7f9fb 100%);padding:clamp(14px,3vw,30px)}
+#view-geral .welcome{max-width:620px;border-radius:22px;padding:clamp(22px,4vw,36px);box-shadow:0 14px 40px rgba(25,45,70,.045)}
+#view-geral .welcome h3{font-size:clamp(20px,3vw,26px);line-height:1.25}
+#view-geral .composer{background:#fff;border:1px solid #dfe7ed;border-radius:18px;margin:12px;box-shadow:0 8px 28px rgba(20,40,62,.07);padding:12px}
+#view-geral .composer>textarea{font-size:calc(15px * var(--reader-scale));line-height:1.55}
+.bubble{font-size:calc(15px * var(--reader-scale));line-height:1.75;max-width:min(880px,94%)}
+.bubble.assistant{background:transparent;border:0;box-shadow:none;padding:8px 2px;color:#25364b}
+.bubble.assistant p{margin:0 0 12px}
+.bubble.assistant h3,.bubble.assistant h4{color:#19364a;line-height:1.35}
+.gallery-card{position:relative;border-radius:16px;box-shadow:0 4px 16px rgba(22,40,60,.05)}
+.gallery-thumb{height:180px}
+.gallery-card .gallery-delete{display:flex;align-items:center;justify-content:center;position:absolute;top:8px;right:8px;width:34px;height:34px;border:1px solid rgba(255,255,255,.8);border-radius:11px;background:rgba(22,32,48,.82);color:white;font-size:17px;cursor:pointer}
+.gallery-card .gallery-delete:hover{background:#a52d38}
+.gallery-card .gallery-delete:disabled{opacity:.55;cursor:wait}
+.accessibility-controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.accessibility-controls button,.accessibility-controls select{min-height:40px;border:1px solid var(--line-strong);border-radius:10px;background:#fff;color:var(--text);padding:7px 11px}
+.reader-toolbar{gap:5px;flex:0 0 auto}
+.reader-toolbar button{min-height:32px;padding:5px 8px;font-size:11px}
+.reader-toolbar select{min-height:32px;max-width:112px;padding:4px 7px;font-size:10px}
+.reader-toolbar .reader-scale-label{font-size:9px;color:var(--muted);min-width:28px;text-align:center}
+@media(max-width:600px){.chat-toolbar{flex-wrap:wrap}.reader-toolbar{margin-left:auto}}
+@media(max-width:600px){.reader-toolbar select{max-width:82px}.reader-toolbar button{min-width:30px;padding:4px 6px}}
+.sidebar-recent{display:grid;gap:8px;margin:14px 2px 12px;padding-top:13px;border-top:1px solid var(--line)}
+.sidebar-recent-head{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:11px;padding:0 5px}
+.sidebar-recent-head button{width:30px;height:30px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--accent);font-size:18px}
+#sidebar-chat-search,.history-search-row input{width:100%;min-width:0;min-height:40px;border:1px solid var(--line-strong);border-radius:10px;background:#fff;padding:9px 11px;color:var(--text);font:inherit;font-size:12px}
+#sidebar-recent-list{display:grid;gap:4px;max-height:34vh;overflow:auto}
+.sidebar-recent-item{display:grid;gap:2px;width:100%;text-align:left;padding:9px 10px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--text)}
+.sidebar-recent-item:hover{background:#f0f6f5;border-color:#dcebe7}
+.sidebar-recent-item strong{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sidebar-recent-item small{font-size:9px;color:var(--muted)}
+.history-search-row{display:flex;gap:8px;margin:12px 0}
+.history-search-row .btn{flex:0 0 auto}
+@media(max-width:600px){.sidebar-recent{margin-top:10px}#sidebar-recent-list{max-height:28vh}.history-search-row input{font-size:16px}}
+@media(max-width:600px){
+ .chat-shell{border-radius:0;border-left:0;border-right:0}
+ #view-geral .chat{padding:12px 12px 18px}
+ #view-geral .composer{margin:8px;border-radius:16px;padding:9px}
+ .gallery-thumb{height:132px}
+ .bubble{max-width:100%}
+}
+@media(prefers-reduced-motion:reduce){.chat{scroll-behavior:auto}}
+
 </style>
 </head>
 <body>
@@ -1186,14 +1236,19 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;le
   <button data-view="historico"><span class="ico">◴</span>Conversas</button>
   <button data-view="config"><span class="ico">⚙</span>Acesso e sistema</button>
  </nav>
+ <section class="sidebar-recent" aria-label="Conversas recentes">
+  <div class="sidebar-recent-head"><strong>Conversas recentes</strong><button type="button" id="sidebar-new-chat" aria-label="Nova conversa">＋</button></div>
+  <input id="sidebar-chat-search" type="search" placeholder="Buscar conversas..." aria-label="Buscar conversas recentes">
+  <div id="sidebar-recent-list"><div class="empty">Entre para ver o histórico.</div></div>
+ </section>
  <div class="side-foot">Nexuscore AI · Ambiente de produção<br>Os recursos externos dependem das credenciais configuradas.</div>
 </aside>
 <main class="workspace">
 <section class="view" id="view-dashboard"><div class="dashboard-head"><div><div class="eyebrow">Gestão executiva</div><h2>Painel do CEO</h2><p id="dashboard-date">Visão consolidada da Ignova XR e do Nexuscore</p></div><button class="btn" id="refresh-dashboard">Atualizar painel</button></div><div class="dashboard-grid"><div class="metric-card"><small>Conversas</small><strong id="metric-messages">—</strong><span>Assuntos organizados</span></div><div class="metric-card"><small>Projetos ativos</small><strong id="metric-projects">—</strong><span>Em acompanhamento</span></div><div class="metric-card"><small>Ideias</small><strong id="metric-ideas">—</strong><span>Banco de ideias</span></div><div class="metric-card"><small>Plataforma</small><strong id="metric-health">—</strong><span id="metric-provider">Verificando</span></div></div><div class="panel"><h3>Seus agentes</h3><p class="muted">Acesse cada área de trabalho.</p><div class="agent-cards"><div class="agent-card" data-open-view="diretoria"><strong>Diretoria</strong><p>Estratégia, prioridades e decisões.</p><span>Abrir agente →</span></div><div class="agent-card" data-open-view="programacao"><strong>Engenharia</strong><p>Programação e validação técnica.</p><span>Abrir agente →</span></div><div class="agent-card" data-open-view="publicidade"><strong>Marketing</strong><p>Marca, campanhas e crescimento.</p><span>Abrir agente →</span></div></div></div><div class="panel ceo-management-panel"><h3>Gestão do CEO</h3><p class="muted">Acesse projetos, execução, memória, relatórios e configurações em um único lugar.</p><div class="quick-actions ceo-management-actions"><button data-open-view="projeto">Projetos e aprovações</button><button data-open-view="tarefas">Execução e departamentos</button><button data-open-view="historico">Conversas e histórico</button><button data-open-view="memoria">Memória compartilhada</button><button data-open-view="ideias">Banco de ideias</button><button data-open-view="arquivos">Relatórios e arquivos</button><button data-open-view="email">Central de e-mail</button><button data-open-view="config">Conexões e integrações</button></div></div><div class="dashboard-columns"><div class="panel"><h3>Acesso rápido</h3><div class="quick-actions"><button data-open-view="geral">Conversar com Nexuscore</button><button data-open-view="projeto">Projetos</button><button data-open-view="ideias">Registrar ideia</button><button data-open-view="historico">Histórico</button></div></div><div class="panel"><h3>Atividade recente</h3><div id="dashboard-activity" class="list"><div class="empty">Carregando...</div></div></div></div></section><section class="view active" id="view-geral">
  <div class="view-head"><div><h2>Converse com o Nexuscore</h2><p>Descreva o resultado que deseja. O Nexuscore entende o objetivo, coordena Engenharia e Marketing e acompanha as entregas.</p></div><span class="tag">Agente central</span></div>
- <div class="chat-shell"><div class="chat-toolbar"><div class="agent-meta"><div class="agent-avatar">N</div><div><strong>Nexuscore · Assistente central</strong><small>Um único ponto de entrada para todos os departamentos</small></div></div><button class="btn" data-new-chat="geral" type="button">Nova conversa</button></div>
- <div class="chat" id="chat-geral"><div class="welcome"><div class="welcome-icon">◈</div><h3>Transforme uma ideia em resultado.</h3><div>Descreva o que deseja construir, analisar ou resolver. O Nexuscore deverá interpretar o objetivo, planejar o trabalho e entregar a solução adequada.</div><div class="welcome-prompts"><button type="button" data-prompt="Tenho uma ideia de produto. Analise o problema, os usuários, as funcionalidades e transforme-a em um plano de execução detalhado.">Transformar ideia em plano</button><button type="button" data-prompt="Crie uma aplicação HTML interativa e funcional para esta ideia: [descreva aqui]. Entregue uma experiência completa e específica do domínio.">Criar simulação interativa</button><button type="button" data-prompt="Pesquise fontes externas atuais sobre este tema, compare as evidências e apresente uma análise com links das fontes: [tema]." data-research="true">Pesquisar fontes externas</button></div></div></div>
- <form class="composer" data-chat="geral"><textarea id="texto-geral" rows="1" placeholder="Descreva o resultado que você quer alcançar..." aria-label="Mensagem para o Nexuscore"></textarea><button class="send" type="submit">Enviar ↗</button></form><div class="hint">Enter envia · Shift + Enter cria uma nova linha</div></div>
+ <div class="chat-shell"><div class="chat-toolbar"><div class="agent-meta"><div class="agent-avatar">N</div><div><strong>Nexuscore · Assistente central</strong><small>Um único ponto de entrada para todos os departamentos</small></div></div><div class="reader-toolbar accessibility-controls" aria-label="Leitura"><button type="button" id="font-smaller" aria-label="Diminuir fonte">A−</button><button type="button" id="font-larger" aria-label="Aumentar fonte">A+</button><select id="font-family" aria-label="Família da fonte"><option value="system">Sistema</option><option value="arial">Arial</option><option value="verdana">Verdana</option><option value="georgia">Georgia</option></select><button type="button" id="font-reset" title="Restaurar leitura padrão" aria-label="Restaurar leitura padrão">↺</button><span id="font-status" class="reader-scale-label" aria-live="polite">100%</span></div><button class="btn" data-new-chat="geral" type="button">Nova conversa</button></div>
+ <div class="chat" id="chat-geral"><div class="welcome"><div class="welcome-icon">◈</div><h3>Transforme uma ideia em resultado.</h3><div>Descreva o que deseja construir, analisar ou resolver. O Nexuscore deverá interpretar o objetivo, planejar o trabalho e entregar a solução adequada.</div><div class="welcome-prompts"><button type="button" data-prompt="Tenho uma ideia de produto. Analise o problema, os usuários, as funcionalidades e transforme-a em um plano de execução detalhado.">Transformar ideia em plano</button><button type="button" data-prompt="Crie uma aplicação HTML interativa e funcional para esta ideia: [descreva aqui]. Entregue uma experiência completa e específica do domínio.">Criar simulação interativa</button></div></div></div>
+ <form class="composer" data-chat="geral"><textarea id="texto-geral" rows="1" placeholder="Descreva o resultado que você quer alcançar..." aria-label="Mensagem para o Nexuscore"></textarea><button class="send" type="submit">Enviar ↗</button></form><div class="hint">Pesquisa externa automática quando o assunto exige dados atuais ou fontes verificáveis · Enter envia · Shift + Enter cria uma nova linha</div></div>
 </section>
 <section class="view" id="view-diretoria">
  <div class="view-head"><div><h2>Diretoria</h2><p>Estratégia, prioridades, riscos e decisões.</p></div><span class="tag">Agente executivo</span></div>
@@ -1298,7 +1353,8 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;le
 </section>
 <section class="view" id="view-historico">
  <div class="view-head"><div><h2>Conversas</h2><p>Cada assunto tem seu próprio histórico, título e agente responsável.</p></div><div class="actions"><button class="btn" id="new-conversation">Nova conversa</button><button class="btn" id="load-history">Atualizar</button></div></div>
- <div class="notice">Você pode abrir, renomear ou limpar as mensagens de uma conversa mantendo o registro. Excluir remove a conversa e suas mensagens; tarefas e planos relacionados são preservados, mas deixam de apontar para a conversa excluída.</div>
+ <div class="notice">Projetos criados também recebem uma conversa principal. Pesquise pelo título, conteúdo das mensagens ou número do projeto para retomar o contexto.</div>
+ <div class="history-search-row"><input id="history-search" type="search" placeholder="Buscar em títulos, mensagens e projetos..." aria-label="Buscar conversas"><button class="btn primary" id="search-history" type="button">Buscar</button></div>
  <div id="history-result" class="list"><div class="empty">Informe o token administrativo em Conexões para consultar suas conversas.</div></div>
 </section>
 <section class="view" id="view-memoria">
@@ -1342,6 +1398,22 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;le
 <script>
 const $=id=>document.getElementById(id);
 const CHAT_TYPES=["geral","diretoria","programacao","publicidade"];
+function applyReadingPreferences(){
+ let scale=1,family="system";
+ try{scale=Number(localStorage.getItem("nexuscore_font_scale")||1);family=localStorage.getItem("nexuscore_font_family")||"system";}catch(e){}
+ scale=Math.max(.9,Math.min(1.2,Number.isFinite(scale)?scale:1));
+ const stacks={system:'Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',arial:'Arial,Helvetica,sans-serif',verdana:'Verdana,Geneva,sans-serif',georgia:'Georgia,"Times New Roman",serif'};
+ document.documentElement.style.setProperty("--reader-scale",String(scale));
+ document.body.style.fontFamily=stacks[family]||stacks.system;
+ const select=$("font-family");if(select)select.value=family;
+ const status=$("font-status");if(status)status.textContent=Math.round(scale*100)+"%";
+}
+$("font-smaller")?.addEventListener("click",()=>{let n=1;try{n=Number(localStorage.getItem("nexuscore_font_scale")||1);}catch(e){}n=Math.max(.9,Math.round((n-.05)*100)/100);try{localStorage.setItem("nexuscore_font_scale",String(n));}catch(e){}applyReadingPreferences();});
+$("font-larger")?.addEventListener("click",()=>{let n=1;try{n=Number(localStorage.getItem("nexuscore_font_scale")||1);}catch(e){}n=Math.min(1.2,Math.round((n+.05)*100)/100);try{localStorage.setItem("nexuscore_font_scale",String(n));}catch(e){}applyReadingPreferences();});
+$("font-family")?.addEventListener("change",event=>{try{localStorage.setItem("nexuscore_font_family",event.target.value);}catch(e){}applyReadingPreferences();});
+$("font-reset")?.addEventListener("click",()=>{try{localStorage.removeItem("nexuscore_font_scale");localStorage.removeItem("nexuscore_font_family");}catch(e){}applyReadingPreferences();});
+applyReadingPreferences();
+
 const activeConversationIds={};
 const selectedProjectIds={};
 function getSelectedProject(type){return selectedProjectIds[type]??"";}
@@ -1375,7 +1447,7 @@ function safe(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;
 
 const AGENT_VOICE_PROFILE={geral:{pitch:1.02,rate:1.0},diretoria:{pitch:0.88,rate:0.94},programacao:{pitch:1.08,rate:0.98},publicidade:{pitch:1.18,rate:1.04}};
 let selectedMediaByForm={};
-function addComposerTools(){document.querySelectorAll("form.composer[data-chat]").forEach(form=>{if(form.querySelector(".composer-tools"))return;const type=form.dataset.chat,tools=document.createElement("div");tools.className="composer-tools";const projectSelect=document.createElement("select");projectSelect.className="project-context-select";projectSelect.title="Vincular esta conversa a um projeto";projectSelect.setAttribute("aria-label","Projeto desta conversa");projectSelect.style.maxWidth="210px";projectSelect.style.marginRight="8px";projectSelect.innerHTML='<option value="">Sem projeto vinculado</option>';projectSelect.value=getSelectedProject(type);projectSelect.addEventListener("change",async()=>{const previous=getSelectedProject(type),next=projectSelect.value;setSelectedProject(type,next);const conversationId=getActiveConversation(type);if(conversationId){try{await api("/api/conversas/"+encodeURIComponent(conversationId)+"/projeto",{method:"PATCH",body:JSON.stringify({project_id:next?Number(next):null})});}catch(error){setSelectedProject(type,previous);projectSelect.value=previous;alert("Não foi possível alterar o projeto desta conversa: "+error.message);}}});tools.appendChild(projectSelect);const icon=(name)=>({gallery:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>',camera:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3.5"/></svg>',mic:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg>',search:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>',voice:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l5 4V6l-5 4H3Z"/><path d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/></svg>'})[name];const make=(label,title,name,fn)=>{const b=document.createElement("button");b.type="button";b.className="btn tool-btn";b.title=title;b.setAttribute("aria-label",title);b.innerHTML=icon(name)+'<span>'+label+'</span>';b.addEventListener("click",fn);tools.appendChild(b);return b;};const gallery=document.createElement("input");gallery.type="file";gallery.accept="image/*";gallery.multiple=true;gallery.hidden=true;const camera=document.createElement("input");camera.type="file";camera.accept="image/*";camera.capture="environment";camera.hidden=true;form.append(gallery,camera);make("Galeria","Escolher fotos e imagens","gallery",()=>gallery.click());make("Câmera","Abrir a câmera do celular","camera",()=>camera.click());const mic=make("Áudio","Iniciar ou parar o ditado por áudio","mic",()=>startDictation(type,mic));const voice=make("Voz desligada","Ativar leitura das respostas","voice",()=>{const on=voice.dataset.enabled!=="1";voice.dataset.enabled=on?"1":"0";voice.querySelector("span").textContent=on?"Voz ligada":"Voz desligada";voice.classList.toggle("active-tool",on);});const research=make("Pesquisar na web","Ativar pesquisa externa nesta mensagem; a Nexuscore consultará a web e apresentará as fontes encontradas","search",()=>{const on=research.dataset.enabled!=="1";research.dataset.enabled=on?"1":"0";research.querySelector("span").textContent=on?"Pesquisa ligada":"Pesquisar na web";research.classList.toggle("active-tool",on);research.setAttribute("aria-pressed",on?"true":"false");});research.dataset.enabled="0";research.setAttribute("aria-pressed","false");const preview=document.createElement("div");preview.className="media-preview";tools.appendChild(preview);const recorder=document.createElement("div");recorder.className="voice-recorder";recorder.setAttribute("aria-live","polite");recorder.innerHTML='<span class="voice-recorder-dot"></span><span class="voice-recorder-label">Gravando sua voz…</span><div class="voice-wave" aria-label="Nível de áudio"></div>';recorder.querySelector(".voice-wave").innerHTML=Array.from({length:28},()=>'<i></i>').join("");form.appendChild(recorder);form.insertBefore(tools,form.querySelector(".send"));const update=()=>{const files=[...gallery.files,...camera.files].slice(0,3);selectedMediaByForm[type]=files;preview.textContent=files.length?files.map(f=>f.name).join(" · "):"Até 3 imagens por mensagem";};gallery.addEventListener("change",update);camera.addEventListener("change",update);form._mediaInputs={gallery,camera,voice,research,update,recorder};});}
+function addComposerTools(){document.querySelectorAll("form.composer[data-chat]").forEach(form=>{if(form.querySelector(".composer-tools"))return;const type=form.dataset.chat,tools=document.createElement("div");tools.className="composer-tools";const projectSelect=document.createElement("select");projectSelect.className="project-context-select";projectSelect.title="Vincular esta conversa a um projeto";projectSelect.setAttribute("aria-label","Projeto desta conversa");projectSelect.style.maxWidth="210px";projectSelect.style.marginRight="8px";projectSelect.innerHTML='<option value="">Sem projeto vinculado</option>';projectSelect.value=getSelectedProject(type);projectSelect.addEventListener("change",async()=>{const previous=getSelectedProject(type),next=projectSelect.value;setSelectedProject(type,next);const conversationId=getActiveConversation(type);if(conversationId){try{await api("/api/conversas/"+encodeURIComponent(conversationId)+"/projeto",{method:"PATCH",body:JSON.stringify({project_id:next?Number(next):null})});}catch(error){setSelectedProject(type,previous);projectSelect.value=previous;alert("Não foi possível alterar o projeto desta conversa: "+error.message);}}});tools.appendChild(projectSelect);const icon=(name)=>({gallery:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>',camera:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3.5"/></svg>',mic:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg>',search:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>',voice:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l5 4V6l-5 4H3Z"/><path d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/></svg>'})[name];const make=(label,title,name,fn)=>{const b=document.createElement("button");b.type="button";b.className="btn tool-btn";b.title=title;b.setAttribute("aria-label",title);b.innerHTML=icon(name)+'<span>'+label+'</span>';b.addEventListener("click",fn);tools.appendChild(b);return b;};const gallery=document.createElement("input");gallery.type="file";gallery.accept="image/*";gallery.multiple=true;gallery.hidden=true;const camera=document.createElement("input");camera.type="file";camera.accept="image/*";camera.capture="environment";camera.hidden=true;form.append(gallery,camera);make("Galeria","Escolher fotos e imagens","gallery",()=>gallery.click());make("Câmera","Abrir a câmera do celular","camera",()=>camera.click());const mic=make("Áudio","Iniciar ou parar o ditado por áudio","mic",()=>startDictation(type,mic));const voice=make("Voz desligada","Ativar leitura das respostas","voice",()=>{const on=voice.dataset.enabled!=="1";voice.dataset.enabled=on?"1":"0";voice.querySelector("span").textContent=on?"Voz ligada":"Voz desligada";voice.classList.toggle("active-tool",on);});const preview=document.createElement("div");preview.className="media-preview";tools.appendChild(preview);const recorder=document.createElement("div");recorder.className="voice-recorder";recorder.setAttribute("aria-live","polite");recorder.innerHTML='<span class="voice-recorder-dot"></span><span class="voice-recorder-label">Gravando sua voz…</span><div class="voice-wave" aria-label="Nível de áudio"></div>';recorder.querySelector(".voice-wave").innerHTML=Array.from({length:28},()=>'<i></i>').join("");form.appendChild(recorder);form.insertBefore(tools,form.querySelector(".send"));const update=()=>{const files=[...gallery.files,...camera.files].slice(0,3);selectedMediaByForm[type]=files;preview.textContent=files.length?files.map(f=>f.name).join(" · "):"Até 3 imagens por mensagem";};gallery.addEventListener("change",update);camera.addEventListener("change",update);form._mediaInputs={gallery,camera,voice,update,recorder};});}
 const activeDictations=new Map();
 async function refreshProjectSelectors(){
  const selects=document.querySelectorAll(".project-context-select");
@@ -1474,10 +1546,6 @@ document.addEventListener("click",event=>{
  const input=$("texto-"+type);
  if(!input)return;
  input.value=suggestion.dataset.prompt||"";
- if(suggestion.dataset.research==="true"){
-  const research=section.querySelector('form[data-chat] .composer-tools button[aria-label*="pesquisa externa"]');
-  if(research&&research.dataset.enabled!=="1")research.click();
- }
  input.focus();
 });
 
@@ -1492,7 +1560,7 @@ function showView(name){
  const active=$("view-"+name);
  if(active)active.scrollTop=0;
  if(typeof setDrawerOpen==="function")setDrawerOpen(false);
- if(name==="historico")loadHistory();
+ if(name==="historico"){loadHistory();loadSidebarConversations();}
  if(name==="projeto")loadProjects();
  if(name==="arquivos"){loadArtifacts();loadVisualStatus();}
  if(CHAT_TYPES.includes(name))restoreActiveConversation(name);
@@ -1520,7 +1588,7 @@ function renderAssistantText(target,raw){
 }
 function clearChat(name){
  const chat=$("chat-"+name);
- chat.innerHTML=name==="geral"?"<div class=\"welcome\"><div class=\"welcome-icon\">◈</div><h3>Transforme uma ideia em resultado.</h3><div>Descreva o que deseja construir, analisar ou resolver. O Nexuscore deverá interpretar o objetivo, planejar o trabalho e entregar a solução adequada.</div><div class=\"welcome-prompts\"><button type=\"button\" data-prompt=\"Tenho uma ideia de produto. Analise o problema, os usuários, as funcionalidades e transforme-a em um plano de execução detalhado.\">Transformar ideia em plano</button><button type=\"button\" data-prompt=\"Crie uma aplicação HTML interativa e funcional para esta ideia: [descreva aqui]. Entregue uma experiência completa e específica do domínio.\">Criar simulação interativa</button><button type=\"button\" data-prompt=\"Pesquise fontes externas atuais sobre este tema, compare as evidências e apresente uma análise com links das fontes: [tema].\" data-research=\"true\">Pesquisar fontes externas</button></div></div>":'<div class="welcome"><div class="welcome-icon">◈</div><h3>Nova conversa</h3><div>Envie uma mensagem para iniciar um novo assunto.</div></div>';
+ chat.innerHTML=name==="geral"?"<div class=\"welcome\"><div class=\"welcome-icon\">◈</div><h3>Transforme uma ideia em resultado.</h3><div>Descreva o que deseja construir, analisar ou resolver. O Nexuscore deverá interpretar o objetivo, planejar o trabalho e entregar a solução adequada.</div><div class=\"welcome-prompts\"><button type=\"button\" data-prompt=\"Tenho uma ideia de produto. Analise o problema, os usuários, as funcionalidades e transforme-a em um plano de execução detalhado.\">Transformar ideia em plano</button><button type=\"button\" data-prompt=\"Crie uma aplicação HTML interativa e funcional para esta ideia: [descreva aqui]. Entregue uma experiência completa e específica do domínio.\">Criar simulação interativa</button></div></div>":'<div class="welcome"><div class="welcome-icon">◈</div><h3>Nova conversa</h3><div>Envie uma mensagem para iniciar um novo assunto.</div></div>';
 }
 function startNewChat(type="geral"){
  if(!CHAT_TYPES.includes(type))type="geral";
@@ -1662,6 +1730,7 @@ async function openSavedConversation(id){
  const type=CHAT_TYPES.includes(conversation.agent)?conversation.agent:"geral";
  setActiveConversation(type,id);
  setSelectedProject(type,conversation.project_id||"");
+ await refreshProjectSelectors();
  restoredConversationIds.add(id);
  renderConversationMessages(type,data.messages||[]);
  showView(type);
@@ -1742,7 +1811,7 @@ async function loadArtifacts(){
  try{const data=await api("/api/arquivos?limit=100");box.replaceChildren();
   if(!data.items?.length){box.innerHTML='<div class="empty">Nenhum arquivo criado ainda.</div>';if(gallery)gallery.innerHTML='<div class="empty">As imagens geradas aparecerão aqui.</div>';return;}
   const images=(data.items||[]).filter(item=>String(item.mime_type||"").startsWith("image/"));
-  if(gallery){if(!images.length)gallery.innerHTML='<div class="empty">Nenhuma imagem salva ainda.</div>';images.forEach(item=>{const card=document.createElement("article");card.className="gallery-card";const img=document.createElement("img");img.className="gallery-thumb";img.alt=item.title||item.filename;img.loading="lazy";img.addEventListener("click",()=>openArtifactImage(item.id,img.alt));const title=document.createElement("strong");title.textContent=item.title||item.filename;const meta=document.createElement("small");meta.textContent=(item.created_at||"")+" · imagem";card.append(img,title,meta);gallery.appendChild(card);loadArtifactThumbnail(item.id,img);});}
+  if(gallery){if(!images.length)gallery.innerHTML='<div class="empty">Nenhuma imagem salva ainda.</div>';images.forEach(item=>{const card=document.createElement("article");card.className="gallery-card";const img=document.createElement("img");img.className="gallery-thumb";img.alt=item.title||item.filename;img.loading="lazy";img.addEventListener("click",()=>openArtifactImage(item.id,img.alt));const title=document.createElement("strong");title.textContent=item.title||item.filename;const meta=document.createElement("small");meta.textContent=(item.created_at||"")+" · imagem";const remove=document.createElement("button");remove.type="button";remove.className="gallery-delete";remove.title="Excluir imagem";remove.setAttribute("aria-label","Excluir "+(item.title||item.filename));remove.textContent="×";remove.addEventListener("click",()=>deleteArtifact(item.id,item.title||item.filename,remove));card.append(img,title,meta,remove);gallery.appendChild(card);loadArtifactThumbnail(item.id,img);});}
   data.items.forEach(item=>{const card=document.createElement("article");card.className="item";const title=document.createElement("strong");title.textContent=item.title||item.filename;const meta=document.createElement("small");meta.textContent=(item.format||"arquivo").toUpperCase()+" · "+Math.max(1,Math.round((item.size||0)/1024))+" KB · "+(item.created_at||"");const action=document.createElement("button");action.type="button";action.className="btn primary";action.textContent="Baixar arquivo";action.addEventListener("click",()=>downloadArtifact(item.id,item.filename,action));card.append(title,meta,action);box.appendChild(card);});
  }catch(error){box.replaceChildren();const n=document.createElement("div");n.className="notice error";n.textContent=error.message;box.appendChild(n);}
 }
@@ -1793,6 +1862,15 @@ async function generateVisual(){
  finally{button.disabled=false;button.textContent="Gerar conceito visual";await loadVisualStatus();}
 }
 $("generate-visual")?.addEventListener("click",generateVisual);
+async function deleteArtifact(id,title,button){
+ if(!window.confirm("Excluir permanentemente a imagem \""+title+"\" da galeria e do banco de arquivos?"))return;
+ const old=button.textContent;button.disabled=true;button.textContent="…";
+ try{
+  await api("/api/arquivos/"+id,{method:"DELETE"});
+  const url=artifactObjectUrls.get(id);if(url){URL.revokeObjectURL(url);artifactObjectUrls.delete(id);}
+  await loadArtifacts();
+ }catch(error){alert("Não foi possível excluir a imagem: "+error.message);button.disabled=false;button.textContent=old;}
+}
 async function downloadArtifact(id,filename,button){
  const old=button.textContent;button.disabled=true;button.textContent="Preparando...";
  try{const response=await fetch(API_BASE+"/api/arquivos/"+id+"/download",{credentials:"include",headers:headers()});if(!response.ok){let detail="Não foi possível baixar o arquivo.";try{const d=await response.json();detail=detailMessage(d.detail)||detail;}catch(e){}throw new Error(detail);}
@@ -1817,7 +1895,7 @@ async function saveAdminToken(){
   const data=await api("/api/auth/login",{method:"POST",body:JSON.stringify({token})});
   adminAuthenticated=!!data.authenticated;$("admin-token").value="";
   status.textContent="Sessão ativa por 48 horas. Expira em "+new Date(data.expires_at*1000).toLocaleString("pt-BR")+".";
-  await runDiagnostic();await refreshProjectSelectors();await loadDashboard();await loadEngineeringProposals();await loadVisualStatus();
+  await runDiagnostic();await refreshProjectSelectors();await loadDashboard();await loadEngineeringProposals();await loadVisualStatus();await loadSidebarConversations();
  }catch(error){adminAuthenticated=false;status.textContent=error.message;}
  finally{button.disabled=false;}
 }
@@ -1830,12 +1908,13 @@ async function logoutAdminSession(){
 async function checkAdminSession(){
  try{const data=await api("/api/auth/status");adminAuthenticated=!!data.authenticated;
   $("token-status").textContent=adminAuthenticated?"Sessão administrativa ativa até "+new Date(data.expires_at*1000).toLocaleString("pt-BR")+".":"Nenhuma sessão ativa. Informe o token para entrar.";
+  if(adminAuthenticated)await loadSidebarConversations();
  }catch(error){adminAuthenticated=false;$("token-status").textContent="Não foi possível verificar a sessão: "+error.message;}
 }
 $("save-token").addEventListener("click",saveAdminToken);
 $("logout-token").addEventListener("click",logoutAdminSession);
 $("toggle-token").addEventListener("click",()=>{$("admin-token").type=$("admin-token").type==="password"?"text":"password";$("toggle-token").textContent=$("admin-token").type==="password"?"Mostrar":"Ocultar";});
-async function health(){try{const d=await api("/api/saude");$("health-label").textContent="API online";$("health-dot").className="dot ok";$("api-state").textContent="Online · v"+(d.versao||"?");$("groq-state").textContent=d.provedores_configurados?.groq?"Ativa · provedor principal":"Chave ausente";$("text-model-state").textContent=d.modelo_principal||"Padrão Groq";$("vision-model-state").textContent=d.modelo_vision||"Modelo visual Groq";if($("image-generation-state"))$("image-generation-state").textContent=d.geracao_visual?.enabled?"Ativa · "+(d.geracao_visual.model||"Gemini"):"Preparada · desativada";}catch(e){$("health-label").textContent="API indisponível";$("health-dot").className="dot bad";$("api-state").textContent="Indisponível";$("diagnostic-result").textContent=e.message;}}
+async function health(){try{const d=await api("/api/saude"),names={openai:"OpenAI",groq:"Groq",gemini:"Gemini"};$("health-label").textContent="API online";$("health-dot").className="dot ok";$("api-state").textContent="Online · v"+(d.versao||"?");$("groq-state").textContent=(names[d.provedor_principal]||"Não configurado")+" · provedor principal";$("text-model-state").textContent=d.modelo_principal||"Não disponível";$("vision-model-state").textContent=(names[d.provedor_vision]||"Não configurado")+" · "+(d.modelo_vision||"Não disponível");if($("image-generation-state"))$("image-generation-state").textContent=d.geracao_visual?.enabled?"Ativa · "+(d.geracao_visual.model||"modelo configurado"):"Preparada · desativada";}catch(e){$("health-label").textContent="API indisponível";$("health-dot").className="dot bad";$("api-state").textContent="Indisponível";$("diagnostic-result").textContent=e.message;}}
 function formatStorageDiagnostic(info){
  if(!info||typeof info!=="object")return "Banco: não informado pela API.";
  const engine=String(info.engine||"desconhecido").toUpperCase();
@@ -1922,13 +2001,34 @@ async function deleteSavedConversation(item){
   );
  }catch(error){alert(error.message);}
 }
+async function loadSidebarConversations(){
+ const box=$("sidebar-recent-list");if(!box)return;
+ const query=$("sidebar-chat-search")?.value.trim()||"";
+ try{
+  const data=await api("/api/conversas?limit=10"+(query?"&q="+encodeURIComponent(query):""));
+  const items=data.items||[];box.replaceChildren();
+  if(!items.length){const empty=document.createElement("div");empty.className="empty";empty.textContent=query?"Nenhuma conversa encontrada.":"Nenhuma conversa salva ainda.";box.appendChild(empty);return;}
+  items.forEach(item=>{
+   const button=document.createElement("button");button.type="button";button.className="sidebar-recent-item";
+   const title=document.createElement("strong");title.textContent=item.title||"Nova conversa";
+   const meta=document.createElement("small");meta.textContent=(item.project_id?"Projeto #"+item.project_id+" · ":"")+formatConversationDate(item.updated_at);
+   button.append(title,meta);button.addEventListener("click",()=>openSavedConversation(item.id).catch(error=>alert(error.message)));box.appendChild(button);
+  });
+ }catch(error){box.replaceChildren();const empty=document.createElement("div");empty.className="empty";empty.textContent="Entre na sessão para acessar conversas.";box.appendChild(empty);}
+}
+$("sidebar-new-chat")?.addEventListener("click",()=>startNewChat("geral"));
+$("sidebar-chat-search")?.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();loadSidebarConversations();}});
+$("search-history")?.addEventListener("click",()=>loadHistory());
+$("history-search")?.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();loadHistory();}});
 async function loadHistory(){
  const box=$("history-result");
  box.innerHTML='<div class="empty">Carregando conversas...</div>';
  try{
-  const data=await api("/api/conversas?limit=100");
+  const query=$("history-search")?.value.trim()||"";
+  const data=await api("/api/conversas?limit=100"+(query?"&q="+encodeURIComponent(query):""));
   box.replaceChildren();
   const items=data.items||[];
+  await loadSidebarConversations();
   if(!items.length){box.innerHTML='<div class="empty">Nenhuma conversa registrada. Inicie um chat para criar a primeira.</div>';return;}
   items.forEach(item=>{
    const card=document.createElement("article");card.className="item conversation-row";
@@ -1936,7 +2036,7 @@ async function loadHistory(){
    const title=document.createElement("strong");title.textContent=item.title||"Nova conversa";
    const meta=document.createElement("div");meta.className="conversation-meta";
    const count=Number(item.message_count||0);
-   meta.textContent=agentLabel(item.agent)+" · "+count+" mensagens · Atualizada "+formatConversationDate(item.updated_at);
+   meta.textContent=agentLabel(item.agent)+(item.project_id?" · Projeto #"+item.project_id:"")+" · "+count+" mensagens · Atualizada "+formatConversationDate(item.updated_at);
    copy.append(title,meta);
    const actions=document.createElement("div");actions.className="conversation-actions";
    const open=document.createElement("button");open.type="button";open.className="btn primary";open.textContent="Abrir";
@@ -2608,7 +2708,7 @@ async function loadProjects(){
  }catch(error){box.replaceChildren();const n=document.createElement("div");n.className="notice error";n.textContent=error.message;box.appendChild(n);}
 }
 $("load-projects")?.addEventListener("click",loadProjects);
-$("save-project").addEventListener("click",async()=>{const status=$("project-status");try{const title=$("project-title").value.trim(),summary=$("project-summary").value.trim();if(!title||!summary)throw new Error("Preencha o nome e a descrição do projeto.");await api("/api/projetos",{method:"POST",body:JSON.stringify({titulo:title,resumo:summary})});status.textContent="Projeto enviado para a fila de aprovação do CEO.";status.style.color="var(--green)";$("project-title").value="";$("project-summary").value="";loadProjects();}catch(e){status.textContent=e.message;status.style.color="var(--red)";}});
+$("save-project").addEventListener("click",async()=>{const status=$("project-status");try{const title=$("project-title").value.trim(),summary=$("project-summary").value.trim();if(!title||!summary)throw new Error("Preencha o nome e a descrição do projeto.");const created=await api("/api/projetos",{method:"POST",body:JSON.stringify({titulo:title,resumo:summary})});status.textContent="Projeto #"+created.id+" enviado para aprovação. Sua conversa principal foi criada no histórico.";status.style.color="var(--green)";$("project-title").value="";$("project-summary").value="";await loadProjects();await loadHistory();if(created.conversa_id)await openSavedConversation(created.conversa_id);}catch(e){status.textContent=e.message;status.style.color="var(--red)";}});
 $("project-to-director").addEventListener("click",()=>{const title=$("project-title").value.trim(),summary=$("project-summary").value.trim();if(!title||!summary){$("project-status").textContent="Preencha o nome e a descrição primeiro.";return;}showView("geral");$("texto-geral").value="Analise este projeto, proponha etapas, riscos, prioridades e próximos passos.\nProjeto: "+title+"\nDescrição: "+summary;$("texto-geral").focus();});
 $("send-email").addEventListener("click",async()=>{const s=$("email-status");s.textContent="Enviando...";try{const d=await api("/api/email/enviar",{method:"POST",body:JSON.stringify({destinatario:$("email-to").value,assunto:$("email-subject").value,texto:$("email-body").value})});s.textContent="E-mail enviado para "+d.destinatario;s.style.color="var(--green)";}catch(e){s.textContent=e.message;s.style.color="var(--red)";}});
 $("analyze-email").addEventListener("click",async()=>{const s=$("email-status");s.textContent="Analisando...";try{const d=await api("/api/email/analisar",{method:"POST",body:JSON.stringify({assunto:$("email-subject").value,texto:$("email-body").value})});s.textContent="Análise concluída e registrada como ideia.";s.style.color="var(--green)";$("email-results").textContent=d.analise||"";}catch(e){s.textContent=e.message;s.style.color="var(--red)";}});

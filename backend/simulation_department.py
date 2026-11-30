@@ -75,8 +75,9 @@ async def create_simulation_prototype(
     raw, used_model = await generate(
         prompt,
         json_mode=True,
-        reasoning_effort="high",
+        reasoning_effort="medium",
         model_override=model,
+        max_completion_tokens=6144,
     )
     try:
         prototype = normalize_interactive_prototype(raw)
@@ -95,8 +96,9 @@ async def create_simulation_prototype(
         raw, used_model = await generate(
             recovery,
             json_mode=True,
-            reasoning_effort="high",
+            reasoning_effort="medium",
             model_override=model,
+            max_completion_tokens=6144,
         )
         prototype = normalize_interactive_prototype(raw)
         return prototype, used_model

@@ -166,6 +166,89 @@ def normalize_product_blueprint(payload: Any) -> dict[str, Any]:
     return result
 
 
+
+def is_inventory_simulation_idea(idea: str) -> bool:
+    """Recognizes inventory/retail simulation requests for deterministic fallback."""
+    normalized = str(idea or "").casefold()
+    terms = ("estoque", "inventario", "inventário", "reposição", "reposicao", "loja", "armazem", "armazém")
+    return any(term in normalized for term in terms)
+
+
+def build_inventory_simulator_blueprint(idea: str) -> dict[str, Any]:
+    """Builds a real, deterministic stock-flow simulator without an LLM dependency."""
+    blueprint = {
+        "nome": "Simulador operacional de estoque",
+        "visao_geral": (
+            "Simulador determinístico por período para testar demanda, ponto de pedido, "
+            "prazo de reposição, perdas por falta e custo de armazenagem."
+        ),
+        "problema": "Evitar decisões de compra baseadas apenas em estimativas sem testar cenários.",
+        "proposta_valor": "Executar cenários reproduzíveis e observar estoque, perdas e custos a cada período.",
+        "tipo_prototipo": "simulador",
+        "descricao_prototipo": "Modelo de estoque por períodos com demanda, reposição condicionada e métricas acumuladas.",
+        "usuarios": ["Gestor de loja", "Responsável por compras", "Analista de operações"],
+        "fluxos_principais": [
+            {"nome": "Configurar operação", "etapas": ["Definir estoque inicial", "Ajustar demanda e parâmetros de reposição"]},
+            {"nome": "Executar cenários", "etapas": ["Executar períodos", "Comparar estoque, perdas e custos"]},
+        ],
+        "modulos": [
+            {"nome": "Estado do estoque", "responsabilidade": "Mantém saldo disponível e pedidos em trânsito."},
+            {"nome": "Demanda", "responsabilidade": "Desconta a demanda de cada período e registra vendas não atendidas."},
+            {"nome": "Reposição", "responsabilidade": "Abre pedido ao atingir o ponto de pedido e recebe após o prazo configurado."},
+            {"nome": "Custos", "responsabilidade": "Acumula custo de armazenagem por período."},
+            {"nome": "Indicadores", "responsabilidade": "Apresenta estoque final, perdas, custo acumulado e prazo pendente."},
+        ],
+        "mvp": ["Ajuste de demanda por período", "Ponto de pedido e quantidade de reposição", "Prazo de entrega ajustável", "Cálculo de perdas por ruptura", "Custo acumulado de armazenagem"],
+        "evolucoes_futuras": ["Múltiplos produtos e fornecedores", "Demanda sazonal", "Lotes e validade", "Importação de dados reais da loja"],
+        "criterios_aceitacao": ["Mesmo cenário produz os mesmos resultados", "Demanda não atendida é contabilizada", "Reposição respeita o prazo configurado", "Parâmetros respeitam limites validados", "Resultados ficam salvos como artefato"],
+        "riscos": ["Demanda real pode variar", "O modelo inicial não considera múltiplos SKUs", "Custos e prazos precisam ser calibrados com dados da operação"],
+        "dependencias_externas": ["Nenhuma para a simulação matemática local", "Integração com ERP ou estoque real é futura e requer autorização"],
+        "premissas": ["Um produto agregado é simulado", "Cada passo representa um dia", "A reposição chega integralmente após o prazo configurado"],
+        "plano_validacao": ["Conferir cálculo manual de um cenário curto", "Testar ruptura e reposição", "Comparar projeções com dados históricos da loja"],
+        "proximas_etapas": ["Executar cenário-base", "Ajustar parâmetros com dados reais", "Adicionar comparação entre cenários"],
+        "simulacao": {
+            "titulo": "Fluxo diário de estoque",
+            "descricao": "Calcula saldo, demanda não atendida, reposição com prazo e custo de armazenagem por dia.",
+            "unidade_tempo": "dia",
+            "estado_inicial": {
+                "estoque": 100.0, "demanda_nao_atendida": 0.0, "vendas_perdidas": 0.0,
+                "custo_periodo": 0.0, "custo_armazenagem_acumulado": 0.0,
+                "dias_para_entrega": -1.0, "pedido_pendente": 0.0,
+            },
+            "parametros": [
+                {"chave": "demanda_dia", "nome": "Demanda diária", "valor_inicial": 12, "minimo": 0, "maximo": 500, "passo": 1},
+                {"chave": "quantidade_reposicao", "nome": "Quantidade por reposição", "valor_inicial": 80, "minimo": 1, "maximo": 2000, "passo": 1},
+                {"chave": "prazo_entrega", "nome": "Prazo de entrega (dias)", "valor_inicial": 3, "minimo": 1, "maximo": 60, "passo": 1},
+                {"chave": "ponto_pedido", "nome": "Ponto de pedido", "valor_inicial": 35, "minimo": 0, "maximo": 1000, "passo": 1},
+                {"chave": "custo_unitario_dia", "nome": "Custo por unidade armazenada/dia", "valor_inicial": 0.05, "minimo": 0, "maximo": 100, "passo": 0.01},
+            ],
+            "regras": [
+                {"alvo": "demanda_nao_atendida", "operacao": "definir", "valor": 0},
+                {"alvo": "estoque", "operacao": "subtrair", "origem": "demanda_dia"},
+                {"alvo": "demanda_nao_atendida", "operacao": "multiplicar", "valor": -1, "condicao": {"variavel": "estoque", "operador": "lt", "valor": 0}},
+                {"alvo": "estoque", "operacao": "maximo", "valor": 0},
+                {"alvo": "vendas_perdidas", "operacao": "somar", "origem": "demanda_nao_atendida"},
+                {"alvo": "custo_periodo", "operacao": "definir", "origem": "custo_unitario_dia"},
+                {"alvo": "custo_periodo", "operacao": "multiplicar", "origem": "estoque"},
+                {"alvo": "custo_armazenagem_acumulado", "operacao": "somar", "origem": "custo_periodo"},
+                {"alvo": "dias_para_entrega", "operacao": "subtrair", "valor": 1, "condicoes": [{"variavel": "pedido_pendente", "operador": "eq", "valor": 2}, {"variavel": "dias_para_entrega", "operador": "gt", "valor": 0}]},
+                {"alvo": "estoque", "operacao": "somar", "origem": "quantidade_reposicao", "condicoes": [{"variavel": "pedido_pendente", "operador": "eq", "valor": 2}, {"variavel": "dias_para_entrega", "operador": "eq", "valor": 0}]},
+                {"alvo": "pedido_pendente", "operacao": "definir", "valor": 0, "condicoes": [{"variavel": "pedido_pendente", "operador": "eq", "valor": 2}, {"variavel": "dias_para_entrega", "operador": "eq", "valor": 0}]},
+                {"alvo": "dias_para_entrega", "operacao": "definir", "valor": -1, "condicoes": [{"variavel": "pedido_pendente", "operador": "eq", "valor": 0}, {"variavel": "dias_para_entrega", "operador": "eq", "valor": 0}]},
+                {"alvo": "pedido_pendente", "operacao": "definir", "valor": 1, "condicoes": [{"variavel": "estoque", "operador": "lte", "valor": 35}, {"variavel": "pedido_pendente", "operador": "eq", "valor": 0}]},
+                {"alvo": "dias_para_entrega", "operacao": "definir", "origem": "prazo_entrega", "condicoes": [{"variavel": "pedido_pendente", "operador": "eq", "valor": 1}, {"variavel": "dias_para_entrega", "operador": "eq", "valor": -1}]},
+                {"alvo": "pedido_pendente", "operacao": "definir", "valor": 2, "condicoes": [{"variavel": "pedido_pendente", "operador": "eq", "valor": 1}, {"variavel": "dias_para_entrega", "operador": "gt", "valor": 0}]},
+            ],
+            "metricas": [
+                {"chave": "estoque_atual", "nome": "Estoque disponível", "variavel": "estoque", "unidade": "unidades"},
+                {"chave": "vendas_perdidas", "nome": "Demanda não atendida acumulada", "variavel": "vendas_perdidas", "unidade": "unidades"},
+                {"chave": "custo_acumulado", "nome": "Custo de armazenagem acumulado", "variavel": "custo_armazenagem_acumulado", "unidade": "BRL"},
+                {"chave": "prazo_pendente", "nome": "Dias para entrega", "variavel": "dias_para_entrega", "unidade": "dias"},
+            ],
+        },
+    }
+    return normalize_product_blueprint(blueprint)
+
 def serialize_product_blueprint(blueprint: dict[str, Any]) -> bytes:
     """Stable UTF-8 JSON representation for the Nexuscore artifact store."""
     normalized = normalize_product_blueprint(blueprint)

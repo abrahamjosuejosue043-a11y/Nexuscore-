@@ -87,6 +87,25 @@ class ProductFactoryTests(unittest.TestCase):
         result = normalize_product_blueprint(data)
         self.assertIsNone(result["simulacao"])
 
+    def test_inventory_fallback_builds_executable_validated_simulation(self):
+        from backend.product_factory import build_inventory_simulator_blueprint, is_inventory_simulation_idea
+        from backend.simulation_engine import run_simulation
+
+        idea = "Crie um simulador de estoque para uma loja com demanda e reposição."
+        self.assertTrue(is_inventory_simulation_idea(idea))
+        blueprint = build_inventory_simulator_blueprint(idea)
+        self.assertEqual(blueprint["tipo_prototipo"], "simulador")
+        result = run_simulation(blueprint["simulacao"], steps=12)
+        self.assertEqual(result["passos"], 12)
+        self.assertEqual(len(result["historico"]), 13)
+        self.assertTrue(all(item["estoque"] >= 0 for item in result["historico"]))
+        # Com demanda 12/dia, o pedido dispara ao chegar a 28 unidades
+        # e chega após os três períodos configurados.
+        self.assertEqual(result["historico"][6]["dias_para_entrega"], 3.0)
+        self.assertEqual(result["historico"][9]["estoque"], 80.0)
+        self.assertEqual(result["historico"][9]["vendas_perdidas"], 8.0)
+        self.assertIn("custo_acumulado", [item["chave"] for item in result["metricas"]])
+
     def test_serialization_is_utf8_json(self):
         encoded = serialize_product_blueprint(valid_blueprint())
         self.assertIn(b"Nexuscore Trader", encoded)

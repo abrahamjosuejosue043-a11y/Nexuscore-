@@ -1062,6 +1062,12 @@ html,body{width:100%;height:100%;min-height:100%;overflow:hidden}
 .task-actions[open]>summary::before{content:"−"}
 .task-actions[open]>summary{color:var(--text)}
 @media(max-width:600px){.task-actions .grid2{grid-template-columns:1fr}.task-advanced{padding:14px}}
+.inline-product-simulator{display:grid;gap:12px;margin:14px 0;padding:14px;border:1px solid rgba(93,213,255,.4);border-radius:18px;background:linear-gradient(155deg,rgba(12,29,48,.98),rgba(7,13,25,.99));width:100%;min-width:0;box-sizing:border-box}
+.inline-product-head{display:grid;gap:7px}.inline-product-kicker{font-size:10px;letter-spacing:.14em;font-weight:800;color:#80eaff}.inline-product-head h3{margin:0;font-size:21px}.inline-product-head p{margin:0;color:var(--muted);line-height:1.5}
+.inline-product-chips{display:flex;gap:6px;flex-wrap:wrap}.inline-product-chips span{font-size:10px;padding:6px 9px;border-radius:99px;background:rgba(80,190,220,.12);border:1px solid rgba(100,210,235,.2);color:#bcefff}
+.inline-product-meta{font-size:10px;color:var(--muted)}.inline-product-spec{border-top:1px solid var(--line);padding-top:10px}.inline-product-spec summary{cursor:pointer;font-weight:700;color:#a8eaff;font-size:12px}.inline-product-spec-body{display:grid;gap:10px;padding-top:10px}.inline-product-spec-body h4{margin:0 0 5px;font-size:12px}.inline-product-spec-body p,.inline-product-spec-body ul{margin:0;font-size:12px;line-height:1.5;color:var(--muted)}.inline-product-spec-body ul{padding-left:18px}
+.inline-product-simulator .factory-sim-workspace{margin:0;padding:12px;border-radius:13px}.inline-product-simulator .factory-sim-chart{width:100%;height:auto}
+@media(max-width:650px){.inline-product-simulator{padding:10px;border-radius:14px}.inline-product-head h3{font-size:18px}.inline-product-simulator .factory-sim-toolbar .btn{min-width:42%;}}
 </style>
 </head>
 <body>
@@ -1416,6 +1422,42 @@ function startNewChat(type="geral"){
 }
 document.querySelectorAll("[data-new-chat]").forEach(b=>b.addEventListener("click",()=>startNewChat(b.dataset.newChat)));
 
+function simulatorMarker(content){const match=String(content||"").match(/\[\[NEXUSCORE_SIMULATOR:(\d+)\]\]/);return match?{id:Number(match[1]),text:String(content).replace(match[0],"").trim()}: {id:null,text:String(content||"")};}
+function renderInlineSimulator(target,payload){
+ const blueprint=payload?.blueprint||payload||{};
+ const card=document.createElement("section");card.className="inline-product-simulator";
+ const head=document.createElement("div");head.className="inline-product-head";
+ const kicker=document.createElement("span");kicker.className="inline-product-kicker";kicker.textContent="NEXUSCORE · PRODUTO INTERATIVO";
+ const title=document.createElement("h3");title.textContent=blueprint.nome||blueprint.simulacao?.titulo||"Simulador criado";
+ const overview=document.createElement("p");overview.textContent=blueprint.visao_geral||blueprint.descricao_prototipo||"Modelo operacional gerado a partir da sua ideia.";
+ const chips=document.createElement("div");chips.className="inline-product-chips";
+ ["Plano criado","Modelo validado","Projeto #"+(payload.project_id||"—")].forEach(value=>{const chip=document.createElement("span");chip.textContent=value;chips.appendChild(chip);});
+ head.append(kicker,title,overview,chips);card.appendChild(head);
+ if(blueprint.simulacao)renderFactorySimulation(card,blueprint.simulacao);
+ else {const note=document.createElement("p");note.className="notice";note.textContent="A ideia foi estruturada, mas não foi gerado um modelo matemático executável.";card.appendChild(note);}
+ if(payload.artifact_id){const meta=document.createElement("small");meta.className="inline-product-meta";meta.textContent="Especificação e modelo salvos nos Arquivos · artefato #"+payload.artifact_id;card.appendChild(meta);}
+ const details=document.createElement("details");details.className="inline-product-spec";
+ const summary=document.createElement("summary");summary.textContent="Ver plano e arquitetura do produto";details.appendChild(summary);
+ const body=document.createElement("div");body.className="inline-product-spec-body";
+ [["Problema",blueprint.problema],["Proposta de valor",blueprint.proposta_valor],["MVP",blueprint.mvp],["Módulos",(blueprint.modulos||[]).map(item=>item.nome+": "+item.responsabilidade)],["Critérios de aceitação",blueprint.criterios_aceitacao]].forEach(([label,value])=>{
+  if(!value||(!Array.isArray(value)&&!String(value).trim()))return;
+  const section=document.createElement("section"),h=document.createElement("h4");h.textContent=label;section.appendChild(h);
+  if(Array.isArray(value)){const ul=document.createElement("ul");value.forEach(entry=>{const li=document.createElement("li");li.textContent=typeof entry==="string"?entry:(entry.nome||entry.responsabilidade||JSON.stringify(entry));ul.appendChild(li);});section.appendChild(ul);}
+  else {const p=document.createElement("p");p.textContent=value;section.appendChild(p);}
+  body.appendChild(section);
+ });
+ details.appendChild(body);card.appendChild(details);target.appendChild(card);
+}
+async function restoreInlineSimulator(target,artifactId){
+ try{
+  const response=await fetch(API_BASE+"/api/arquivos/"+artifactId+"/download",{credentials:"include",headers:headers()});
+  if(!response.ok)throw new Error("Não foi possível recuperar o simulador salvo.");
+  const payload=await response.json();
+  renderInlineSimulator(target,{blueprint:payload,artifact_id:artifactId,project_id:payload.origem?.projeto_id});
+ }catch(error){
+  const note=document.createElement("div");note.className="notice error";note.textContent="O simulador desta mensagem não pôde ser carregado: "+error.message;target.appendChild(note);
+ }
+}
 function renderConversationMessages(type,messages){
  const chat=$("chat-"+type);
  if(!chat)return;
@@ -1426,10 +1468,12 @@ function renderConversationMessages(type,messages){
  }
  messages.forEach(item=>{
   const role=item.role==="user"?"user":"assistant";
-  const bubble=addBubble(chat,item.content||"",role);
+  const parsed=role==="assistant"?simulatorMarker(item.content||""):{id:null,text:item.content||""};
+  const bubble=addBubble(chat,parsed.text,role);
   if(role==="assistant"){
-   renderAssistantText(bubble,item.content||"");
-   addSpeakButton(bubble,item.content||"",type,false);
+   renderAssistantText(bubble,parsed.text);
+   addSpeakButton(bubble,parsed.text,type,false);
+   if(parsed.id)restoreInlineSimulator(bubble,parsed.id);
   }
   const meta=[item.agent,item.provider,item.created_at].filter(Boolean).join(" · ");
   if(meta){const small=document.createElement("small");small.className="meta";small.textContent=meta;bubble.appendChild(small);}
@@ -1485,6 +1529,7 @@ async function sendChat(type,form){
   if(type==="diretoria"&&data.projeto_id)setDirectorProject(resolvedConversationId,data.projeto_id);
   restoredConversationIds.add(resolvedConversationId);
   renderAssistantText(pending,data.resposta||"O provedor respondeu sem conteúdo. Tente novamente.");
+  if(data.simulador_inline)renderInlineSimulator(pending,data.simulador_inline);
   const generatedImages=Array.isArray(data.imagens)&&data.imagens.length?data.imagens:(data.imagem?[data.imagem]:[]);
   for(let index=0;index<generatedImages.length;index++){
    const item=generatedImages[index];

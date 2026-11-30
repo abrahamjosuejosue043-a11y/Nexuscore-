@@ -398,6 +398,26 @@ def normalize_type(value: str) -> str:
     return value
 
 
+def is_explicit_simulator_creation_request(text: str) -> bool:
+    """Detects explicit requests to create a working simulator, not general discussion."""
+    normalized = normalize_project_reference(text)
+    if not normalized or re.match(
+        r"^(?:como|o que|qual|quais|por que|porque|explique|me explique|pode explicar)\b",
+        normalized,
+    ):
+        return False
+    has_simulator = bool(re.search(
+        r"\b(?:simulador(?:es)?|simulacao|simular|simulator|simulation|bot trader|trading bot)\b",
+        normalized,
+    ))
+    has_creation = bool(re.search(
+        r"\b(?:crie|criar|construa|construir|desenvolva|desenvolver|monte|montar|"
+        r"gere|gerar|faca|fazer|implemente|implementar|quero|preciso|produza|produzir)\b",
+        normalized,
+    ))
+    return has_simulator and has_creation
+
+
 def is_explicit_execution_request(text: str) -> bool:
     """Recognizes clear execute/delegate commands, not questions about how to execute."""
     normalized = normalize_project_reference(text)
@@ -2779,6 +2799,93 @@ async def chat(request: ChatRequest, http_request: Request):
         or marketing_campaign
         or is_engineering_visual_request(request.texto, request.tipo)
     )
+    if (
+        not request.imagens
+        and normalize_type(request.tipo) == "geral"
+        and is_explicit_simulator_creation_request(request.texto)
+    ):
+        # Entrega o simulador interativo na própria conversa, sem abrir a Fábrica.
+        require_admin_token(http_request.headers.get("x-admin-token"))
+        agent_type = "geral"
+        session = storage.ensure_conversation(
+            conversa_id, build_conversation_title(request.texto), agent_type
+        )
+        current_conversation = storage.get_conversation(conversa_id) or {}
+        existing_project_id = current_conversation.get("project_id")
+        if (
+            request.project_id is not None
+            and existing_project_id is not None
+            and int(request.project_id) != int(existing_project_id)
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Esta conversa já está vinculada a outro projeto. Inicie uma nova conversa para criar um simulador separado.",
+            )
+        project_id = request.project_id or existing_project_id
+        storage.save_message("user", agent_type, request.texto, conversation_id=conversa_id)
+        try:
+            blueprint_result = await fabricar_blueprint_produto(
+                ProductBlueprintRequest(ideia=request.texto, projeto_id=project_id),
+                http_request.headers.get("x-admin-token"),
+            )
+            blueprint = blueprint_result.get("blueprint") or {}
+            simulation_model = blueprint.get("simulacao")
+            if blueprint.get("tipo_prototipo") != "simulador" or not isinstance(simulation_model, dict):
+                raise HTTPException(
+                    status_code=502,
+                    detail="A Nexuscore não conseguiu gerar um modelo de simulação funcional para esta ideia. Nenhum simulador foi apresentado como concluído.",
+                )
+            if project_id is None:
+                project_id = storage.save_project(
+                    str(blueprint.get("nome") or "Simulador Nexuscore")[:160],
+                    str(blueprint.get("visao_geral") or request.texto)[:8000],
+                )
+                decision = storage.decide_project(
+                    project_id, "aprovado", actor="nexuscore_automatico"
+                )
+                if not decision or decision.get("status") != "aprovado":
+                    raise RuntimeError("O projeto do simulador não pôde ser aprovado.")
+                if not storage.set_conversation_project(conversa_id, project_id):
+                    raise RuntimeError("O projeto do simulador não pôde ser vinculado à conversa.")
+            elif not current_conversation.get("project_id"):
+                if not storage.set_conversation_project(conversa_id, project_id):
+                    raise HTTPException(status_code=404, detail="O projeto informado não pôde ser vinculado à conversa.")
+            answer = (
+                "A Nexuscore estruturou o produto e montou um simulador interativo para operar nesta conversa. "
+                "Ajuste os parâmetros, execute cenários e acompanhe os resultados no painel abaixo. "
+                "O modelo é matemático e seguro; não representa conexão com mercado, corretora, ERP ou estoque real."
+            )
+            marker = f"\\n\\n[[NEXUSCORE_SIMULATOR:{blueprint_result['artifact_id']}]]"
+            storage.save_message(
+                "assistant", agent_type, answer + marker, "Nexuscore",
+                conversation_id=conversa_id,
+            )
+            return {
+                "resposta": answer,
+                "origem": "nexuscore",
+                "cerebro": "Nexuscore",
+                "modelo": blueprint_result.get("modelo"),
+                "tempo_ms": 0,
+                "conversa_id": conversa_id,
+                "titulo_conversa": session.get("title") if session else "Nova conversa",
+                "projeto_id": project_id,
+                "simulador_inline": {
+                    "blueprint": blueprint,
+                    "artifact_id": blueprint_result["artifact_id"],
+                    "project_id": project_id,
+                    "url": blueprint_result["url"],
+                },
+            }
+        except HTTPException as exc:
+            answer = "Não consegui montar o simulador nesta tentativa. " + str(exc.detail)
+            storage.save_message("assistant", agent_type, answer, "Nexuscore", conversation_id=conversa_id)
+            raise
+        except Exception as exc:
+            logger.exception("Falha ao criar simulador inline na conversa.")
+            answer = "A Nexuscore não conseguiu concluir a criação do simulador. Nenhum painel funcional foi entregue."
+            storage.save_message("assistant", agent_type, answer, "Nexuscore", conversation_id=conversa_id)
+            raise HTTPException(status_code=502, detail=answer) from exc
+
     if not request.imagens and visual_request:
         # A criação múltipla é uma capacidade exclusiva de Marketing e Engenharia.
         batch_mode = batch_count >= 2 and visual_department in {"publicidade", "programacao"}

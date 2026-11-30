@@ -786,7 +786,7 @@ def resolve_director_project_with_history(
     normalized = normalize_project_reference(text)
     # "Crie um projeto" significa criar um novo projeto, não procurar um
     # projeto existente cujo nome seja o restante da frase.
-    if re.search(r"\\b(?:crie|criar|abra|abrir|inicie|iniciar)\\s+(?:um\\s+)?projeto\\b", normalized):
+    if re.search(r"\b(?:crie|criar|abra|abrir|inicie|iniciar)\s+(?:um\s+)?projeto\b", normalized):
         return None, None, storage.projects(limit=300, approval_status="aprovado")
     refers_to_current = bool(re.search(
         r"\b(?:projeto atual|projeto corrente|este projeto|esse projeto)\b",

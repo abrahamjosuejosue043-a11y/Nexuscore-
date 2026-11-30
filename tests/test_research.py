@@ -1,5 +1,19 @@
 import unittest
 
+from main import should_auto_research
+
+
+class AutomaticResearchDecisionTests(unittest.TestCase):
+    def test_current_facts_trigger_research(self):
+        self.assertTrue(should_auto_research("Quais são os preços atuais no mercado brasileiro?"))
+
+    def test_social_media_and_public_sentiment_trigger_research(self):
+        self.assertTrue(should_auto_research("Analise comentários e tendências recentes no Instagram e TikTok."))
+
+    def test_stable_explanation_does_not_trigger_research(self):
+        self.assertFalse(should_auto_research("Explique de forma simples o que é uma função matemática."))
+
+
 from backend.research import (
     append_sources_to_text,
     extract_response_sources,

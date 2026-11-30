@@ -237,6 +237,7 @@ def build_inventory_simulator_blueprint(idea: str) -> dict[str, Any]:
                 {"alvo": "dias_para_entrega", "operacao": "definir", "valor": -1, "condicao": {"variavel": "dias_para_entrega", "operador": "eq", "valor": 0}},
                 {"alvo": "pedido_pendente", "operacao": "definir", "valor": 1, "condicao": {"variavel": "estoque", "operador": "lte", "valor": 35}},
                 {"alvo": "dias_para_entrega", "operacao": "definir", "origem": "prazo_entrega", "condicao": {"variavel": "pedido_pendente", "operador": "eq", "valor": 1}},
+                {"alvo": "pedido_pendente", "operacao": "definir", "valor": 2, "condicao": {"variavel": "pedido_pendente", "operador": "eq", "valor": 1}},
             ],
             "metricas": [
                 {"chave": "estoque_atual", "nome": "Estoque disponível", "variavel": "estoque", "unidade": "unidades"},

@@ -250,6 +250,128 @@ def build_inventory_simulator_blueprint(idea: str) -> dict[str, Any]:
     }
     return normalize_product_blueprint(blueprint)
 
+
+def is_trading_simulation_idea(idea: str) -> bool:
+    """Recognizes requests for a local strategy/backtest simulator."""
+    normalized = str(idea or "").casefold()
+    terms = (
+        "trader", "trading", "robô", "robo", "bot de trade", "bot trader",
+        "estratégia de negociação", "estrategia de negociacao", "simulador de mercado",
+        "compra e venda", "ativo financeiro",
+    )
+    return any(term in normalized for term in terms)
+
+
+def build_trading_simulator_blueprint(idea: str) -> dict[str, Any]:
+    """Builds a deterministic one-position strategy backtest using only safe numeric rules."""
+    model = {
+        "titulo": "Backtest de estratégia trader",
+        "descricao": (
+            "Simulação determinística de uma entrada e saída automática por alvo de lucro "
+            "ou limite de perda. A variação do ativo é um cenário hipotético ajustável."
+        ),
+        "unidade_tempo": "período",
+        "estado_inicial": {
+            "capital": 10000.0, "capital_inicial": 10000.0, "preco": 100.0,
+            "quantidade": 0.0, "preco_entrada": 100.0, "valor_alvo": 101.0,
+            "distancia_stop": 1.0, "valor_stop": 99.0, "orcamento": 0.0,
+            "taxa_compra": 0.0, "quantidade_compra": 0.0, "valor_venda": 0.0,
+            "taxa_venda": 0.0, "resultado": 0.0, "patrimonio": 10000.0,
+            "operacoes": 0.0, "taxas_acumuladas": 0.0,
+        },
+        "parametros": [
+            {"chave":"capital_inicial_param","nome":"Capital inicial (R$)","valor_inicial":10000,"minimo":100,"maximo":1000000,"passo":100},
+            {"chave":"variacao_preco_pct","nome":"Variação do ativo por período (%)","valor_inicial":0.25,"minimo":-10,"maximo":10,"passo":0.05},
+            {"chave":"percentual_compra","nome":"Capital por entrada (%)","valor_inicial":10,"minimo":1,"maximo":100,"passo":1},
+            {"chave":"alvo_lucro_pct","nome":"Alvo de lucro (%)","valor_inicial":1.5,"minimo":0.1,"maximo":50,"passo":0.1},
+            {"chave":"limite_perda_pct","nome":"Stop loss (%)","valor_inicial":1,"minimo":0.1,"maximo":50,"passo":0.1},
+            {"chave":"taxa_pct","nome":"Taxa por ordem (%)","valor_inicial":0.1,"minimo":0,"maximo":5,"passo":0.01},
+        ],
+        "regras": [
+            {"alvo":"capital_inicial","operacao":"definir","origem":"capital_inicial_param","condicao":{"variavel":"operacoes","operador":"eq","valor":0}},
+            {"alvo":"capital","operacao":"definir","origem":"capital_inicial_param","condicao":{"variavel":"operacoes","operador":"eq","valor":0}},
+            {"alvo":"preco","operacao":"variacao_percentual","origem":"variacao_preco_pct"},
+            {"alvo":"valor_alvo","operacao":"definir","origem":"preco_entrada"},
+            {"alvo":"valor_alvo","operacao":"variacao_percentual","origem":"alvo_lucro_pct"},
+            {"alvo":"distancia_stop","operacao":"definir","origem":"preco_entrada"},
+            {"alvo":"distancia_stop","operacao":"multiplicar","origem":"limite_perda_pct"},
+            {"alvo":"distancia_stop","operacao":"dividir","valor":100},
+            {"alvo":"valor_stop","operacao":"definir","origem":"preco_entrada"},
+            {"alvo":"valor_stop","operacao":"subtrair","origem":"distancia_stop"},
+            {"alvo":"orcamento","operacao":"definir","origem":"capital","condicao":{"variavel":"operacoes","operador":"eq","valor":0}},
+            {"alvo":"orcamento","operacao":"multiplicar","origem":"percentual_compra","condicao":{"variavel":"operacoes","operador":"eq","valor":0}},
+            {"alvo":"orcamento","operacao":"dividir","valor":100,"condicao":{"variavel":"operacoes","operador":"eq","valor":0}},
+            {"alvo":"taxa_compra","operacao":"definir","origem":"orcamento","condicao":{"variavel":"operacoes","operador":"eq","valor":0}},
+            {"alvo":"taxa_compra","operacao":"multiplicar","origem":"taxa_pct","condicao":{"variavel":"operacoes","operador":"eq","valor":0}},
+            {"alvo":"taxa_compra","operacao":"dividir","valor":100,"condicao":{"variavel":"operacoes","operador":"eq","valor":0}},
+            {"alvo":"quantidade_compra","operacao":"definir","origem":"orcamento","condicao":{"variavel":"operacoes","operador":"eq","valor":0}},
+            {"alvo":"quantidade_compra","operacao":"subtrair","origem":"taxa_compra","condicao":{"variavel":"operacoes","operador":"eq","valor":0}},
+            {"alvo":"quantidade_compra","operacao":"dividir","origem":"preco","condicao":{"variavel":"operacoes","operador":"eq","valor":0}},
+            {"alvo":"quantidade","operacao":"definir","origem":"quantidade_compra","condicao":{"variavel":"operacoes","operador":"eq","valor":0}},
+            {"alvo":"preco_entrada","operacao":"definir","origem":"preco","condicao":{"variavel":"operacoes","operador":"eq","valor":0}},
+            {"alvo":"capital","operacao":"subtrair","origem":"orcamento","condicao":{"variavel":"operacoes","operador":"eq","valor":0}},
+            {"alvo":"operacoes","operacao":"definir","valor":1,"condicao":{"variavel":"operacoes","operador":"eq","valor":0}},
+            {"alvo":"valor_venda","operacao":"definir","origem":"quantidade","condicao":{"variavel":"quantidade","operador":"gt","valor":0}},
+            {"alvo":"valor_venda","operacao":"multiplicar","origem":"preco","condicao":{"variavel":"quantidade","operador":"gt","valor":0}},
+            {"alvo":"taxa_venda","operacao":"definir","origem":"valor_venda","condicao":{"variavel":"quantidade","operador":"gt","valor":0}},
+            {"alvo":"taxa_venda","operacao":"multiplicar","origem":"taxa_pct","condicao":{"variavel":"quantidade","operador":"gt","valor":0}},
+            {"alvo":"taxa_venda","operacao":"dividir","valor":100,"condicao":{"variavel":"quantidade","operador":"gt","valor":0}},
+            {"alvo":"capital","operacao":"somar","origem":"valor_venda","condicoes":[{"variavel":"quantidade","operador":"gt","valor":0},{"variavel":"preco","operador":"gte","origem":"valor_alvo"}]},
+            {"alvo":"capital","operacao":"subtrair","origem":"taxa_venda","condicoes":[{"variavel":"quantidade","operador":"gt","valor":0},{"variavel":"preco","operador":"gte","origem":"valor_alvo"}]},
+            {"alvo":"capital","operacao":"somar","origem":"valor_venda","condicoes":[{"variavel":"quantidade","operador":"gt","valor":0},{"variavel":"preco","operador":"lte","origem":"valor_stop"}]},
+            {"alvo":"capital","operacao":"subtrair","origem":"taxa_venda","condicoes":[{"variavel":"quantidade","operador":"gt","valor":0},{"variavel":"preco","operador":"lte","origem":"valor_stop"}]},
+            {"alvo":"taxas_acumuladas","operacao":"somar","origem":"taxa_compra","condicao":{"variavel":"operacoes","operador":"eq","valor":1}},
+            {"alvo":"taxas_acumuladas","operacao":"somar","origem":"taxa_venda","condicoes":[{"variavel":"quantidade","operador":"gt","valor":0},{"variavel":"preco","operador":"gte","origem":"valor_alvo"}]},
+            {"alvo":"taxas_acumuladas","operacao":"somar","origem":"taxa_venda","condicoes":[{"variavel":"quantidade","operador":"gt","valor":0},{"variavel":"preco","operador":"lte","origem":"valor_stop"}]},
+            {"alvo":"quantidade","operacao":"definir","valor":0,"condicoes":[{"variavel":"quantidade","operador":"gt","valor":0},{"variavel":"preco","operador":"gte","origem":"valor_alvo"}]},
+            {"alvo":"quantidade","operacao":"definir","valor":0,"condicoes":[{"variavel":"quantidade","operador":"gt","valor":0},{"variavel":"preco","operador":"lte","origem":"valor_stop"}]},
+            {"alvo":"operacoes","operacao":"definir","valor":2,"condicoes":[{"variavel":"operacoes","operador":"eq","valor":1},{"variavel":"quantidade","operador":"eq","valor":0}]},
+            {"alvo":"patrimonio","operacao":"definir","origem":"capital"},
+            {"alvo":"resultado","operacao":"definir","origem":"patrimonio"},
+            {"alvo":"resultado","operacao":"subtrair","origem":"capital_inicial"},
+            {"alvo":"patrimonio","operacao":"somar","origem":"quantidade"},
+            {"alvo":"patrimonio","operacao":"multiplicar","origem":"preco"},
+            {"alvo":"resultado","operacao":"definir","origem":"patrimonio"},
+            {"alvo":"resultado","operacao":"subtrair","origem":"capital_inicial"},
+        ],
+        "metricas": [
+            {"chave":"patrimonio","nome":"Patrimônio total","variavel":"patrimonio","unidade":"R$"},
+            {"chave":"preco","nome":"Preço do ativo","variavel":"preco","unidade":"R$"},
+            {"chave":"resultado","nome":"Lucro / prejuízo","variavel":"resultado","unidade":"R$"},
+            {"chave":"quantidade","nome":"Posição aberta","variavel":"quantidade","unidade":"unidades"},
+            {"chave":"taxas","nome":"Taxas acumuladas","variavel":"taxas_acumuladas","unidade":"R$"},
+        ],
+    }
+    blueprint = {
+        "nome":"Simulador de estratégia trader",
+        "visao_geral":"Backtest matemático com entrada única, alvo de lucro e stop loss, custos por ordem e painel de patrimônio, posição e resultado.",
+        "problema":"Avaliar regras de entrada e saída antes de qualquer uso em mercado real.",
+        "proposta_valor":"Testar cenários hipotéticos com parâmetros ajustáveis e resultados reproduzíveis.",
+        "tipo_prototipo":"simulador",
+        "descricao_prototipo":"Backtest determinístico de uma operação por cenário.",
+        "usuarios":["Pessoa desenvolvedora de estratégias","Analista quantitativo"],
+        "fluxos_principais":[
+            {"nome":"Configurar estratégia","etapas":["Definir capital, variação do ativo, tamanho da entrada e limites"]},
+            {"nome":"Executar backtest","etapas":["Simular a evolução do preço","Aplicar alvo ou stop e calcular patrimônio"]},
+        ],
+        "modulos":[
+            {"nome":"Mercado hipotético","responsabilidade":"Aplica a variação percentual configurada a cada período."},
+            {"nome":"Gestão de posição","responsabilidade":"Calcula entrada, quantidade, taxas e saída por alvo ou stop."},
+            {"nome":"Risco","responsabilidade":"Expõe tamanho da posição, alvo, stop e resultado."},
+            {"nome":"Relatórios","responsabilidade":"Apresenta histórico, métricas e exportação do cenário."},
+        ],
+        "mvp":["Capital e tamanho de posição ajustáveis","Variação hipotética do ativo por período","Alvo de lucro e stop loss","Taxas de compra e venda","Histórico, gráfico e exportação CSV"],
+        "evolucoes_futuras":["Séries históricas importadas com autorização","Múltiplas operações e estratégias","Custos de spread e slippage calibrados"],
+        "criterios_aceitacao":["Parâmetros respeitam limites","Entrada e saída obedecem alvo ou stop","Taxas reduzem o patrimônio","Mesmo cenário produz o mesmo resultado","Nenhuma ordem real é enviada"],
+        "riscos":["A trajetória de preço é hipotética, não previsão","Modelo de entrada única não representa execução de corretora","Spread e slippage ainda não calibrados"],
+        "dependencias_externas":["Nenhuma para o backtest local","Cotações e corretora exigem integração e autorização futuras"],
+        "premissas":["Um ativo e uma posição por cenário","Uma variação percentual constante por período","Uma entrada e uma saída no máximo"],
+        "plano_validacao":["Conferir cálculos com cenário manual","Testar alvo e stop em trajetórias distintas","Comparar taxas com cálculo independente"],
+        "proximas_etapas":["Validar o modelo com dados históricos","Adicionar múltiplas entradas e saídas","Integrar dados reais somente após autorização"],
+        "simulacao":model,
+    }
+    return normalize_product_blueprint(blueprint)
+
 def serialize_product_blueprint(blueprint: dict[str, Any]) -> bytes:
     """Stable UTF-8 JSON representation for the Nexuscore artifact store."""
     normalized = normalize_product_blueprint(blueprint)

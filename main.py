@@ -338,18 +338,38 @@ async def chamar_groq(
         payload["tools"] = agent_tools
         payload["tool_choice"] = "auto"
 
-    try:
-        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
-            response = await client.post(
-                GROQ_API_URL,
-                headers={"Authorization": f"Bearer {api_key}"},
-                json=payload,
-            )
-    except httpx.TimeoutException:
-        raise ProviderError("Groq", "Tempo limite excedido ao consultar a Groq.", 504)
-    except httpx.HTTPError as exc:
-        logger.warning("Falha de conexão com Groq: %s", type(exc).__name__)
-        raise ProviderError("Groq", "Não foi possível conectar à Groq.", 502)
+    # Falhas 5xx do provedor podem ser transitórias. Faça uma única repetição
+    # curta antes de interromper a criação; não repita 4xx/429 nem respostas válidas.
+    response = None
+    for attempt in range(2):
+        try:
+            async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
+                response = await client.post(
+                    GROQ_API_URL,
+                    headers={"Authorization": f"Bearer {api_key}"},
+                    json=payload,
+                )
+        except httpx.TimeoutException:
+            if attempt == 0:
+                logger.warning("Timeout temporário na Groq; repetindo uma vez.")
+                await asyncio.sleep(1.0)
+                continue
+            raise ProviderError("Groq", "Tempo limite excedido ao consultar a Groq.", 504)
+        except httpx.HTTPError as exc:
+            if attempt == 0:
+                logger.warning("Falha temporária de conexão com Groq (%s); repetindo uma vez.", type(exc).__name__)
+                await asyncio.sleep(1.0)
+                continue
+            raise ProviderError("Groq", "Não foi possível conectar à Groq.", 502)
+
+        if response.status_code in {500, 502, 503, 504} and attempt == 0:
+            logger.warning("Groq retornou HTTP %s; repetindo uma vez após falha transitória.", response.status_code)
+            await asyncio.sleep(1.0)
+            continue
+        break
+
+    if response is None:
+        raise ProviderError("Groq", "O provedor não retornou uma resposta.", 502)
 
     if response.status_code != 200:
         detail = extract_provider_error(response)

@@ -4,7 +4,68 @@ from unittest.mock import AsyncMock, patch
 import main
 
 
+
+class FakeOpenAIResponse:
+    def __init__(self, status_code=200):
+        self.status_code = status_code
+
+    def json(self):
+        if self.status_code == 200:
+            return {
+                "output": [
+                    {"type": "message", "content": [
+                        {"type": "output_text", "text": "Resposta verificada da OpenAI."}
+                    ]}
+                ]
+            }
+        return {"error": {"message": "test"}}
+
+
+class FakeOpenAIAsyncClient:
+    last_request = None
+    status_code = 200
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+    async def post(self, url, *, headers, json):
+        type(self).last_request = {"url": url, "headers": headers, "json": json}
+        return FakeOpenAIResponse(type(self).status_code)
+
+
 class OpenAIPrimaryProviderTests(unittest.IsolatedAsyncioTestCase):
+
+    async def test_openai_responses_api_parses_text_and_sends_private_request(self):
+        FakeOpenAIAsyncClient.status_code = 200
+        with patch("main.get_secret", return_value="test-key"), \
+             patch("main.httpx.AsyncClient", FakeOpenAIAsyncClient):
+            answer, model = await main.chamar_openai(
+                "Resuma o contexto.", imagens=["data:image/png;base64,ZmFrZQ=="], json_mode=True
+            )
+        self.assertEqual(answer, "Resposta verificada da OpenAI.")
+        self.assertEqual(model, main.OPENAI_MODEL)
+        request = FakeOpenAIAsyncClient.last_request
+        self.assertEqual(request["headers"]["Authorization"], "Bearer test-key")
+        self.assertFalse(request["json"]["store"])
+        self.assertEqual(request["json"]["text"]["format"]["type"], "json_object")
+        self.assertEqual(request["json"]["input"][0]["content"][1]["type"], "input_image")
+
+    async def test_openai_responses_api_surfaces_rate_limit_without_leaking_body(self):
+        FakeOpenAIAsyncClient.status_code = 429
+        with patch("main.get_secret", return_value="test-key"), \
+             patch("main.httpx.AsyncClient", FakeOpenAIAsyncClient):
+            with self.assertRaises(main.ProviderError) as raised:
+                await main.chamar_openai("Responda.")
+        self.assertEqual(raised.exception.status_code, 429)
+        self.assertNotIn("test-key", str(raised.exception))
+        FakeOpenAIAsyncClient.status_code = 200
+
     async def test_uses_openai_as_primary_when_key_is_configured(self):
         with patch("main.get_secret", return_value="test-key"), \
              patch("main.chamar_openai", new_callable=AsyncMock) as openai_call, \

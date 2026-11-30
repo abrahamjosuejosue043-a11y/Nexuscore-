@@ -207,6 +207,16 @@ class ImageGenerationTests(unittest.TestCase):
         self.assertFalse(status["available"])
         self.assertEqual(status["billing"], "paid_api")
 
+    def test_openai_missing_key_error_names_the_correct_credential(self):
+        with patch.dict(os.environ, {
+            "NEXUSCORE_IMAGE_PROVIDER": "openai",
+            "NEXUSCORE_IMAGE_GENERATION_ENABLED": "true",
+        }, clear=True):
+            with self.assertRaises(ImageGenerationError) as raised:
+                import asyncio
+                asyncio.run(generate_image("A detailed, premium visual concept with a modern architectural style."))
+        self.assertIn("OPENAI_API_KEY", str(raised.exception))
+
     def test_openai_image_provider_requires_key_and_explicit_feature_flag(self):
         with patch.dict(os.environ, {
             "NEXUSCORE_IMAGE_PROVIDER": "openai",

@@ -430,6 +430,23 @@ def ensure_conversation(conversation_id, title, agent):
     return dict(row) if row else None
 
 
+def ensure_project_conversation(conversation_id, project_id, title):
+    """Cria a conversa principal do projeto e mantém o vínculo mesmo na fila de aprovação."""
+    with connection() as db:
+        project = db.execute("SELECT id FROM projects WHERE id=?", (int(project_id),)).fetchone()
+        if not project:
+            return None
+        db.execute(
+            """INSERT INTO chat_sessions(id,title,agent,project_id) VALUES(?,?,?,?)
+               ON CONFLICT(id) DO NOTHING""",
+            (str(conversation_id), str(title)[:100] or "Projeto", "geral", int(project_id)),
+        )
+        row = db.execute(
+            "SELECT * FROM chat_sessions WHERE id=?", (str(conversation_id),)
+        ).fetchone()
+    return dict(row) if row else None
+
+
 def set_conversation_project(conversation_id, project_id):
     """Associa ou desassocia explicitamente uma conversa a um projeto existente."""
     value = int(project_id) if project_id is not None else None

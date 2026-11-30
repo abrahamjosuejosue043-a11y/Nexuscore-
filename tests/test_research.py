@@ -48,6 +48,7 @@ class OpenAIResearchParsingTests(unittest.TestCase):
         sources = [{"title": "Source", "url": "https://example.com"}]
         answer = append_sources_to_text("Finding.", sources)
         self.assertIn("https://example.com", answer)
+        self.assertIn("Fontes consultadas:", answer)
         self.assertEqual(append_sources_to_text(answer, sources), answer)
 
     def test_ignores_invalid_or_duplicate_urls(self):

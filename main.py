@@ -2829,12 +2829,12 @@ async def chat(request: ChatRequest, http_request: Request):
             context = "\n".join(f"{item.get('role', 'user')}: {str(item.get('content', ''))[:1200]}" for item in history[-8:])
             prompt = build_interactive_prototype_prompt(request.texto, context)
             try:
-                raw, model = await chamar_groq(prompt, json_mode=True, reasoning_effort="high")
+                raw, model = await chamar_groq(prompt, json_mode=False, reasoning_effort="high")
                 prototype = normalize_interactive_prototype(raw)
             except (ProviderError, ValueError) as first_error:
                 logger.warning("Primeira geração do protótipo universal falhou; tentando recuperação: %s", str(first_error)[:180])
                 retry_prompt = "Corrija a resposta e entregue JSON válido completo. Preserve o domínio da ideia. HTML funcional, autocontido, sem recursos externos nem chamadas de rede. Responda apenas JSON.\n\n" + prompt[:18000]
-                raw, model = await chamar_groq(retry_prompt, json_mode=True, reasoning_effort="high")
+                raw, model = await chamar_groq(retry_prompt, json_mode=False, reasoning_effort="high")
                 prototype = normalize_interactive_prototype(raw)
 
             if project_id is None:

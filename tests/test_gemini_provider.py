@@ -16,11 +16,11 @@ class GeminiProviderTests(unittest.IsolatedAsyncioTestCase):
             "candidates": [{
                 "content": {"parts": [
                     {"text": "raciocínio interno", "thought": True},
-                    {"text": "{\\"ok\\": true}"},
+                    {"text": "{\"ok\": true}"},
                 ]}
             }]
         })
-        self.assertEqual(result, '{\\"ok\\": true}')
+        self.assertEqual(result, '{"ok": true}')
 
     async def test_requires_api_key_without_network(self):
         with patch.dict("os.environ", {}, clear=True):

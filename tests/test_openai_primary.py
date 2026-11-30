@@ -117,5 +117,37 @@ class OpenAIPrimaryProviderTests(unittest.IsolatedAsyncioTestCase):
         groq_call.assert_awaited_once()
 
 
+    async def test_falls_back_to_gemini_with_same_image_after_openai_and_groq_fail(self):
+        keys = {"OPENAI_API_KEY": "openai-test", "GROQ_API_KEY": "groq-test", "GEMINI_API_KEY": "gemini-test"}
+        image = "data:image/png;base64,ZmFrZQ=="
+        with patch("main.get_secret", side_effect=lambda name: keys.get(name)), \
+             patch("main.chamar_openai", new_callable=AsyncMock) as openai_call, \
+             patch("main.chamar_groq", new_callable=AsyncMock) as groq_call, \
+             patch("main.chamar_gemini", new_callable=AsyncMock) as gemini_call:
+            openai_call.side_effect = main.ProviderError("OpenAI", "quota", 429)
+            groq_call.side_effect = main.ProviderError("Groq", "indisponível", 503)
+            gemini_call.return_value = ("Gemini analisou a imagem.", "gemini-3.8-flash")
+            answer, model = await main.chamar_ia_principal(
+                "Identifique a imagem.", imagens=[image]
+            )
+
+        self.assertEqual(answer, "Gemini analisou a imagem.")
+        self.assertEqual(model, "Gemini fallback/gemini-3.8-flash")
+        self.assertEqual(gemini_call.await_args.kwargs["imagens"], [image])
+        self.assertEqual(gemini_call.await_args.kwargs["purpose"], "chat")
+
+    async def test_uses_gemini_when_openai_and_groq_keys_are_absent(self):
+        keys = {"GEMINI_API_KEY": "gemini-test"}
+        with patch("main.get_secret", side_effect=lambda name: keys.get(name)), \
+             patch("main.chamar_groq", new_callable=AsyncMock) as groq_call, \
+             patch("main.chamar_gemini", new_callable=AsyncMock) as gemini_call:
+            groq_call.side_effect = main.ProviderError("Groq", "chave ausente", 503)
+            gemini_call.return_value = ("Resposta Gemini", "gemini-3.8-flash")
+            answer, model = await main.chamar_ia_principal("Responda.")
+        self.assertEqual(answer, "Resposta Gemini")
+        self.assertEqual(model, "Gemini fallback/gemini-3.8-flash")
+        groq_call.assert_awaited_once()
+
+
 if __name__ == "__main__":
     unittest.main()

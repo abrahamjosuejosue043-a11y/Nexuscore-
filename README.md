@@ -1,6 +1,6 @@
 # Nexuscore AI
 
-API central FastAPI com um agente central e três perfis especializados (Diretoria, Engenharia e Marketing), Groq como núcleo de linguagem e persistência PostgreSQL via `DATABASE_URL` (com fallback para SQLite no desenvolvimento local). Os perfis compartilham memória registrada, contexto da conversa e uma fila auditável de tarefas. A delegação e a produção/revisão de entregas textuais elegíveis podem ocorrer automaticamente; alterações de código e ações externas continuam bloqueadas.
+API central FastAPI com um agente central e três perfis especializados (Diretoria, Engenharia e Marketing), cadeia de provedores OpenAI → Groq → Gemini para conversas e análise multimodal, e persistência PostgreSQL via `DATABASE_URL` (com fallback para SQLite no desenvolvimento local). Os perfis compartilham memória registrada, contexto da conversa e uma fila auditável de tarefas. A delegação e a produção/revisão de entregas textuais elegíveis podem ocorrer automaticamente; alterações de código e ações externas continuam bloqueadas.
 
 ## Execução
 
@@ -11,8 +11,12 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 
 ## Variáveis de ambiente
 
-- `GROQ_API_KEY`: chave do provedor principal de linguagem, raciocínio e análise visual.
-- `OPENAI_API_KEY`: chave opcional para usar a OpenAI Responses API como provedor principal de raciocínio, análise de imagens, pesquisa externa e geração visual. Se ausente ou indisponível, o Nexuscore usa a Groq como alternativa.
+- `OPENAI_API_KEY`: chave para usar a OpenAI Responses API como provedor principal de raciocínio e análise de imagens, pesquisa externa e geração visual. Se indisponível, a cadeia segue para Groq e depois Gemini.
+- `GROQ_API_KEY`: chave do segundo provedor de linguagem e visão; usado como alternativa à OpenAI.
+- `GEMINI_API_KEY`: chave do terceiro provedor; recebe texto e imagens como alternativa multimodal quando OpenAI e Groq falham.
+- `GEMINI_CHAT_MODEL`: modelo Gemini para conversas e análise de imagens (padrão `gemini-3.8-flash`).
+- `GEMINI_CHAT_FALLBACK_MODELS`: modelos Gemini alternativos separados por vírgula (padrão `gemini-3.5-flash-lite`).
+- `GEMINI_CHAT_THINKING_LEVEL`: nível de pensamento Gemini para chat (`low`, `medium` ou `high`; padrão `high`).
 - `OPENAI_MODEL`: modelo principal da OpenAI (padrão `gpt-6.2-astra`).
 - `OPENAI_REASONING_EFFORT`: esforço de raciocínio da OpenAI (padrão `high`).
 - `OPENAI_RESEARCH_MODEL`: modelo da OpenAI para pesquisa externa (padrão igual a `OPENAI_MODEL`). A pesquisa é opt-in por mensagem e pode gerar cobrança de uso da API do provedor selecionado.
@@ -72,7 +76,7 @@ Persistência:
 - `GET /api/engenharia/github/status` e `GET /api/engenharia/github/arquivo?path=...`: status e leitura restrita do repositório, protegidos por `X-Admin-Token`.
 - `POST /api/engenharia/diagnosticar`: diagnóstico técnico com até quatro arquivos autorizados do repositório, protegido por `X-Admin-Token`; somente leitura, sem executar testes ou alterar código.
 - `POST /api/engenharia/propor-alteracao`: gera e valida uma prévia de diff com até quatro arquivos autorizados; não grava no GitHub, não cria branch/PR e não executa testes.
-- `POST /api/chat`: conversa e análise de até três imagens via Groq; possui limite básico de 20 solicitações por IP em janela móvel de 60 segundos por processo.
+- `POST /api/chat`: conversa e análise multimodal de até três imagens via cadeia OpenAI → Groq → Gemini; possui limite básico de 20 solicitações por IP em janela móvel de 60 segundos por processo.
 - `GET /api/conversas`: lista de conversas protegida; `GET/PATCH /api/conversas/{id}` abre e renomeia uma conversa.
 - `GET/POST/DELETE /api/memoria`: memória compartilhada protegida; DELETE arquiva sem remover fisicamente.
 - `GET/POST/PATCH /api/tarefas`: fila de tarefas por departamento, protegida.

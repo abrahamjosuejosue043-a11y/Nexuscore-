@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 import os
 import re
@@ -100,27 +101,54 @@ def _retry_settings() -> tuple[int, float]:
 async def chamar_gemini(
     prompt: str,
     *,
+    imagens: Optional[list[str]] = None,
     max_output_tokens: int = 6144,
+    purpose: str = "chat",
 ) -> tuple[str, str]:
-    """Call Gemini Pro, then Flash; retry transient capacity errors without hiding quota state."""
+    """Call Gemini with optional image inputs and purpose-specific model fallback."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip().strip('"').strip("'")
     if not api_key:
         raise GeminiProviderError("GEMINI_API_KEY não está configurada no Render.", 503)
 
-    primary_model = os.getenv(
-        "GEMINI_SIMULATION_MODEL", "gemini-3.1-pro-preview"
-    ).strip() or "gemini-3.1-pro-preview"
-    configured_fallbacks = os.getenv("GEMINI_SIMULATION_FALLBACK_MODELS", "").strip()
-    if configured_fallbacks:
-        fallback_models = [item.strip() for item in configured_fallbacks.split(",") if item.strip()]
-    else:
+    purpose = "simulation" if str(purpose).lower() == "simulation" else "chat"
+    if purpose == "simulation":
+        primary_model = os.getenv("GEMINI_SIMULATION_MODEL", "gemini-3.1-pro-preview").strip()
+        configured_fallbacks = os.getenv("GEMINI_SIMULATION_FALLBACK_MODELS", "").strip()
         legacy_fallback = os.getenv("GEMINI_SIMULATION_FALLBACK_MODEL", "gemini-3.8-flash").strip()
-        fallback_models = [legacy_fallback or "gemini-3.8-flash", "gemini-3.5-flash-lite"]
-    models = list(dict.fromkeys([primary_model, *fallback_models]))
+        fallback_models = (
+            [item.strip() for item in configured_fallbacks.split(",") if item.strip()]
+            if configured_fallbacks else [legacy_fallback or "gemini-3.8-flash", "gemini-3.5-flash-lite"]
+        )
+        thinking_setting = "GEMINI_SIMULATION_THINKING_LEVEL"
+    else:
+        primary_model = os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash").strip()
+        configured_fallbacks = os.getenv("GEMINI_CHAT_FALLBACK_MODELS", "").strip()
+        fallback_models = (
+            [item.strip() for item in configured_fallbacks.split(",") if item.strip()]
+            if configured_fallbacks else ["gemini-3.5-flash-lite"]
+        )
+        thinking_setting = "GEMINI_CHAT_THINKING_LEVEL"
 
-    thinking_level = os.getenv("GEMINI_SIMULATION_THINKING_LEVEL", "high").strip().lower()
+    primary_model = primary_model or ("gemini-3.1-pro-preview" if purpose == "simulation" else "gemini-3.8-flash")
+    models = list(dict.fromkeys([primary_model, *fallback_models]))
+    thinking_level = os.getenv(thinking_setting, "high").strip().lower()
     if thinking_level not in {"low", "medium", "high"}:
         thinking_level = "high"
+
+    parts: list[dict] = [{"text": str(prompt)}]
+    for image in imagens or []:
+        value = str(image or "").strip()
+        match = re.match(r"^data:(image/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$", value)
+        if not match:
+            raise GeminiProviderError(
+                "Gemini precisa receber a imagem anexada como data URL base64 (image/*).", 422
+            )
+        mime_type, image_data = match.groups()
+        try:
+            base64.b64decode(image_data, validate=True)
+        except (ValueError, base64.binascii.Error) as exc:
+            raise GeminiProviderError("A imagem anexada contém dados base64 inválidos.", 422) from exc
+        parts.append({"inline_data": {"mime_type": mime_type.lower(), "data": image_data}})
 
     try:
         timeout = max(20.0, min(float(os.getenv("GEMINI_REQUEST_TIMEOUT", "90")), 180.0))
@@ -134,7 +162,7 @@ async def chamar_gemini(
         for model_index, model in enumerate(models):
             level = thinking_level if model_index == 0 else "medium"
             payload = {
-                "contents": [{"role": "user", "parts": [{"text": str(prompt)}]}],
+                "contents": [{"role": "user", "parts": parts}],
                 "generationConfig": {
                     "maxOutputTokens": max(1024, min(int(max_output_tokens), 6144)),
                     "thinkingConfig": {"thinkingLevel": level.upper()},
@@ -187,13 +215,9 @@ async def chamar_gemini(
                     )
                     last_error = GeminiProviderError(message, status, retry_after)
                     delay = _retry_delay(response, attempt, max_delay)
-
-                    # A quota 429 pode indicar uma janela longa. Não bloqueie a requisição
-                    # inteira aguardando minutos: avance para o próximo modelo disponível.
                     if status == 429 and delay >= max_delay and attempt == 0:
                         logger.warning("Gemini %s em quota (HTTP 429); pulando para o próximo modelo.", model)
                         break
-
                     if attempt + 1 < attempts:
                         logger.warning(
                             "Gemini %s retornou HTTP %s; nova tentativa %s/%s em %.1fs.",

@@ -212,6 +212,39 @@ class AutomaticDirectorDispatchTests(unittest.TestCase):
         self.assertTrue(response.json()["delegado_automaticamente"])
         self.assertEqual(len(response.json()["tarefas_criadas"]), 3)
 
+    def test_financial_plan_request_stays_in_normal_chat(self):
+        self.assertFalse(main.is_explicit_execution_request(
+            "Crie um plano para organizar minhas finanças em curto, médio e longo prazo."
+        ))
+        self.assertFalse(main.is_explicit_execution_request(
+            "Tenho R$ 5.000 disponíveis e quero organizar minhas finanças."
+        ))
+
+    def test_explicit_project_and_department_delegation_still_dispatches(self):
+        self.assertTrue(main.is_explicit_execution_request(
+            "Crie um projeto e organize as entregas entre Engenharia e Marketing."
+        ))
+        self.assertTrue(main.is_explicit_execution_request(
+            "Execute o trabalho no projeto: preparar e implementar a melhoria."
+        ))
+
+    def test_auto_research_detects_current_and_research_intents(self):
+        self.assertTrue(main.should_auto_research(
+            "Faça uma pesquisa geral sobre os principais problemas operacionais das empresas hoje."
+        ))
+        self.assertTrue(main.should_auto_research(
+            "Quais são as mudanças recentes na taxa Selic e na inflação?"
+        ))
+        self.assertFalse(main.should_auto_research(
+            "Explique o que são juros compostos com um exemplo simples."
+        ))
+        self.assertFalse(main.should_auto_research(
+            "Analise minha organização financeira usando apenas os dados que forneci."
+        ))
+        self.assertFalse(main.should_auto_research(
+            "Pesquise tendências atuais", images=["data:image/png;base64,ZmFrZQ=="]
+        ))
+
     def test_question_about_how_to_execute_does_not_auto_dispatch(self):
         model = AsyncMock(return_value=("Explique o procedimento em etapas.", "test-model"))
         with patch("main.chamar_groq", new=model):

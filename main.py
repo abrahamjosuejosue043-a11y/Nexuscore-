@@ -512,6 +512,27 @@ async def chamar_ia_principal(
 ) -> tuple[str, str]:
     """Provider chain: OpenAI -> Groq -> Gemini, preserving image inputs."""
     errors: list[ProviderError] = []
+    gemini_attempted = False
+
+    # Imagens seguem uma rota multimodal dedicada: Gemini é testado primeiro
+    # para validar a visão sem depender de falhas dos provedores de texto.
+    # Se falhar, a cadeia normal continua com OpenAI e Groq.
+    if imagens and allow_gemini and get_secret("GEMINI_API_KEY"):
+        gemini_attempted = True
+        try:
+            answer, model = await chamar_gemini(
+                prompt,
+                imagens=imagens,
+                max_output_tokens=max_completion_tokens,
+                purpose="chat",
+            )
+            return answer, f"Gemini vision/{model}"
+        except GeminiProviderError as exc:
+            errors.append(ProviderError("Gemini", exc.message, exc.status_code, exc.retry_after))
+            logger.warning(
+                "Gemini visão indisponível; acionando provedores alternativos (status=%s).",
+                exc.status_code,
+            )
 
     if get_secret("OPENAI_API_KEY"):
         try:
@@ -543,7 +564,7 @@ async def chamar_ia_principal(
         errors.append(exc)
         logger.warning("Groq indisponível; acionando Gemini (status=%s).", exc.status_code)
 
-    if allow_gemini and get_secret("GEMINI_API_KEY"):
+    if allow_gemini and not gemini_attempted and get_secret("GEMINI_API_KEY"):
         try:
             answer, model = await chamar_gemini(
                 prompt,
@@ -1801,6 +1822,8 @@ async def orquestrador(
             provider_name = "Groq fallback"
         elif actual_model.startswith("Gemini fallback/"):
             provider_name = "Gemini fallback"
+        elif actual_model.startswith("Gemini vision/"):
+            provider_name = "Gemini visão"
         elif actual_model.startswith("Gemini/"):
             provider_name = "Gemini"
         else:

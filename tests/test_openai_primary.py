@@ -41,6 +41,38 @@ class FakeOpenAIAsyncClient:
 
 class OpenAIPrimaryProviderTests(unittest.IsolatedAsyncioTestCase):
 
+    async def test_image_requests_try_gemini_first_even_when_groq_is_available(self):
+        keys = {"OPENAI_API_KEY": "openai-test", "GROQ_API_KEY": "groq-test", "GEMINI_API_KEY": "gemini-test"}
+        image = "data:image/png;base64,ZmFrZQ=="
+        with patch("main.get_secret", side_effect=lambda name: keys.get(name)), \
+             patch("main.chamar_gemini", new_callable=AsyncMock) as gemini_call, \
+             patch("main.chamar_openai", new_callable=AsyncMock) as openai_call, \
+             patch("main.chamar_groq", new_callable=AsyncMock) as groq_call:
+            gemini_call.return_value = ("Gemini identificou a imagem.", "gemini-3.8-flash")
+            answer, model = await main.chamar_ia_principal("Identifique a imagem.", imagens=[image])
+        self.assertEqual(answer, "Gemini identificou a imagem.")
+        self.assertEqual(model, "Gemini vision/gemini-3.8-flash")
+        self.assertEqual(gemini_call.await_args.kwargs["imagens"], [image])
+        gemini_call.assert_awaited_once()
+        openai_call.assert_not_awaited()
+        groq_call.assert_not_awaited()
+
+    async def test_image_request_falls_back_to_openai_then_groq_if_gemini_fails(self):
+        keys = {"OPENAI_API_KEY": "openai-test", "GROQ_API_KEY": "groq-test", "GEMINI_API_KEY": "gemini-test"}
+        image = "data:image/png;base64,ZmFrZQ=="
+        with patch("main.get_secret", side_effect=lambda name: keys.get(name)), \
+             patch("main.chamar_gemini", new_callable=AsyncMock) as gemini_call, \
+             patch("main.chamar_openai", new_callable=AsyncMock) as openai_call, \
+             patch("main.chamar_groq", new_callable=AsyncMock) as groq_call:
+            gemini_call.side_effect = main.GeminiProviderError("indisponível", 503)
+            openai_call.return_value = ("Resposta OpenAI", "gpt-model")
+            answer, model = await main.chamar_ia_principal("Analise a imagem.", imagens=[image])
+        self.assertEqual(answer, "Resposta OpenAI")
+        self.assertEqual(model, "OpenAI/gpt-model")
+        gemini_call.assert_awaited_once()
+        self.assertEqual(openai_call.await_args.kwargs["imagens"], [image])
+        groq_call.assert_not_awaited()
+
     async def test_openai_responses_api_parses_text_and_sends_private_request(self):
         FakeOpenAIAsyncClient.status_code = 200
         with patch("main.get_secret", return_value="test-key"), \
@@ -117,7 +149,7 @@ class OpenAIPrimaryProviderTests(unittest.IsolatedAsyncioTestCase):
         groq_call.assert_awaited_once()
 
 
-    async def test_falls_back_to_gemini_with_same_image_after_openai_and_groq_fail(self):
+    async def test_image_requests_use_gemini_first_with_same_image(self):
         keys = {"OPENAI_API_KEY": "openai-test", "GROQ_API_KEY": "groq-test", "GEMINI_API_KEY": "gemini-test"}
         image = "data:image/png;base64,ZmFrZQ=="
         with patch("main.get_secret", side_effect=lambda name: keys.get(name)), \
@@ -132,9 +164,11 @@ class OpenAIPrimaryProviderTests(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertEqual(answer, "Gemini analisou a imagem.")
-        self.assertEqual(model, "Gemini fallback/gemini-3.8-flash")
+        self.assertEqual(model, "Gemini vision/gemini-3.8-flash")
         self.assertEqual(gemini_call.await_args.kwargs["imagens"], [image])
         self.assertEqual(gemini_call.await_args.kwargs["purpose"], "chat")
+        openai_call.assert_not_awaited()
+        groq_call.assert_not_awaited()
 
     async def test_uses_gemini_when_openai_and_groq_keys_are_absent(self):
         keys = {"GEMINI_API_KEY": "gemini-test"}

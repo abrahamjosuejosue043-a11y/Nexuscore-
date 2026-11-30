@@ -93,5 +93,13 @@ class ProductFactoryTests(unittest.TestCase):
         self.assertTrue(encoded.endswith(b"\n"))
 
 
+    def test_normalize_recovers_json_wrapped_in_markdown(self):
+        import json
+
+        raw = "Resultado:\\n```json\\n" + json.dumps(valid_blueprint()) + "\\n```"
+        result = normalize_product_blueprint(raw)
+        self.assertEqual(result["nome"], "Nexuscore Trader")
+
+
 if __name__ == "__main__":
     unittest.main()

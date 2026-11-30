@@ -1,4 +1,4 @@
-"""Optional image generation adapters for Nexuscore (Cloudflare default, Gemini opt-in)."""
+"""Image generation adapters for Nexuscore: OpenAI, Gemini, and Cloudflare Workers AI."""
 from __future__ import annotations
 
 import base64
@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 
 GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
+OPENAI_IMAGES_URL = "https://api.openai.com/v1/images/generations"
 CLOUDFLARE_API_URL = "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
 GEMINI_DEFAULT_MODEL = "gemini-3.1-flash-image"
 CLOUDFLARE_DEFAULT_MODEL = "@cf/black-forest-labs/flux-1-schnell"
@@ -31,8 +32,10 @@ def _enabled() -> bool:
 
 
 def _provider() -> str:
-    selected = os.getenv("NEXUSCORE_IMAGE_PROVIDER", "cloudflare").strip().lower()
-    return selected if selected in {"cloudflare", "gemini"} else "cloudflare"
+    selected = os.getenv("NEXUSCORE_IMAGE_PROVIDER", "").strip().lower()
+    if selected in {"cloudflare", "gemini", "openai"}:
+        return selected
+    return "openai" if os.getenv("OPENAI_API_KEY", "").strip() else "cloudflare"
 
 
 def _cloudflare_model() -> str:
@@ -42,6 +45,21 @@ def _cloudflare_model() -> str:
 def image_generation_status() -> dict[str, Any]:
     provider = _provider()
     enabled_flag = _enabled()
+    if provider == "openai":
+        configured = bool(os.getenv("OPENAI_API_KEY", "").strip())
+        return {
+            "provider": "openai",
+            "model": os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-2.5-sunburst").strip() or "gpt-image-2.5-sunburst",
+            "configured": configured,
+            "enabled": enabled_flag and configured,
+            "feature_enabled": enabled_flag,
+            "available": enabled_flag and configured,
+            "resolution": "até 1536 px, conforme proporção e modelo",
+            "estimated_cost_usd": None,
+            "estimated_cost_label": "variável conforme tokens de imagem, tamanho e qualidade",
+            "billing": "paid_api",
+            "aspect_ratios": sorted(ALLOWED_ASPECT_RATIOS),
+        }
     if provider == "cloudflare":
         configured = bool(
             os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
@@ -56,6 +74,7 @@ def image_generation_status() -> dict[str, Any]:
             "available": enabled_flag and configured,
             "resolution": "padrão do modelo",
             "estimated_cost_usd": 0.0,
+            "estimated_cost_label": "cota gratuita sujeita aos limites do provedor",
             "billing": "free_tier_quota",
             "aspect_ratios": [],
             "quota_note": "Uso sujeito à cota gratuita diária da Cloudflare; chamadas podem falhar quando a cota acabar.",
@@ -71,6 +90,7 @@ def image_generation_status() -> dict[str, Any]:
         "available": enabled_flag and configured,
         "resolution": "1K",
         "estimated_cost_usd": GEMINI_ESTIMATED_COST_USD_1K,
+        "estimated_cost_label": f"aproximadamente US$ {GEMINI_ESTIMATED_COST_USD_1K:.3f} por imagem 1K",
         "billing": "paid_api",
         "aspect_ratios": sorted(ALLOWED_ASPECT_RATIOS),
     }
@@ -93,6 +113,40 @@ def build_interaction_payload(prompt: str, aspect_ratio: str = "16:9") -> dict[s
             "image_size": "1K",
         },
     }
+
+
+
+def build_openai_payload(prompt: str, aspect_ratio: str = "16:9") -> dict[str, Any]:
+    clean_prompt = str(prompt or "").strip()
+    ratio = str(aspect_ratio or "16:9").strip()
+    if ratio not in ALLOWED_ASPECT_RATIOS:
+        raise ImageGenerationError("Proporção de imagem não suportada.", 422)
+    if len(clean_prompt) < 20 or len(clean_prompt) > 6000:
+        raise ImageGenerationError("A descrição visual deve ter entre 20 e 6000 caracteres.", 422)
+    sizes = {
+        "1:1": "1024x1024",
+        "16:9": "1536x864",
+        "9:16": "864x1536",
+        "3:2": "1536x1024",
+        "2:3": "1024x1536",
+        "4:3": "1408x1056",
+        "3:4": "1056x1408",
+    }
+    return {
+        "model": os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-2.5-sunburst").strip() or "gpt-image-2.5-sunburst",
+        "prompt": clean_prompt,
+        "n": 1,
+        "size": sizes[ratio],
+        "quality": "high",
+        "output_format": "png",
+    }
+
+
+def extract_openai_image(payload: dict[str, Any]) -> tuple[bytes, str]:
+    data = payload.get("data")
+    if not isinstance(data, list) or not data or not isinstance(data[0], dict):
+        raise ImageGenerationError("A OpenAI não retornou uma imagem.")
+    return _decode_image(data[0].get("b64_json"), "image/png")
 
 
 def build_cloudflare_payload(prompt: str) -> dict[str, Any]:
@@ -177,6 +231,42 @@ async def _generate_cloudflare(prompt: str) -> dict[str, Any]:
     return {"content": content, "mime_type": mime_type, "model": model}
 
 
+
+async def _generate_openai(prompt: str, aspect_ratio: str) -> dict[str, Any]:
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        raise ImageGenerationError("OPENAI_API_KEY não está configurada. Nenhuma chamada foi realizada.", 503)
+    model = os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-2.5-sunburst").strip() or "gpt-image-2.5-sunburst"
+    payload = build_openai_payload(prompt, aspect_ratio)
+    try:
+        async with httpx.AsyncClient(timeout=180.0) as client:
+            response = await client.post(
+                OPENAI_IMAGES_URL,
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json=payload,
+            )
+    except httpx.TimeoutException as exc:
+        raise ImageGenerationError("A geração de imagem da OpenAI excedeu o tempo limite.", 504) from exc
+    except httpx.HTTPError as exc:
+        raise ImageGenerationError("Não foi possível conectar à API de imagens da OpenAI.", 502) from exc
+
+    if response.status_code != 200:
+        if response.status_code == 429:
+            raise ImageGenerationError("A API de imagens da OpenAI atingiu o limite de uso ou de solicitações.", 429)
+        if response.status_code in {401, 403}:
+            raise ImageGenerationError("A OpenAI recusou a chave ou as permissões de geração de imagens.", 502)
+        if response.status_code in {400, 404}:
+            raise ImageGenerationError("A OpenAI recusou o modelo ou os parâmetros de geração de imagem.", 502)
+        raise ImageGenerationError(f"A API de imagens da OpenAI retornou HTTP {response.status_code}.", 502)
+
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise ImageGenerationError("A OpenAI retornou uma resposta de imagem inválida.", 502) from exc
+    content, mime_type = extract_openai_image(data)
+    return {"content": content, "mime_type": mime_type, "model": model}
+
+
 async def _generate_gemini(prompt: str, aspect_ratio: str) -> dict[str, Any]:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
@@ -225,4 +315,6 @@ async def generate_image(prompt: str, aspect_ratio: str = "16:9") -> dict[str, A
         raise ImageGenerationError(f"Configure {missing} no Render. Nenhuma chamada foi realizada.", 503)
     if status["provider"] == "cloudflare":
         return await _generate_cloudflare(prompt)
+    if status["provider"] == "openai":
+        return await _generate_openai(prompt, aspect_ratio)
     return await _generate_gemini(prompt, aspect_ratio)

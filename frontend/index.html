@@ -1213,7 +1213,7 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;le
   <div class="actions"><button class="btn primary" id="generate-artifact">Criar arquivo com IA</button></div><div id="artifact-status" class="hint" role="status" aria-live="polite"></div>
  </div>
  <div class="panel visual-studio" id="visual-studio-panel">
-  <div class="view-head"><div><h3>Estúdio visual</h3><p>Crie conceitos de produtos, ambientes, interfaces e materiais de apresentação.</p></div><span class="tag">Gemini · opcional</span></div>
+  <div class="view-head"><div><h3>Estúdio visual</h3><p>Crie conceitos de produtos, ambientes, interfaces e materiais de apresentação.</p></div><span class="tag" id="visual-provider-tag">Provedor visual</span></div>
   <div class="notice" id="visual-studio-status">A integração está preparada, mas permanece desativada. Nenhuma imagem será gerada ou cobrada até a ativação explícita no servidor.</div>
   <div class="field"><label for="visual-title">Nome do conceito</label><input id="visual-title" maxlength="120" placeholder="Ex.: Casa inteligente IGNOVA XR"></div>
   <div class="field"><label for="visual-prompt">Descrição visual</label><textarea id="visual-prompt" maxlength="6000" placeholder="Descreva o que deve aparecer, materiais, estilo, iluminação, perspectiva e nível de detalhe."></textarea></div>
@@ -1757,10 +1757,12 @@ async function loadVisualStatus(){
  if(!status||!button)return;
  try{
   const data=await api("/api/imagens/status");
-  const cost=Number(data.estimated_cost_usd||0).toFixed(4);
+  const providerTag=$("visual-provider-tag");
+  if(providerTag)providerTag.textContent=data.provider==="openai"?"OpenAI Images":(data.provider==="gemini"?"Gemini Images":"Cloudflare Images");
+  const cost=data.estimated_cost_usd==null?(data.estimated_cost_label||"custo variável conforme uso"):"custo estimado: US$ "+Number(data.estimated_cost_usd).toFixed(4);
   status.textContent=data.enabled
-   ?"Integração ativa · "+data.model+" · 1K · custo estimado por imagem: US$ "+cost+". Cada geração exige um clique explícito."
-   :(data.configured?"Chave detectada, mas a geração continua desativada por segurança.":"Integração preparada, sem chave configurada e desativada. Nenhuma cobrança ocorre.");
+   ?"Integração ativa · "+data.model+" · "+data.resolution+" · "+cost+". Cada geração exige um clique explícito."
+   :(data.configured?"Credencial detectada, mas a geração permanece desativada no servidor. Nenhuma chamada ou cobrança ocorre.":"Provedor preparado, sem credencial configurada e desativado. Nenhuma chamada ou cobrança ocorre.");
   button.disabled=!data.enabled;
  }catch(error){
   status.textContent=error.message.includes("não autorizado")||error.message.includes("token")
@@ -1783,7 +1785,7 @@ async function generateVisual(){
   const blob=await response.blob(),objectUrl=URL.createObjectURL(blob),img=document.createElement("img");
   img.src=objectUrl;img.alt=title;img.loading="lazy";img.className="visual-result-image";
   preview.appendChild(img);preview.hidden=false;
-  const meta=document.createElement("p");meta.textContent=data.filename+" · "+data.modelo+" · custo estimado: US$ "+Number(data.custo_estimado_usd||0).toFixed(4);preview.appendChild(meta);
+  const meta=document.createElement("p");const costLabel=data.custo_estimado_usd==null?"custo variável conforme uso":"custo estimado: US$ "+Number(data.custo_estimado_usd).toFixed(4);meta.textContent=data.filename+" · "+data.modelo+" · "+costLabel;preview.appendChild(meta);
   status.textContent="Conceito visual gerado e salvo no banco de arquivos. ID #"+data.artifact_id+".";
   $("visual-title").value="";
  }catch(error){status.textContent=error.message;}

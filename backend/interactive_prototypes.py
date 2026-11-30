@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
+from html.parser import HTMLParser
 from typing import Any
 
 MAX_HTML_BYTES = 80_000
@@ -82,6 +85,123 @@ def _parse_payload(payload: Any) -> dict[str, Any]:
     return payload
 
 
+class _PrototypeHTMLInspector(HTMLParser):
+    """Collect structural facts without executing generated markup or scripts."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.html_open = False
+        self.html_close = False
+        self.body_open = False
+        self.body_close = False
+        self.controls = 0
+        self.ids: set[str] = set()
+        self.duplicate_ids: set[str] = set()
+        self.scripts: list[tuple[str, str]] = []
+        self._script_type = ""
+        self._script_parts: list[str] = []
+        self._inside_script = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
+        if tag == "html":
+            self.html_open = True
+        elif tag == "body":
+            self.body_open = True
+        if tag in {"button", "input", "select", "textarea"} or values.get("role") in {"button", "switch", "checkbox", "tab"}:
+            self.controls += 1
+        element_id = values.get("id")
+        if element_id:
+            if element_id in self.ids:
+                self.duplicate_ids.add(element_id)
+            self.ids.add(element_id)
+        if tag == "script":
+            self._inside_script = True
+            self._script_type = (values.get("type") or "").lower()
+            self._script_parts = []
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.handle_starttag(tag, attrs)
+        self.handle_endtag(tag)
+
+    def handle_data(self, data: str) -> None:
+        if self._inside_script:
+            self._script_parts.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "html":
+            self.html_close = True
+        elif tag == "body":
+            self.body_close = True
+        elif tag == "script" and self._inside_script:
+            self.scripts.append((self._script_type, "".join(self._script_parts)))
+            self._inside_script = False
+            self._script_type = ""
+            self._script_parts = []
+
+
+def validate_prototype_quality(html: str) -> dict[str, Any]:
+    """Validate document structure and inline JavaScript syntax without executing it.
+
+    Node's --check parses source only; it does not run the generated application.
+    When Node is unavailable, static HTML checks still run and the report says so.
+    """
+    inspector = _PrototypeHTMLInspector()
+    try:
+        inspector.feed(html)
+        inspector.close()
+    except Exception as exc:
+        raise ValueError(f"HTML malformado: {str(exc)[:180]}") from exc
+
+    if not (inspector.html_open and inspector.html_close):
+        raise ValueError("O documento HTML precisa abrir e fechar a estrutura <html>.")
+    if not (inspector.body_open and inspector.body_close):
+        raise ValueError("O documento HTML precisa conter uma estrutura <body> completa.")
+    if inspector.duplicate_ids:
+        duplicates = ", ".join(sorted(inspector.duplicate_ids)[:5])
+        raise ValueError(f"O HTML contém IDs duplicados: {duplicates}.")
+    scripts = [
+        source for script_type, source in inspector.scripts
+        if script_type not in {"application/json", "application/ld+json"} and source.strip()
+    ]
+    if not scripts:
+        raise ValueError("O protótipo precisa conter JavaScript inline funcional.")
+    has_interaction = inspector.controls > 0 or any(
+        re.search(r"\.addEventListener\s*\(|\bon(?:click|change|input|submit)\s*=", source, re.IGNORECASE)
+        for source in scripts
+    )
+    if not has_interaction:
+        raise ValueError("O protótipo não apresenta controles ou eventos interativos detectáveis.")
+
+    node = shutil.which("node")
+    syntax_status = "not_checked_node_unavailable"
+    if node:
+        for index, source in enumerate(scripts, start=1):
+            try:
+                checked = subprocess.run(
+                    [node, "--check", "-"],
+                    input=source,
+                    text=True,
+                    capture_output=True,
+                    timeout=5,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise ValueError(f"A verificação sintática do JavaScript {index} excedeu 5 segundos.") from exc
+            if checked.returncode != 0:
+                detail = (checked.stderr or checked.stdout or "erro sintático desconhecido").strip()
+                raise ValueError(f"JavaScript inválido no bloco {index}: {detail[:260]}")
+        syntax_status = "valid"
+
+    return {
+        "document_structure": "valid",
+        "inline_scripts": len(scripts),
+        "interactive_controls": inspector.controls,
+        "javascript_syntax": syntax_status,
+        "executed_on_server": False,
+    }
+
+
 def normalize_interactive_prototype(payload: Any) -> dict[str, Any]:
     data = _parse_payload(payload)
     result: dict[str, Any] = {}
@@ -127,6 +247,7 @@ def normalize_interactive_prototype(payload: Any) -> dict[str, Any]:
     else:
         html = "<!doctype html><html><head>" + csp + _LOCKDOWN + "</head><body>" + html + "</body></html>"
     result["html"] = html
+    result["validacao_qualidade"] = validate_prototype_quality(html)
     result["tipo"] = "prototipo_html_interativo"
     result["sandbox"] = {"scripts": True, "same_origin": False, "network": False, "server_execution": False}
     return result

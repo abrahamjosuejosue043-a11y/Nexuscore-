@@ -50,6 +50,7 @@ from backend.agent_tools import (
 )
 from backend.research import (
     append_sources_to_text, extract_response_sources, extract_response_text,
+    extract_text_sources,
 )
 from backend.github_app import GitHubAppReadOnlyClient, GitHubIntegrationError
 from backend.engineering import build_engineering_diagnosis_prompt
@@ -447,7 +448,8 @@ async def pesquisar_externamente(
             max_completion_tokens=6144,
             pesquisa_externa=True,
         )
-        return answer, model, "Groq Browser Search", []
+        sources = extract_text_sources(answer)
+        return append_sources_to_text(answer, sources), model, "Groq Browser Search", sources
 
     payload = {
         "model": OPENAI_RESEARCH_MODEL,

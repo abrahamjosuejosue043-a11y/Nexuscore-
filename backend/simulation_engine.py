@@ -142,11 +142,21 @@ def normalize_simulation_model(payload: Any) -> dict[str, Any]:
             comparator = condition.get("operador")
             if variable not in available_keys or not isinstance(comparator, str) or comparator not in _COMPARATORS:
                 raise SimulationError(f"Condição não permitida na regra {index + 1}.")
-            normalized_conditions.append({
-                "variavel": variable,
-                "operador": comparator,
-                "valor": _number(condition.get("valor"), f"regras[{index}].condicoes.valor"),
-            })
+            has_literal = condition.get("valor") is not None
+            has_source = condition.get("origem") is not None
+            if has_literal == has_source:
+                raise SimulationError("Cada condição deve comparar com um valor ou outra variável.")
+            normalized_condition = {"variavel": variable, "operador": comparator}
+            if has_source:
+                source_key = _key(condition.get("origem"), f"regras[{index}].condicoes.origem")
+                if source_key not in available_keys:
+                    raise SimulationError(f"Origem desconhecida na condição da regra {index + 1}.")
+                normalized_condition["origem"] = source_key
+            else:
+                normalized_condition["valor"] = _number(
+                    condition.get("valor"), f"regras[{index}].condicoes.valor"
+                )
+            normalized_conditions.append(normalized_condition)
         if len(normalized_conditions) == 1:
             normalized_rule["condicao"] = normalized_conditions[0]
         elif normalized_conditions:
@@ -187,7 +197,7 @@ def normalize_simulation_model(payload: Any) -> dict[str, Any]:
 
 def _condition_matches(condition: dict[str, Any], values: dict[str, float]) -> bool:
     left = values[condition["variavel"]]
-    right = condition["valor"]
+    right = values[condition["origem"]] if "origem" in condition else condition["valor"]
     return {
         "lt": left < right,
         "lte": left <= right,

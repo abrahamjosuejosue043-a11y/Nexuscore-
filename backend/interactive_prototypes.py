@@ -244,19 +244,19 @@ def normalize_interactive_prototype(payload: Any) -> dict[str, Any]:
     html = extract_interactive_html(data)
     if len(html.encode("utf-8")) > MAX_HTML_BYTES:
         raise ValueError("O protótipo excede o limite de tamanho permitido.")
-    if not re.search(r"<html\\b", html, re.IGNORECASE) or not re.search(r"</html\\s*>", html, re.IGNORECASE):
+    if not re.search(r"<html\b", html, re.IGNORECASE) or not re.search(r"</html\s*>", html, re.IGNORECASE):
         raise ValueError("O protótipo precisa ser um documento HTML completo.")
     if _REMOTE_RESOURCE.search(html):
         raise ValueError("O protótipo contém recursos externos não permitidos.")
     if _NETWORK_API.search(html):
         raise ValueError("O protótipo tentou incluir chamadas de rede. Gere uma versão local isolada.")
-    if re.search(r"(?:javascript\\s*:|<form\\b|\\bonsubmit\\s*=)", html, re.IGNORECASE):
+    if re.search(r"(?:javascript\s*:|<form\b|\bonsubmit\s*=)", html, re.IGNORECASE):
         raise ValueError("O protótipo contém navegação ou envio de formulário não permitido.")
-    if re.search(r"<meta[^>]+http-equiv\\s*=\\s*[^>]*content-security-policy", html, re.IGNORECASE):
+    if re.search(r"<meta[^>]+http-equiv\s*=\s*[^>]*content-security-policy", html, re.IGNORECASE):
         raise ValueError("O protótipo não pode substituir a política de segurança da prévia.")
     csp = f'<meta http-equiv="Content-Security-Policy" content="{_CSP}">'
-    if re.search(r"<head\\b[^>]*>", html, re.IGNORECASE):
-        html = re.sub(r"(<head\\b[^>]*>)", r"\\1" + csp + _LOCKDOWN, html, count=1, flags=re.IGNORECASE)
+    if re.search(r"<head\b[^>]*>", html, re.IGNORECASE):
+        html = re.sub(r"(<head\b[^>]*>)", r"\1" + csp + _LOCKDOWN, html, count=1, flags=re.IGNORECASE)
     else:
         html = "<!doctype html><html><head>" + csp + _LOCKDOWN + "</head><body>" + html + "</body></html>"
     result["html"] = html

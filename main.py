@@ -2786,7 +2786,18 @@ async def criar_projeto(request: dict, x_admin_token: Optional[str] = Header(def
     if not titulo or not resumo:
         raise HTTPException(status_code=422, detail="Informe nome e descrição do projeto.")
     project_id = storage.save_project(titulo[:200], resumo[:10000])
-    return {"id": project_id, "status": "aguardando_aprovacao"}
+    conversation_id = str(uuid.uuid4())
+    session = storage.ensure_project_conversation(
+        conversation_id, project_id, f"Projeto · {titulo[:80]}"
+    )
+    if not session:
+        raise HTTPException(status_code=500, detail="O projeto foi criado, mas sua conversa principal não pôde ser registrada.")
+    return {
+        "id": project_id,
+        "status": "aguardando_aprovacao",
+        "conversa_id": conversation_id,
+        "conversa_titulo": session["title"],
+    }
 
 
 

@@ -2,6 +2,12 @@
 
 API central FastAPI com um agente central e três perfis especializados (Diretoria, Engenharia e Marketing), cadeia de provedores OpenAI → Groq → Gemini para conversas e análise multimodal, e persistência PostgreSQL via `DATABASE_URL` (com fallback para SQLite no desenvolvimento local). Os perfis compartilham memória registrada, contexto da conversa e uma fila auditável de tarefas. A delegação e a produção/revisão de entregas textuais elegíveis podem ocorrer automaticamente; alterações de código e ações externas continuam bloqueadas.
 
+## Pesquisa externa
+
+A pesquisa é executada por uma cadeia independente do chat: OpenAI Responses `web_search` → Gemini Interactions API com `google_search` → Tavily (opcional) → Brave Search (opcional) → Groq Browser Search (`openai/gpt-oss-120b`). O Nexuscore exige fontes HTTP(S) retornadas pelo provedor antes de marcar uma pesquisa como concluída. Se todos os provedores configurados falharem ou não retornarem fontes verificáveis, a pesquisa falha de forma explícita; o sistema não fabrica links nem apresenta uma resposta sem fontes como pesquisa concluída.
+
+A integração Groq permanece disponível para conversação e como contingência final de pesquisa via Browser Search, recurso ainda documentado para `openai/gpt-oss-120b`. O produto Compound da Groq é separado dessa ferramenta e não é usado como dependência.
+
 ## Execução
 
 ```bash
@@ -11,15 +17,19 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 
 ## Variáveis de ambiente
 
-- `OPENAI_API_KEY`: chave para usar a OpenAI Responses API como provedor principal de raciocínio e análise de imagens, pesquisa externa e geração visual. Se indisponível, a cadeia segue para Groq e depois Gemini.
+- `OPENAI_API_KEY`: chave para usar a OpenAI Responses API como provedor principal de raciocínio e análise de imagens, pesquisa externa e geração visual. A pesquisa externa tem cadeia própria e não depende apenas do provedor de chat.
 - `GROQ_API_KEY`: chave do segundo provedor de linguagem e visão; usado como alternativa à OpenAI.
-- `GEMINI_API_KEY`: chave do terceiro provedor; recebe texto e imagens como alternativa multimodal quando OpenAI e Groq falham.
+- `GEMINI_API_KEY`: chave do provedor Gemini para texto, imagens e pesquisa Google Grounding via Gemini Interactions API; também funciona como alternativa multimodal quando OpenAI e Groq falham.
 - `GEMINI_CHAT_MODEL`: modelo Gemini para conversas e análise de imagens (padrão `gemini-3.8-flash`).
 - `GEMINI_CHAT_FALLBACK_MODELS`: modelos Gemini alternativos separados por vírgula (padrão `gemini-3.5-flash-lite`).
 - `GEMINI_CHAT_THINKING_LEVEL`: nível de pensamento Gemini para chat (`low`, `medium` ou `high`; padrão `high`).
 - `OPENAI_MODEL`: modelo principal da OpenAI (padrão `gpt-6.2-astra`).
 - `OPENAI_REASONING_EFFORT`: esforço de raciocínio da OpenAI (padrão `high`).
 - `OPENAI_RESEARCH_MODEL`: modelo da OpenAI para pesquisa externa (padrão igual a `OPENAI_MODEL`). A pesquisa é opt-in por mensagem e pode gerar cobrança de uso da API do provedor selecionado.
+- `GEMINI_RESEARCH_MODEL`: modelo Gemini para pesquisa externa com Google Search (padrão igual a `GEMINI_CHAT_MODEL` ou `gemini-3.8-flash`). Usa a chave `GEMINI_API_KEY` existente.
+- `GEMINI_RESEARCH_FALLBACK_MODELS`: modelos Gemini alternativos separados por vírgula (padrão igual a `GEMINI_CHAT_FALLBACK_MODELS` ou `gemini-3.5-flash-lite`).
+- `TAVILY_API_KEY`: chave opcional para ativar Tavily Search como fonte independente de pesquisa.
+- `BRAVE_SEARCH_API_KEY`: chave opcional para ativar Brave Search como fonte independente de pesquisa.
 - `OPENAI_IMAGE_MODEL`: modelo de imagem da OpenAI (padrão `gpt-image-2.5-sunburst`).
 - `NEXUSCORE_IMAGE_PROVIDER`: provedor visual (`openai`, `gemini` ou `cloudflare`).
 - `NEXUSCORE_IMAGE_GENERATION_ENABLED`: ativação explícita do gerador visual (padrão `false`). A geração OpenAI é cobrada conforme tokens de imagem, tamanho e qualidade; o painel mostra que o custo é variável antes de gerar.

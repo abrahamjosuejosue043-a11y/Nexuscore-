@@ -52,6 +52,9 @@ from backend.research import (
     append_sources_to_text, extract_response_sources, extract_response_text,
     extract_text_sources,
 )
+from backend.research_providers import (
+    ResearchAdapterError, pesquisar_com_brave, pesquisar_com_gemini, pesquisar_com_tavily,
+)
 from backend.openai_provider import build_responses_payload
 from backend.github_app import GitHubAppReadOnlyClient, GitHubIntegrationError
 from backend.engineering import build_engineering_diagnosis_prompt
@@ -594,37 +597,12 @@ async def chamar_ia_principal(
     )
 
 
-async def _pesquisa_groq_fallback(
-    prompt: str, reason: Optional[str] = None
-) -> tuple[str, str, str, list[dict[str, str]]]:
-    if reason:
-        logger.warning("Pesquisa OpenAI indisponível; usando Groq Browser Search (%s).", reason)
-    try:
-        answer, model = await chamar_groq(
-            prompt,
-            reasoning_effort="high",
-            model_override=BUILTIN_TOOLS_MODEL,
-            max_completion_tokens=6144,
-            pesquisa_externa=True,
-        )
-    except ProviderError as groq_error:
-        raise ProviderError(
-            "Nexuscore",
-            "A pesquisa externa não pôde ser concluída pela OpenAI nem pela Groq.",
-            groq_error.status_code,
-        ) from groq_error
-    sources = extract_text_sources(answer)
-    return append_sources_to_text(answer, sources), model, "Groq Browser Search", sources
-
-
-async def pesquisar_externamente(
+async def _pesquisa_openai(
     prompt: str,
 ) -> tuple[str, str, str, list[dict[str, str]]]:
-    """Searches with OpenAI Responses web_search when configured, otherwise Groq Browser Search."""
     api_key = get_secret("OPENAI_API_KEY")
     if not api_key:
-        return await _pesquisa_groq_fallback(prompt, "OPENAI_API_KEY não configurada")
-
+        raise ProviderError("OpenAI Search", "OPENAI_API_KEY não configurada.", 503)
     payload = {
         "model": OPENAI_RESEARCH_MODEL,
         "input": str(prompt or "").strip(),
@@ -638,17 +616,13 @@ async def pesquisar_externamente(
         async with httpx.AsyncClient(timeout=120.0) as client:
             response = await client.post(
                 OPENAI_RESPONSES_URL,
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                },
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
                 json=payload,
             )
-    except httpx.TimeoutException:
-        return await _pesquisa_groq_fallback(prompt, "tempo limite da OpenAI")
-    except httpx.HTTPError:
-        return await _pesquisa_groq_fallback(prompt, "falha de conexão com a OpenAI")
-
+    except httpx.TimeoutException as exc:
+        raise ProviderError("OpenAI Search", "Tempo limite excedido na pesquisa OpenAI.", 504) from exc
+    except httpx.HTTPError as exc:
+        raise ProviderError("OpenAI Search", "Não foi possível conectar à pesquisa OpenAI.", 502) from exc
     if response.status_code != 200:
         if response.status_code == 429:
             message = "A API de pesquisa da OpenAI atingiu o limite de uso ou de solicitações."
@@ -658,21 +632,95 @@ async def pesquisar_externamente(
             message = "A OpenAI recusou o modelo ou os parâmetros de pesquisa configurados."
         else:
             message = f"A API de pesquisa da OpenAI retornou HTTP {response.status_code}."
-        return await _pesquisa_groq_fallback(prompt, message)
-
+        raise ProviderError("OpenAI Search", message, response.status_code)
     try:
         data = response.json()
-    except ValueError:
-        return await _pesquisa_groq_fallback(prompt, "resposta JSON inválida da OpenAI")
-
+    except ValueError as exc:
+        raise ProviderError("OpenAI Search", "A OpenAI retornou JSON inválido na pesquisa.", 502) from exc
     if not isinstance(data, dict):
-        return await _pesquisa_groq_fallback(prompt, "formato de resposta inválido da OpenAI")
+        raise ProviderError("OpenAI Search", "A OpenAI retornou um formato de pesquisa inválido.", 502)
     answer = extract_response_text(data)
     sources = extract_response_sources(data)
-    if not answer:
-        return await _pesquisa_groq_fallback(prompt, "a OpenAI não retornou texto de pesquisa")
-    answer = append_sources_to_text(answer, sources)
-    return answer, OPENAI_RESEARCH_MODEL, "OpenAI Responses API", sources
+    if not answer or not sources:
+        raise ProviderError("OpenAI Search", "A OpenAI não retornou resposta acompanhada de fontes URL verificáveis.", 502)
+    return append_sources_to_text(answer, sources), OPENAI_RESEARCH_MODEL, "OpenAI Responses API", sources
+
+
+async def pesquisar_externamente(
+    prompt: str,
+) -> tuple[str, str, str, list[dict[str, str]]]:
+    """Source-first research chain: OpenAI -> Gemini Google Search -> optional Tavily/Brave."""
+    failures: list[str] = []
+    last_status = 503
+
+    if get_secret("OPENAI_API_KEY"):
+        try:
+            return await _pesquisa_openai(prompt)
+        except ProviderError as exc:
+            last_status = exc.status_code
+            failures.append(f"OpenAI Search: {exc.message}")
+            logger.warning("Pesquisa OpenAI indisponível (status=%s); acionando próxima fonte.", exc.status_code)
+
+    if get_secret("GEMINI_API_KEY"):
+        try:
+            answer, model, sources = await pesquisar_com_gemini(prompt)
+            return answer, model, "Gemini Google Search", sources
+        except ResearchAdapterError as exc:
+            last_status = exc.status_code
+            failures.append(f"Gemini Google Search: {exc.message}")
+            logger.warning("Pesquisa Google via Gemini indisponível (status=%s); acionando próxima fonte.", exc.status_code)
+
+    if get_secret("TAVILY_API_KEY"):
+        try:
+            answer, model, sources = await pesquisar_com_tavily(prompt)
+            return answer, model, "Tavily Search API", sources
+        except ResearchAdapterError as exc:
+            last_status = exc.status_code
+            failures.append(f"Tavily: {exc.message}")
+            logger.warning("Tavily indisponível (status=%s); acionando próxima fonte.", exc.status_code)
+
+    if get_secret("BRAVE_SEARCH_API_KEY"):
+        try:
+            answer, model, sources = await pesquisar_com_brave(prompt)
+            return answer, model, "Brave Search API", sources
+        except ResearchAdapterError as exc:
+            last_status = exc.status_code
+            failures.append(f"Brave Search: {exc.message}")
+            logger.warning("Brave Search indisponível (status=%s).", exc.status_code)
+
+    if get_secret("GROQ_API_KEY"):
+        try:
+            answer, model = await chamar_groq(
+                prompt,
+                reasoning_effort="low",
+                model_override=BUILTIN_TOOLS_MODEL,
+                max_completion_tokens=6144,
+                pesquisa_externa=True,
+            )
+            sources = extract_text_sources(answer)
+            if not sources:
+                raise ProviderError(
+                    "Groq Browser Search",
+                    "Groq respondeu sem URLs verificáveis; a resposta não será marcada como pesquisa concluída.",
+                    502,
+                )
+            return append_sources_to_text(answer, sources), model, "Groq Browser Search", sources
+        except ProviderError as exc:
+            last_status = exc.status_code
+            failures.append(f"Groq Browser Search: {exc.message}")
+            logger.warning("Groq Browser Search indisponível (status=%s).", exc.status_code)
+
+    if not failures:
+        failures.append(
+            "Nenhum provedor de pesquisa configurado. Configure OPENAI_API_KEY ou GEMINI_API_KEY; "
+            "TAVILY_API_KEY e BRAVE_SEARCH_API_KEY são alternativas opcionais."
+        )
+    detail = " | ".join(failures[:4])
+    raise ProviderError(
+        "Nexuscore Research",
+        "A pesquisa externa não foi concluída. Nenhuma fonte será apresentada como consultada. " + detail,
+        last_status if last_status in {400, 401, 403, 404, 429, 500, 502, 503, 504} else 503,
+    )
 
 
 async def chamar_provedor_simulacao(
@@ -2136,15 +2184,20 @@ async def saude():
             "groq_vision": bool(get_secret("GROQ_API_KEY")),
             "gemini_simulation": bool(get_secret("GEMINI_API_KEY")),
             "gemini_chat": bool(get_secret("GEMINI_API_KEY")),
+            "gemini_research": bool(get_secret("GEMINI_API_KEY")),
+            "tavily_search": bool(get_secret("TAVILY_API_KEY")),
+            "brave_search": bool(get_secret("BRAVE_SEARCH_API_KEY")),
             "openai_main": bool(get_secret("OPENAI_API_KEY")),
             "openai_research": bool(get_secret("OPENAI_API_KEY")),
+            "groq_research": bool(get_secret("GROQ_API_KEY")),
             "image_generation": image_generation_status()["available"],
         },
         "provedor_principal": ("openai" if get_secret("OPENAI_API_KEY") else ("groq" if get_secret("GROQ_API_KEY") else ("gemini" if get_secret("GEMINI_API_KEY") else None))),
         "modelo_openai": OPENAI_MODEL if get_secret("OPENAI_API_KEY") else None,
         "pesquisa_externa": {
-            "disponivel": bool(get_secret("OPENAI_API_KEY") or get_secret("GROQ_API_KEY")),
-            "provedor_preferencial": "openai" if get_secret("OPENAI_API_KEY") else ("groq" if get_secret("GROQ_API_KEY") else None),
+            "disponivel": bool(get_secret("OPENAI_API_KEY") or get_secret("GEMINI_API_KEY") or get_secret("TAVILY_API_KEY") or get_secret("BRAVE_SEARCH_API_KEY") or get_secret("GROQ_API_KEY")),
+            "provedor_preferencial": ("openai" if get_secret("OPENAI_API_KEY") else ("gemini_google_search" if get_secret("GEMINI_API_KEY") else ("tavily" if get_secret("TAVILY_API_KEY") else ("brave" if get_secret("BRAVE_SEARCH_API_KEY") else ("groq_browser_search" if get_secret("GROQ_API_KEY") else None))))),
+            "provedores_na_ordem": [name for name, enabled in [("openai", bool(get_secret("OPENAI_API_KEY"))), ("gemini_google_search", bool(get_secret("GEMINI_API_KEY"))), ("tavily", bool(get_secret("TAVILY_API_KEY"))), ("brave", bool(get_secret("BRAVE_SEARCH_API_KEY"))), ("groq_browser_search", bool(get_secret("GROQ_API_KEY")))] if enabled],
             "modelo_openai": OPENAI_RESEARCH_MODEL if get_secret("OPENAI_API_KEY") else None,
         },
         "provedor_alternativo_simulacao": "gemini" if get_secret("GEMINI_API_KEY") else None,
@@ -2437,6 +2490,9 @@ async def diagnostico(x_admin_token: Optional[str] = Header(default=None)):
             "GROQ_API_KEY": "configurada" if get_secret("GROQ_API_KEY") else "ausente",
             "GROQ_MODEL": GROQ_MODEL,
             "GROQ_VISION_MODEL": GROQ_VISION_MODEL,
+            "GEMINI_RESEARCH": "configurada" if get_secret("GEMINI_API_KEY") else "ausente",
+            "TAVILY_SEARCH": "configurada" if get_secret("TAVILY_API_KEY") else "ausente",
+            "BRAVE_SEARCH": "configurada" if get_secret("BRAVE_SEARCH_API_KEY") else "ausente",
             "FERRAMENTAS_AGENTE": agent_tools_status(model=GROQ_MODEL),
             "PROVEDOR_PRINCIPAL": ("OpenAI" if get_secret("OPENAI_API_KEY") else ("Groq" if get_secret("GROQ_API_KEY") else ("Gemini" if get_secret("GEMINI_API_KEY") else "Não configurado"))),
             "GERACAO_VISUAL": image_generation_status(),
@@ -3874,14 +3930,7 @@ async def pwa_manifest():
 
 @app.get("/assets/nexuscore-icon.svg")
 async def pwa_icon():
-    svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#21c5d5"/><stop offset=".55" stop-color="#365fe8"/><stop offset="1" stop-color="#8559ed"/></linearGradient><filter id="s"><feGaussianBlur stdDeviation="16"/></filter></defs>
-    <rect x="22" y="22" width="468" height="468" rx="118" fill="#091426"/>
-    <circle cx="256" cy="250" r="170" fill="#315fe8" opacity=".22" filter="url(#s)"/>
-    <rect x="78" y="78" width="356" height="356" rx="92" fill="url(#g)"/>
-    <path d="M154 348V164h48l108 119V164h48v184h-47L202 226v122z" fill="#fff"/>
-    <circle cx="365" cy="145" r="19" fill="#b7fff4"/><circle cx="147" cy="368" r="12" fill="#b7fff4" opacity=".8"/>
-    </svg>"""
+    svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Nexuscore"><defs><linearGradient id="nexus-gradient" x1="78" y1="52" x2="430" y2="458" gradientUnits="userSpaceOnUse"><stop stop-color="#8af3e3"/><stop offset=".48" stop-color="#45b9e8"/><stop offset="1" stop-color="#8c7cff"/></linearGradient><radialGradient id="nexus-bg" cx="0" cy="0" r="1" gradientTransform="matrix(0 430 -430 0 256 80)" gradientUnits="userSpaceOnUse"><stop stop-color="#243b56"/><stop offset="1" stop-color="#0b101a"/></radialGradient><filter id="nexus-glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="12" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><rect x="16" y="16" width="480" height="480" rx="132" fill="url(#nexus-bg)"/><rect x="17" y="17" width="478" height="478" rx="131" stroke="#91dfe8" stroke-opacity=".18" stroke-width="2"/><g fill="none" stroke="url(#nexus-gradient)" stroke-linecap="round" stroke-linejoin="round" filter="url(#nexus-glow)"><path d="M256 73 411 162v188l-155 89-155-89V162L256 73Z" stroke-width="10" opacity=".82"/><path d="M256 116 374 184v144l-118 68-118-68V184l118-68Z" stroke-width="6" opacity=".48"/><path d="M256 150v60m0 92v60m-92-106h60m64 0h60M185 187l43 43m56 56 43 43m0-142-43 43m-56 56-43 43" stroke-width="8" opacity=".75"/><path d="m256 190 58 33v66l-58 33-58-33v-66l58-33Z" stroke-width="10"/><path d="m256 218 34 20v39l-34 20-34-20v-39l34-20Z" stroke-width="6"/></g><g fill="#d9fff8" filter="url(#nexus-glow)"><circle cx="256" cy="73" r="10"/><circle cx="411" cy="162" r="9"/><circle cx="411" cy="350" r="9"/><circle cx="256" cy="439" r="10"/><circle cx="101" cy="350" r="9"/><circle cx="101" cy="162" r="9"/><circle cx="256" cy="256" r="13" fill="#fff"/></g></svg>"""
     return Response(content=svg, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
 
 

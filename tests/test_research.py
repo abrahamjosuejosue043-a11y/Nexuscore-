@@ -3,6 +3,7 @@ import unittest
 from backend.research import (
     append_sources_to_text,
     extract_response_sources,
+    extract_text_sources,
     extract_response_text,
 )
 
@@ -50,6 +51,16 @@ class OpenAIResearchParsingTests(unittest.TestCase):
         self.assertIn("https://example.com", answer)
         self.assertIn("Fontes consultadas:", answer)
         self.assertEqual(append_sources_to_text(answer, sources), answer)
+
+    def test_recovers_http_links_from_groq_citations(self):
+        sources = extract_text_sources("See https://example.com/article and https://example.org/docs.")
+        self.assertEqual(
+            sources,
+            [
+                {"title": "example.com", "url": "https://example.com/article"},
+                {"title": "example.org", "url": "https://example.org/docs"},
+            ],
+        )
 
     def test_ignores_invalid_or_duplicate_urls(self):
         payload = {

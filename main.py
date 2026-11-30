@@ -417,7 +417,7 @@ def is_explicit_simulator_creation_request(text: str) -> bool:
         normalized,
     ))
     has_creation = bool(re.search(
-        r"\b(?:crie|criar|construa|construir|desenvolva|desenvolver|monte|montar|"
+        r"\b(?:crie|cria|criar|construa|construir|desenvolva|desenvolve|desenvolver|monte|monta|montar|"
         r"gere|gerar|faca|fazer|implemente|implementar|quero|preciso|produza|produzir)\b",
         normalized,
     ))

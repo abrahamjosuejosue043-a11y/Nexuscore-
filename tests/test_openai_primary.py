@@ -87,10 +87,11 @@ class OpenAIPrimaryProviderTests(unittest.IsolatedAsyncioTestCase):
              patch("main.chamar_openai", new_callable=AsyncMock) as openai_call, \
              patch("main.chamar_groq", new_callable=AsyncMock) as groq_call:
             openai_call.return_value = ("Resposta OpenAI", "gpt-6.2-astra")
-            answer, model = await main.chamar_ia_principal("Analise esta ideia.")
+            answer, model = await main.chamar_ia_principal("Analise esta ideia.", reasoning_effort="low")
         self.assertEqual(answer, "Resposta OpenAI")
         self.assertEqual(model, "OpenAI/gpt-6.2-astra")
         openai_call.assert_awaited_once()
+        self.assertEqual(openai_call.await_args.kwargs["reasoning_effort"], main.OPENAI_REASONING_EFFORT)
         groq_call.assert_not_awaited()
 
     async def test_uses_groq_when_openai_key_is_not_configured(self):

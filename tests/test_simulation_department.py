@@ -39,6 +39,12 @@ class SimulationDepartmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(is_explicit_simulation_request("Analise minha ideia de aplicativo financeiro."))
         self.assertTrue(is_explicit_simulation_request("Crie uma simulação interativa de segurança residencial."))
         self.assertTrue(is_explicit_simulation_request("Quero um protótipo HTML funcional deste aplicativo."))
+        self.assertTrue(is_explicit_simulation_request(
+            "Crie uma aplicação HTML interativa e funcional de gestão financeira pessoal."
+        ))
+        self.assertTrue(is_explicit_simulation_request(
+            "Desenvolva um app HTML funcional com controles interativos."
+        ))
         self.assertFalse(is_explicit_simulation_request("O que é uma simulação interativa?"))
 
     def test_department_prompt_is_domain_open_and_isolated(self):

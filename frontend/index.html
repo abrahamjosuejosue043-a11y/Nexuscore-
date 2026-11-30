@@ -1213,7 +1213,7 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;le
   <div class="actions"><button class="btn primary" id="generate-artifact">Criar arquivo com IA</button></div><div id="artifact-status" class="hint" role="status" aria-live="polite"></div>
  </div>
  <div class="panel visual-studio" id="visual-studio-panel">
-  <div class="view-head"><div><h3>Estúdio visual</h3><p>Crie conceitos de produtos, ambientes, interfaces e materiais de apresentação.</p></div><span class="tag">OpenAI Image Generation</span></div>
+  <div class="view-head"><div><h3>Estúdio visual</h3><p>Crie conceitos de produtos, ambientes, interfaces e materiais de apresentação.</p></div><span class="tag" id="visual-provider-tag">Provedor visual</span></div>
   <div class="notice" id="visual-studio-status">A integração está preparada, mas permanece desativada. Nenhuma imagem será gerada ou cobrada até a ativação explícita no servidor.</div>
   <div class="field"><label for="visual-title">Nome do conceito</label><input id="visual-title" maxlength="120" placeholder="Ex.: Casa inteligente IGNOVA XR"></div>
   <div class="field"><label for="visual-prompt">Descrição visual</label><textarea id="visual-prompt" maxlength="6000" placeholder="Descreva o que deve aparecer, materiais, estilo, iluminação, perspectiva e nível de detalhe."></textarea></div>
@@ -1757,6 +1757,8 @@ async function loadVisualStatus(){
  if(!status||!button)return;
  try{
   const data=await api("/api/imagens/status");
+  const providerTag=$("visual-provider-tag");
+  if(providerTag)providerTag.textContent=data.provider==="openai"?"OpenAI Images":(data.provider==="gemini"?"Gemini Images":"Cloudflare Images");
   const cost=data.estimated_cost_usd==null?(data.estimated_cost_label||"custo variável conforme uso"):"custo estimado: US$ "+Number(data.estimated_cost_usd).toFixed(4);
   status.textContent=data.enabled
    ?"Integração ativa · "+data.model+" · "+data.resolution+" · "+cost+". Cada geração exige um clique explícito."

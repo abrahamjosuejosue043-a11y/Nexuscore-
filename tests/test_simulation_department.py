@@ -70,7 +70,7 @@ class SimulationDepartmentTests(unittest.IsolatedAsyncioTestCase):
         calls = []
 
         async def fake_generate(prompt, **kwargs):
-            calls.append(kwargs)
+            calls.append({"prompt": prompt, **kwargs})
             import json
             return json.dumps(valid_payload()), "qwen/qwen3.8-27b"
 
@@ -87,4 +87,5 @@ class SimulationDepartmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(calls[1]["json_mode"])
         self.assertEqual(calls[0]["max_completion_tokens"], 4096)
         self.assertEqual(calls[1]["max_completion_tokens"], 6144)
-        self.assertIn("Não escreva HTML", calls[0]["prompt"] if "prompt" in calls[0] else "Não escreva HTML")
+        self.assertIn("Não escreva HTML", calls[0]["prompt"])
+        self.assertIn("PLANO DO PRODUTO", calls[1]["prompt"])

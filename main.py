@@ -2380,9 +2380,13 @@ async def diagnostico(x_admin_token: Optional[str] = Header(default=None)):
 
 
 @app.get("/api/conversas")
-async def listar_conversas(limit: int = 100, x_admin_token: Optional[str] = Header(default=None)):
+async def listar_conversas(
+    limit: int = 100,
+    q: Optional[str] = None,
+    x_admin_token: Optional[str] = Header(default=None),
+):
     require_admin_token(x_admin_token)
-    return {"items": storage.list_conversations(limit)}
+    return {"items": storage.list_conversations(limit, query=q)}
 
 
 @app.delete("/api/conversas/{conversa_id}/mensagens")

@@ -79,6 +79,21 @@ class SimulationEngineTests(unittest.TestCase):
         result = run_simulation(data, steps=1)
         self.assertEqual(result["estado_final"]["saques"], 10.0)
 
+    def test_condition_can_compare_state_to_parameter(self):
+        data = model()
+        data["regras"] = [{
+            "alvo": "saques",
+            "operacao": "somar",
+            "valor": 10,
+            "condicao": {
+                "variavel": "capital",
+                "operador": "lt",
+                "origem": "taxa",
+            },
+        }]
+        result = run_simulation(data, steps=1, parameters={"taxa": 2000})
+        self.assertEqual(result["estado_final"]["saques"], 10.0)
+
     def test_blocks_division_by_zero(self):
         invalid = model()
         invalid["regras"] = [{"alvo": "capital", "operacao": "dividir", "valor": 0}]

@@ -141,6 +141,7 @@ class OpenAIPrimaryProviderTests(unittest.IsolatedAsyncioTestCase):
         with patch("main.get_secret", side_effect=lambda name: keys.get(name)), \
              patch("main.chamar_groq", new_callable=AsyncMock) as groq_call, \
              patch("main.chamar_gemini", new_callable=AsyncMock) as gemini_call:
+            groq_call.side_effect = main.ProviderError("Groq", "chave ausente", 503)
             gemini_call.return_value = ("Resposta Gemini", "gemini-3.8-flash")
             answer, model = await main.chamar_ia_principal("Responda.")
         self.assertEqual(answer, "Resposta Gemini")

@@ -276,7 +276,7 @@ def build_trading_simulator_blueprint(idea: str) -> dict[str, Any]:
             "quantidade": 0.0, "preco_entrada": 100.0, "valor_alvo": 101.0,
             "distancia_stop": 1.0, "valor_stop": 99.0, "orcamento": 0.0,
             "taxa_compra": 0.0, "quantidade_compra": 0.0, "valor_venda": 0.0,
-            "taxa_venda": 0.0, "resultado": 0.0, "patrimonio": 10000.0,
+            "taxa_venda": 0.0, "resultado": 0.0, "patrimonio": 10000.0, "valor_posicao": 0.0,
             "operacoes": 0.0, "taxas_acumuladas": 0.0,
         },
         "parametros": [

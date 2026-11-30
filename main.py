@@ -649,44 +649,74 @@ async def _pesquisa_openai(
 async def pesquisar_externamente(
     prompt: str,
 ) -> tuple[str, str, str, list[dict[str, str]]]:
-    """Source-first research chain: OpenAI -> Gemini Google Search -> optional Tavily/Brave."""
+    """Run every configured search provider concurrently and merge verifiable sources."""
     failures: list[str] = []
     last_status = 503
+    jobs: list[tuple[str, Any]] = []
 
     if get_secret("OPENAI_API_KEY"):
-        try:
-            return await _pesquisa_openai(prompt)
-        except ProviderError as exc:
-            last_status = exc.status_code
-            failures.append(f"OpenAI Search: {exc.message}")
-            logger.warning("Pesquisa OpenAI indisponível (status=%s); acionando próxima fonte.", exc.status_code)
-
+        jobs.append(("OpenAI Responses API", _pesquisa_openai(prompt)))
     if get_secret("GEMINI_API_KEY"):
-        try:
-            answer, model, sources = await pesquisar_com_gemini(prompt)
-            return answer, model, "Gemini Google Search", sources
-        except ResearchAdapterError as exc:
-            last_status = exc.status_code
-            failures.append(f"Gemini Google Search: {exc.message}")
-            logger.warning("Pesquisa Google via Gemini indisponível (status=%s); acionando próxima fonte.", exc.status_code)
-
+        jobs.append(("Gemini Google Search", pesquisar_com_gemini(prompt)))
     if get_secret("TAVILY_API_KEY"):
-        try:
-            answer, model, sources = await pesquisar_com_tavily(prompt)
-            return answer, model, "Tavily Search API", sources
-        except ResearchAdapterError as exc:
-            last_status = exc.status_code
-            failures.append(f"Tavily: {exc.message}")
-            logger.warning("Tavily indisponível (status=%s); acionando próxima fonte.", exc.status_code)
-
+        jobs.append(("Tavily Search API", pesquisar_com_tavily(prompt)))
     if get_secret("BRAVE_SEARCH_API_KEY"):
-        try:
-            answer, model, sources = await pesquisar_com_brave(prompt)
-            return answer, model, "Brave Search API", sources
-        except ResearchAdapterError as exc:
-            last_status = exc.status_code
-            failures.append(f"Brave Search: {exc.message}")
-            logger.warning("Brave Search indisponível (status=%s).", exc.status_code)
+        jobs.append(("Brave Search API", pesquisar_com_brave(prompt)))
+
+    results = await asyncio.gather(
+        *(job for _, job in jobs),
+        return_exceptions=True,
+    ) if jobs else []
+
+    successful: list[tuple[str, str, str, list[dict[str, str]]]] = []
+    for (provider, _), result in zip(jobs, results):
+        if isinstance(result, BaseException):
+            status = getattr(result, "status_code", 502)
+            message = getattr(result, "message", str(result) or type(result).__name__)
+            last_status = status if status in {400, 401, 403, 404, 429, 500, 502, 503, 504} else last_status
+            failures.append(f"{provider}: {message}")
+            logger.warning("Pesquisa %s indisponível (status=%s).", provider, status)
+            continue
+
+        if provider == "OpenAI Responses API":
+            answer, model, _, sources = result
+        else:
+            answer, model, sources = result
+        if not answer or not sources:
+            failures.append(f"{provider}: resposta sem conteúdo e URLs verificáveis.")
+            continue
+        successful.append((provider, str(model), str(answer), sources))
+
+    if successful:
+        merged_sources: list[dict[str, str]] = []
+        seen_urls: set[str] = set()
+        research_notes: list[str] = []
+        for provider, model, answer, sources in successful:
+            clean_answer = re.split(r"\n\s*Fontes consultadas:\s*", answer, maxsplit=1)[0].strip()
+            if clean_answer:
+                research_notes.append(f"RESULTADOS DE {provider} ({model}):\n{clean_answer[:7000]}")
+            for source in sources:
+                url = str(source.get("url") or "").strip()
+                key = url.rstrip("/").lower()
+                if not url or key in seen_urls or not url.startswith(("https://", "http://")):
+                    continue
+                seen_urls.add(key)
+                merged_sources.append({
+                    "title": str(source.get("title") or url)[:240],
+                    "url": url[:2000],
+                })
+                if len(merged_sources) >= 24:
+                    break
+
+        if merged_sources and research_notes:
+            providers = ", ".join(provider for provider, _, _, _ in successful)
+            models = ", ".join(dict.fromkeys(model for _, model, _, _ in successful))
+            combined_notes = (
+                "PESQUISA MULTIFONTE — resultados independentes coletados em paralelo. "
+                "Compare os achados, sinalize divergências e não trate repetição como confirmação independente.\n\n"
+                + "\n\n".join(research_notes)
+            )
+            return append_sources_to_text(combined_notes, merged_sources), models, providers, merged_sources
 
     if get_secret("GROQ_API_KEY"):
         try:
@@ -715,7 +745,7 @@ async def pesquisar_externamente(
             "Nenhum provedor de pesquisa configurado. Configure OPENAI_API_KEY ou GEMINI_API_KEY; "
             "TAVILY_API_KEY e BRAVE_SEARCH_API_KEY são alternativas opcionais."
         )
-    detail = " | ".join(failures[:4])
+    detail = " | ".join(failures[:6])
     raise ProviderError(
         "Nexuscore Research",
         "A pesquisa externa não foi concluída. Nenhuma fonte será apresentada como consultada. " + detail,
@@ -865,10 +895,26 @@ def is_explicit_execution_request(text: str) -> bool:
 
 
 def should_auto_research(text: str, images: Optional[list[str]] = None) -> bool:
-    """Detect requests that need current, externally verifiable information."""
-    normalized = normalize_project_reference(text)
+    """Automatically research explicit research requests, current facts and substantive questions."""
+    raw = str(text or "").strip()
+    normalized = normalize_project_reference(raw)
     if not normalized:
         return False
+
+    if re.fullmatch(
+        r"(?:oi|ola|oi tudo bem|ola tudo bem|bom dia|boa tarde|boa noite|tudo bem|como vai|obrigado|obrigada|"
+        r"valeu|ate logo|tchau|hello|hi|thanks)[.!?\s]*",
+        normalized,
+    ):
+        return False
+    if re.match(
+        r"^(?:traduza|traduzir|corrija|corrigir|revise|revisar|reescreva|reescrever|"
+        r"resuma|resumir|melhore este texto|melhorar este texto|escreva um poema|"
+        r"crie uma historia|escreva uma historia)\b",
+        normalized,
+    ) and not re.search(r"\b(?:pesquise|fontes|na internet|na web|atual|recente)\b", normalized):
+        return False
+
     explicit = bool(re.search(
         r"\b(?:pesquise|pesquisar|pesquisa|faca uma pesquisa|busque fontes|"
         r"procure fontes|investigue|levantamento de mercado)\b", normalized,
@@ -886,7 +932,13 @@ def should_auto_research(text: str, images: Optional[list[str]] = None) -> bool:
         r"melhor ferramenta|melhor plataforma|plataformas de ia|lideres do mercado|"
         r"sites oficiais|fontes online|pesquisa online|na internet|na web)\b", normalized,
     ))
-    return explicit or current_or_evidence
+    question = "?" in raw or bool(re.match(
+        r"^(?:o que|que|quem|qual|quais|como|quando|onde|aonde|por que|porque|"
+        r"quanto|quanta|quantos|quantas|sera que|me diga como|me explica como|"
+        r"explique como|quero saber como|quero saber se)\b",
+        normalized,
+    ))
+    return explicit or current_or_evidence or question
 
 def build_visual_analysis_prompt(prompt: str, user_text: str) -> str:
     """Adds a disciplined visual-inspection protocol whenever the user attaches images."""
@@ -1911,7 +1963,13 @@ async def orquestrador(
 
     # Pesquisa é decidida por intenção explícita ou por necessidade de fatos atuais.
     auto_research = should_auto_research(text, imagens)
-    research_requested = bool(pesquisa_externa or auto_research)
+    research_provider_configured = any(
+        get_secret(name)
+        for name in ("OPENAI_API_KEY", "GEMINI_API_KEY", "TAVILY_API_KEY", "BRAVE_SEARCH_API_KEY", "GROQ_API_KEY")
+    )
+    # Uma pergunta não deve quebrar o chat se o ambiente estiver sem credenciais de busca.
+    # Quando configurada, a pesquisa automática é executada; a solicitação explícita continua estrita.
+    research_requested = bool(pesquisa_externa or (auto_research and research_provider_configured))
     research_sources: list[dict[str, str]] = []
     research_provider = None
     research_model = None

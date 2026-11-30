@@ -308,10 +308,12 @@ async def generate_image(prompt: str, aspect_ratio: str = "16:9") -> dict[str, A
     if not status["feature_enabled"]:
         raise ImageGenerationError("A geração visual está desativada no servidor. Nenhuma chamada ou cobrança foi realizada.", 503)
     if not status["configured"]:
-        missing = (
-            "CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN"
-            if status["provider"] == "cloudflare" else "GEMINI_API_KEY"
-        )
+        if status["provider"] == "cloudflare":
+            missing = "CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN"
+        elif status["provider"] == "openai":
+            missing = "OPENAI_API_KEY"
+        else:
+            missing = "GEMINI_API_KEY"
         raise ImageGenerationError(f"Configure {missing} no Render. Nenhuma chamada foi realizada.", 503)
     if status["provider"] == "cloudflare":
         return await _generate_cloudflare(prompt)

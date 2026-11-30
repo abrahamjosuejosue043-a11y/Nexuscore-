@@ -74,7 +74,10 @@ async def create_simulation_prototype(
     model = os.getenv("NEXUSCORE_SIMULATION_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
     raw, used_model = await generate(
         prompt,
-        json_mode=True,
+        # Qwen's Groq endpoint can reject constrained JSON mode with HTTP 400
+        # ("Failed to generate JSON"). The prompt already requires strict JSON;
+        # parse and validate the returned text locally instead.
+        json_mode=False,
         reasoning_effort="medium",
         model_override=model,
         max_completion_tokens=6144,
@@ -95,7 +98,7 @@ async def create_simulation_prototype(
         )
         raw, used_model = await generate(
             recovery,
-            json_mode=True,
+            json_mode=False,
             reasoning_effort="medium",
             model_override=model,
             max_completion_tokens=6144,

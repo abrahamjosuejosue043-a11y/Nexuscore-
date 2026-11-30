@@ -184,6 +184,34 @@ class AutomaticDirectorDispatchTests(unittest.TestCase):
         self.assertEqual(self._counts(), (0, 0))
         model.assert_not_awaited()
 
+    def test_engineering_analysis_tasks_are_executed_but_code_changes_stay_blocked(self):
+        analysis = {
+            "assigned_department": "programacao",
+            "title": "Analisar arquitetura do simulador",
+            "description": "Produzir arquitetura, componentes, riscos e critérios de teste.",
+        }
+        code_change = {
+            "assigned_department": "programacao",
+            "title": "Alterar código do backend",
+            "description": "Editar código e fazer commit no repositório.",
+        }
+        self.assertIsNone(main.automated_task_block_reason(analysis))
+        self.assertIsNotNone(main.automated_task_block_reason(code_change))
+
+    def test_creation_request_in_central_chat_starts_automatic_dispatch(self):
+        model = self._plan_response()
+        with patch("main.chamar_groq", new=model):
+            with TestClient(main.app) as client:
+                self._login(client)
+                response = client.post(
+                    "/api/chat",
+                    json=self._request("Crie um projeto e organize as entregas entre Engenharia e Marketing."),
+                    headers={"Origin": "http://testserver"},
+                )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(response.json()["delegado_automaticamente"])
+        self.assertEqual(len(response.json()["tarefas_criadas"]), 3)
+
     def test_question_about_how_to_execute_does_not_auto_dispatch(self):
         model = AsyncMock(return_value=("Explique o procedimento em etapas.", "test-model"))
         with patch("main.chamar_groq", new=model):

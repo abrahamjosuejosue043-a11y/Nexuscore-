@@ -146,7 +146,7 @@ def normalize_product_blueprint(payload: Any) -> dict[str, Any]:
         try:
             result["simulacao"] = normalize_simulation_model(raw_simulation)
         except SimulationError as exc:
-            raise ValueError("O modelo de simulação não passou pelas regras de segurança.") from exc
+            raise ValueError(f"O modelo de simulação não passou pelas regras de segurança: {exc}") from exc
     else:
         result["simulacao"] = None
     result["usuarios"] = _string_list(payload.get("usuarios"), "usuarios", 1)
@@ -224,8 +224,9 @@ def build_inventory_simulator_blueprint(idea: str) -> dict[str, Any]:
             ],
             "regras": [
                 {"alvo": "demanda_nao_atendida", "operacao": "definir", "valor": 0},
+                {"alvo": "demanda_nao_atendida", "operacao": "definir", "origem": "demanda_dia", "condicao": {"variavel": "estoque", "operador": "lt", "origem": "demanda_dia"}},
+                {"alvo": "demanda_nao_atendida", "operacao": "subtrair", "origem": "estoque", "condicao": {"variavel": "estoque", "operador": "lt", "origem": "demanda_dia"}},
                 {"alvo": "estoque", "operacao": "subtrair", "origem": "demanda_dia"},
-                {"alvo": "demanda_nao_atendida", "operacao": "multiplicar", "valor": -1, "condicao": {"variavel": "estoque", "operador": "lt", "valor": 0}},
                 {"alvo": "estoque", "operacao": "maximo", "valor": 0},
                 {"alvo": "vendas_perdidas", "operacao": "somar", "origem": "demanda_nao_atendida"},
                 {"alvo": "custo_periodo", "operacao": "definir", "origem": "custo_unitario_dia"},

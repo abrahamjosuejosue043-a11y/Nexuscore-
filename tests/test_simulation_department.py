@@ -3,6 +3,8 @@ import unittest
 from backend.simulation_department import (
     DEFAULT_MODEL,
     build_simulation_department_prompt,
+    build_simulation_department_plan_prompt,
+    build_simulation_department_html_prompt,
     create_simulation_prototype,
     is_explicit_simulation_request,
 )
@@ -53,6 +55,17 @@ class SimulationDepartmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Não reutilize", prompt)
         self.assertIn("IDEIA DO USUÁRIO", prompt)
 
+    def test_department_uses_separate_planning_and_implementation_prompts(self):
+        plan_prompt = build_simulation_department_plan_prompt(
+            "Crie uma simulação de segurança residencial."
+        )
+        html_prompt = build_simulation_department_html_prompt(
+            "Crie uma simulação de segurança residencial.", valid_payload()
+        )
+        self.assertIn("não escreva código", plan_prompt.lower())
+        self.assertIn("aplicação html", html_prompt.lower())
+        self.assertIn("Não reutilize", plan_prompt)
+
     async def test_generation_uses_dedicated_model_and_validates_html(self):
         calls = []
 
@@ -67,6 +80,11 @@ class SimulationDepartmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(model, "qwen/qwen3.8-27b")
         self.assertEqual(prototype["tipo"], "prototipo_html_interativo")
         self.assertIn("connect-src 'none'", prototype["html"])
+        self.assertEqual(len(calls), 2)
         self.assertEqual(calls[0]["model_override"], DEFAULT_MODEL)
+        self.assertEqual(calls[1]["model_override"], DEFAULT_MODEL)
         self.assertFalse(calls[0]["json_mode"])
-        self.assertEqual(calls[0]["max_completion_tokens"], 6144)
+        self.assertFalse(calls[1]["json_mode"])
+        self.assertEqual(calls[0]["max_completion_tokens"], 4096)
+        self.assertEqual(calls[1]["max_completion_tokens"], 6144)
+        self.assertIn("Não escreva HTML", calls[0]["prompt"] if "prompt" in calls[0] else "Não escreva HTML")

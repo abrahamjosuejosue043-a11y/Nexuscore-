@@ -149,7 +149,7 @@ class OpenAIPrimaryProviderTests(unittest.IsolatedAsyncioTestCase):
         groq_call.assert_awaited_once()
 
 
-    async def test_falls_back_to_gemini_with_same_image_after_openai_and_groq_fail(self):
+    async def test_image_requests_use_gemini_first_with_same_image(self):
         keys = {"OPENAI_API_KEY": "openai-test", "GROQ_API_KEY": "groq-test", "GEMINI_API_KEY": "gemini-test"}
         image = "data:image/png;base64,ZmFrZQ=="
         with patch("main.get_secret", side_effect=lambda name: keys.get(name)), \
@@ -164,9 +164,11 @@ class OpenAIPrimaryProviderTests(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertEqual(answer, "Gemini analisou a imagem.")
-        self.assertEqual(model, "Gemini fallback/gemini-3.8-flash")
+        self.assertEqual(model, "Gemini vision/gemini-3.8-flash")
         self.assertEqual(gemini_call.await_args.kwargs["imagens"], [image])
         self.assertEqual(gemini_call.await_args.kwargs["purpose"], "chat")
+        openai_call.assert_not_awaited()
+        groq_call.assert_not_awaited()
 
     async def test_uses_gemini_when_openai_and_groq_keys_are_absent(self):
         keys = {"GEMINI_API_KEY": "gemini-test"}

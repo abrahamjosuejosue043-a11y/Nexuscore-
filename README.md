@@ -12,8 +12,10 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 ## Variáveis de ambiente
 
 - `GROQ_API_KEY`: chave do provedor principal de linguagem, raciocínio e análise visual.
-- `OPENAI_API_KEY`: chave opcional para pesquisa externa com a ferramenta web_search da OpenAI Responses API. Se ausente, a pesquisa usa o Browser Search da Groq quando solicitado pelo usuário.
-- `OPENAI_RESEARCH_MODEL`: modelo da OpenAI para pesquisa externa (padrão `gpt-6.2-astra`). A pesquisa é opt-in por mensagem e pode gerar cobrança de uso da API do provedor selecionado.
+- `OPENAI_API_KEY`: chave opcional para usar a OpenAI Responses API como provedor principal de raciocínio, análise de imagens, pesquisa externa e geração visual. Se ausente ou indisponível, o Nexuscore usa a Groq como alternativa.
+- `OPENAI_MODEL`: modelo principal da OpenAI (padrão `gpt-6.2-astra`).
+- `OPENAI_REASONING_EFFORT`: esforço de raciocínio da OpenAI (padrão `high`).
+- `OPENAI_RESEARCH_MODEL`: modelo da OpenAI para pesquisa externa (padrão igual a `OPENAI_MODEL`). A pesquisa é opt-in por mensagem e pode gerar cobrança de uso da API do provedor selecionado.
 - `OPENAI_IMAGE_MODEL`: modelo de imagem da OpenAI (padrão `gpt-image-2.5-sunburst`).
 - `NEXUSCORE_IMAGE_PROVIDER`: provedor visual (`openai`, `gemini` ou `cloudflare`).
 - `NEXUSCORE_IMAGE_GENERATION_ENABLED`: ativação explícita do gerador visual (padrão `false`). A geração OpenAI é cobrada conforme tokens de imagem, tamanho e qualidade; o painel mostra que o custo é variável antes de gerar.

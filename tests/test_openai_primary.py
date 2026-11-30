@@ -1,0 +1,121 @@
+import unittest
+from unittest.mock import AsyncMock, patch
+
+import main
+
+
+
+class FakeOpenAIResponse:
+    def __init__(self, status_code=200):
+        self.status_code = status_code
+
+    def json(self):
+        if self.status_code == 200:
+            return {
+                "output": [
+                    {"type": "message", "content": [
+                        {"type": "output_text", "text": "Resposta verificada da OpenAI."}
+                    ]}
+                ]
+            }
+        return {"error": {"message": "test"}}
+
+
+class FakeOpenAIAsyncClient:
+    last_request = None
+    status_code = 200
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+    async def post(self, url, *, headers, json):
+        type(self).last_request = {"url": url, "headers": headers, "json": json}
+        return FakeOpenAIResponse(type(self).status_code)
+
+
+class OpenAIPrimaryProviderTests(unittest.IsolatedAsyncioTestCase):
+
+    async def test_openai_responses_api_parses_text_and_sends_private_request(self):
+        FakeOpenAIAsyncClient.status_code = 200
+        with patch("main.get_secret", return_value="test-key"), \
+             patch("main.httpx.AsyncClient", FakeOpenAIAsyncClient):
+            answer, model = await main.chamar_openai(
+                "Resuma o contexto.", imagens=["data:image/png;base64,ZmFrZQ=="], json_mode=True
+            )
+        self.assertEqual(answer, "Resposta verificada da OpenAI.")
+        self.assertEqual(model, main.OPENAI_MODEL)
+        request = FakeOpenAIAsyncClient.last_request
+        self.assertEqual(request["headers"]["Authorization"], "Bearer test-key")
+        self.assertFalse(request["json"]["store"])
+        self.assertEqual(request["json"]["text"]["format"]["type"], "json_object")
+        self.assertEqual(request["json"]["input"][0]["content"][1]["type"], "input_image")
+
+    async def test_openai_responses_api_surfaces_rate_limit_without_leaking_body(self):
+        FakeOpenAIAsyncClient.status_code = 429
+        with patch("main.get_secret", return_value="test-key"), \
+             patch("main.httpx.AsyncClient", FakeOpenAIAsyncClient):
+            with self.assertRaises(main.ProviderError) as raised:
+                await main.chamar_openai("Responda.")
+        self.assertEqual(raised.exception.status_code, 429)
+        self.assertNotIn("test-key", str(raised.exception))
+        FakeOpenAIAsyncClient.status_code = 200
+
+    async def test_external_research_uses_groq_browser_search_without_openai_key(self):
+        with patch("main.get_secret", return_value=None), \
+             patch("main.chamar_groq", new_callable=AsyncMock) as groq_call:
+            groq_call.return_value = (
+                "Fontes: https://example.com/research",
+                "openai/gpt-oss-120b",
+            )
+            answer, model, provider, sources = await main.pesquisar_externamente(
+                "Pesquise sobre o assunto."
+            )
+        self.assertEqual(provider, "Groq Browser Search")
+        self.assertEqual(model, "openai/gpt-oss-120b")
+        self.assertEqual(sources, [{"title": "example.com", "url": "https://example.com/research"}])
+        self.assertIn("https://example.com/research", answer)
+        groq_call.assert_awaited_once()
+
+    async def test_uses_openai_as_primary_when_key_is_configured(self):
+        with patch("main.get_secret", return_value="test-key"), \
+             patch("main.chamar_openai", new_callable=AsyncMock) as openai_call, \
+             patch("main.chamar_groq", new_callable=AsyncMock) as groq_call:
+            openai_call.return_value = ("Resposta OpenAI", "gpt-6.2-astra")
+            answer, model = await main.chamar_ia_principal("Analise esta ideia.", reasoning_effort="low")
+        self.assertEqual(answer, "Resposta OpenAI")
+        self.assertEqual(model, "OpenAI/gpt-6.2-astra")
+        openai_call.assert_awaited_once()
+        self.assertEqual(openai_call.await_args.kwargs["reasoning_effort"], main.OPENAI_REASONING_EFFORT)
+        groq_call.assert_not_awaited()
+
+    async def test_uses_groq_when_openai_key_is_not_configured(self):
+        with patch("main.get_secret", return_value=None), \
+             patch("main.chamar_groq", new_callable=AsyncMock) as groq_call, \
+             patch("main.chamar_openai", new_callable=AsyncMock) as openai_call:
+            groq_call.return_value = ("Resposta Groq", "llama-model")
+            answer, model = await main.chamar_ia_principal("Analise esta ideia.")
+        self.assertEqual(answer, "Resposta Groq")
+        self.assertEqual(model, "Groq/llama-model")
+        groq_call.assert_awaited_once()
+        openai_call.assert_not_awaited()
+
+    async def test_falls_back_to_groq_if_openai_fails(self):
+        with patch("main.get_secret", return_value="test-key"), \
+             patch("main.chamar_openai", new_callable=AsyncMock) as openai_call, \
+             patch("main.chamar_groq", new_callable=AsyncMock) as groq_call:
+            openai_call.side_effect = main.ProviderError("OpenAI", "quota", 429)
+            groq_call.return_value = ("Resposta alternativa", "llama-model")
+            answer, model = await main.chamar_ia_principal("Analise esta ideia.")
+        self.assertEqual(answer, "Resposta alternativa")
+        self.assertEqual(model, "Groq fallback/llama-model")
+        groq_call.assert_awaited_once()
+
+
+if __name__ == "__main__":
+    unittest.main()

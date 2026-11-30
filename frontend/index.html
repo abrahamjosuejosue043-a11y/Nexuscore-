@@ -1760,9 +1760,10 @@ async function loadVisualStatus(){
   const providerTag=$("visual-provider-tag");
   if(providerTag)providerTag.textContent=data.provider==="openai"?"OpenAI Images":(data.provider==="gemini"?"Gemini Images":"Cloudflare Images");
   const cost=data.estimated_cost_usd==null?(data.estimated_cost_label||"custo variável conforme uso"):"custo estimado: US$ "+Number(data.estimated_cost_usd).toFixed(4);
+  const missingKey=data.provider==="openai"?"OPENAI_API_KEY":(data.provider==="gemini"?"GEMINI_API_KEY":"CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN");
   status.textContent=data.enabled
    ?"Integração ativa · "+data.model+" · "+data.resolution+" · "+cost+". Cada geração exige um clique explícito."
-   :(data.configured?"Credencial detectada, mas a geração permanece desativada no servidor. Nenhuma chamada ou cobrança ocorre.":"Provedor preparado, sem credencial configurada e desativado. Nenhuma chamada ou cobrança ocorre.");
+   :(data.configured?"Credencial detectada, mas a geração permanece desativada no servidor. Nenhuma chamada ou cobrança ocorre.":missingKey+" não está configurada no Render. Adicione-a nas variáveis do serviço. Nenhuma chamada ou cobrança ocorre.");
   button.disabled=!data.enabled;
  }catch(error){
   status.textContent=error.message.includes("não autorizado")||error.message.includes("token")

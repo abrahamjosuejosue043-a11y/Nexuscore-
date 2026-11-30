@@ -1,8 +1,10 @@
 import unittest
+import shutil
 
 from backend.interactive_prototypes import (
     build_interactive_prototype_prompt,
     normalize_interactive_prototype,
+    validate_prototype_quality,
 )
 
 
@@ -69,6 +71,40 @@ class InteractivePrototypeTests(unittest.TestCase):
         payload = sample_payload("<div>não é um documento completo</div>")
         with self.assertRaisesRegex(ValueError, "documento HTML completo"):
             normalize_interactive_prototype(payload)
+
+
+    def test_quality_report_confirms_structure_controls_and_javascript(self):
+        result = normalize_interactive_prototype(sample_payload())
+        report = result["validacao_qualidade"]
+        self.assertEqual(report["document_structure"], "valid")
+        self.assertGreaterEqual(report["interactive_controls"], 1)
+        self.assertGreaterEqual(report["inline_scripts"], 1)
+        self.assertFalse(report["executed_on_server"])
+        if shutil.which("node"):
+            self.assertEqual(report["javascript_syntax"], "valid")
+
+    def test_rejects_duplicate_element_ids(self):
+        html = """<!doctype html><html><head></head><body>
+        <button id="action">A</button><button id="action">B</button>
+        <script>document.querySelector('#action').addEventListener('click',()=>{});</script>
+        </body></html>"""
+        with self.assertRaisesRegex(ValueError, "IDs duplicados"):
+            validate_prototype_quality(html)
+
+    def test_rejects_prototype_without_inline_javascript(self):
+        html = """<!doctype html><html><head></head><body>
+        <button>Sem lógica</button></body></html>"""
+        with self.assertRaisesRegex(ValueError, "JavaScript inline"):
+            validate_prototype_quality(html)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js não está disponível para verificar sintaxe.")
+    def test_rejects_invalid_inline_javascript_syntax(self):
+        html = """<!doctype html><html><head></head><body>
+        <button id="action">Executar</button>
+        <script>if ( { document.body.dataset.ready = 'yes'; }</script>
+        </body></html>"""
+        with self.assertRaisesRegex(ValueError, "JavaScript inválido"):
+            validate_prototype_quality(html)
 
 
 if __name__ == "__main__":

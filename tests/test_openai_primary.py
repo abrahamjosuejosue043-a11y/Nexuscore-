@@ -66,6 +66,22 @@ class OpenAIPrimaryProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("test-key", str(raised.exception))
         FakeOpenAIAsyncClient.status_code = 200
 
+    async def test_external_research_uses_groq_browser_search_without_openai_key(self):
+        with patch("main.get_secret", return_value=None), \
+             patch("main.chamar_groq", new_callable=AsyncMock) as groq_call:
+            groq_call.return_value = (
+                "Fontes: https://example.com/research",
+                "openai/gpt-oss-120b",
+            )
+            answer, model, provider, sources = await main.pesquisar_externamente(
+                "Pesquise sobre o assunto."
+            )
+        self.assertEqual(provider, "Groq Browser Search")
+        self.assertEqual(model, "openai/gpt-oss-120b")
+        self.assertEqual(sources, [{"title": "example.com", "url": "https://example.com/research"}])
+        self.assertIn("https://example.com/research", answer)
+        groq_call.assert_awaited_once()
+
     async def test_uses_openai_as_primary_when_key_is_configured(self):
         with patch("main.get_secret", return_value="test-key"), \
              patch("main.chamar_openai", new_callable=AsyncMock) as openai_call, \

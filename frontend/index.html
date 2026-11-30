@@ -1725,6 +1725,7 @@ async function openSavedConversation(id){
  const type=CHAT_TYPES.includes(conversation.agent)?conversation.agent:"geral";
  setActiveConversation(type,id);
  setSelectedProject(type,conversation.project_id||"");
+ await refreshProjectSelectors();
  restoredConversationIds.add(id);
  renderConversationMessages(type,data.messages||[]);
  showView(type);

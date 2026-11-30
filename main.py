@@ -786,7 +786,10 @@ def should_auto_research(text: str, images: Optional[list[str]] = None) -> bool:
         r"dados atuais|dados de mercado|fontes confiaveis|segundo pesquisas|"
         r"taxa selic|inflacao|cotacao|preco atual|legislacao|regulamentacao|"
         r"concorrentes|benchmark|mercado brasileiro|problemas operacionais|"
-        r"desafios das empresas|principais problemas das empresas)\b", normalized,
+        r"desafios das empresas|principais problemas das empresas|"
+        r"instagram|tiktok|facebook|twitter|reddit|youtube|redes sociais|"
+        r"comentarios|avaliacoes|reviews|reputacao digital|sentimento do publico|"
+        r"participacao de mercado|market share|ranking|mais vendidos)\b", normalized,
     ))
     return explicit or current_or_evidence
 
@@ -1801,9 +1804,13 @@ async def orquestrador(
             research_prompt = (
                 "Pesquise na web somente informações necessárias para responder à pergunta. "
                 "Priorize fontes primárias, órgãos oficiais, pesquisas originais e publicações reconhecidas. "
-                "Use dados recentes quando o assunto exigir atualidade. Registre a data, o dado exato, "
-                "o que a fonte realmente comprova e o link. Se não encontrar evidência suficiente, diga isso. "
-                "Produza notas factuais objetivas para uma síntese posterior.\n\nPERGUNTA DO USUÁRIO:\n"
+                "Use dados recentes quando o assunto exigir atualidade. Consulte fontes primárias, sites oficiais, "
+                "documentação técnica e publicações confiáveis. Quando a pergunta envolver opinião pública, marcas, "
+                "produtos ou tendências digitais, inclua conteúdo público relevante de redes sociais e comunidades "
+                "como evidência de percepção, nunca como prova isolada de fatos. Compare fontes independentes, "
+                "registre data, dado exato, o que cada fonte realmente comprova e o link. Diferencie fato, opinião, "
+                "estimativa e hipótese. Se não encontrar evidência suficiente, diga isso. Produza notas factuais "
+                "objetivas para uma síntese posterior.\n\nPERGUNTA DO USUÁRIO:\n"
                 + text[:6000]
             )
             research_text, research_model, research_provider, research_sources = await pesquisar_externamente(research_prompt)

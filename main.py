@@ -66,7 +66,6 @@ from backend.simulation_engine import (
 from backend.interactive_prototypes import (
     build_interactive_prototype_prompt, normalize_interactive_prototype,
 )
-from backend.prototype_fallback import build_quota_fallback_prototype
 
 
 # ---------------------------------------------------------------------------
@@ -413,13 +412,14 @@ def is_explicit_simulator_creation_request(text: str) -> bool:
         return False
     has_simulator = bool(re.search(
         r"\b(?:simulador(?:es)?|simulacao|simular|simulator|simulation|bot trader|trading bot|"
-        r"aplicativo|aplicacao|app|sistema|plataforma|site|website|ferramenta|produto|"
+        r"aplicativo|aplicacao|app|sistema|plataforma|site|website|ferramenta|produto|ideia|conceito|solucao|jogo|experiencia|"
         r"prototipo|interface|dashboard|painel|software|programa)\b",
         normalized,
     ))
     has_creation = bool(re.search(
         r"\b(?:crie|cria|criar|construa|construir|desenvolva|desenvolve|desenvolver|monte|monta|montar|"
-        r"gere|gerar|faca|fazer|implemente|implementar|quero|preciso|produza|produzir)\b",
+        r"gere|gerar|faca|fazer|implemente|implementar|quero|preciso|produza|produzir|"
+        r"tenho uma ideia|minha ideia|vamos criar|quero transformar)\b",
         normalized,
     ))
     return has_simulator and has_creation
@@ -2833,14 +2833,15 @@ async def chat(request: ChatRequest, http_request: Request):
                 raw, model = await chamar_groq(prompt, json_mode=False, reasoning_effort="high")
                 prototype = normalize_interactive_prototype(raw)
             except ProviderError as first_error:
-                # Qualquer indisponibilidade do provedor deve permitir um protótipo
-                # exploratório local para qualquer domínio, sem alegar validação especializada.
+                # Não mascarar indisponibilidade de IA com um painel genérico.
                 logger.warning(
-                    "Provedor indisponível para protótipo (status=%s); ativando scaffold local universal.",
+                    "Provedor indisponível para criação de produto (status=%s).",
                     getattr(first_error, "status_code", "unknown"),
                 )
-                prototype = normalize_interactive_prototype(build_quota_fallback_prototype(request.texto))
-                model = "nexuscore-universal-local-fallback"
+                raise HTTPException(
+                    status_code=503,
+                    detail="A criação inteligente está temporariamente indisponível no provedor. Nenhum painel genérico foi apresentado como produto. O pedido permanece no histórico; tente novamente quando o serviço voltar.",
+                ) from first_error
             except ValueError as first_error:
                 logger.warning("Resposta do protótipo inválida; tentando uma única recuperação: %s", str(first_error)[:180])
                 retry_prompt = "Corrija a resposta e entregue JSON válido completo. Preserve o domínio da ideia. HTML funcional, autocontido, sem recursos externos nem chamadas de rede. Responda apenas JSON.\n\n" + prompt[:12000]
@@ -2848,9 +2849,41 @@ async def chat(request: ChatRequest, http_request: Request):
                     raw, model = await chamar_groq(retry_prompt, json_mode=False, reasoning_effort="high")
                     prototype = normalize_interactive_prototype(raw)
                 except (ProviderError, ValueError) as retry_error:
-                    logger.warning("Recuperação do protótipo falhou; usando scaffold local universal: %s", str(retry_error)[:180])
-                    prototype = normalize_interactive_prototype(build_quota_fallback_prototype(request.texto))
-                    model = "nexuscore-universal-local-fallback"
+                    logger.warning("Recuperação do protótipo falhou; entrega bloqueada para evitar scaffold genérico: %s", str(retry_error)[:180])
+                    raise HTTPException(
+                        status_code=502,
+                        detail="A Nexuscore não conseguiu validar o plano e o HTML específicos desta ideia. Nenhum protótipo genérico foi apresentado como concluído. Tente novamente.",
+                    ) from retry_error
+
+            # Geração visual integrada ao mesmo plano: a imagem ilustra esta ideia,
+            # não é um pedido separado nem uma imagem genérica.
+            prototype_images = []
+            visual_failure = None
+            visual_status = image_generation_status()
+            if visual_status.get("available"):
+                try:
+                    generated_visual = await generate_image(prototype["visual_prompt"], aspect_ratio="16:9")
+                    extension = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}.get(generated_visual["mime_type"])
+                    if not extension:
+                        raise ImageGenerationError("Formato de imagem não suportado.")
+                    safe_visual_name = re.sub(r"[^a-zA-Z0-9_-]+", "-", prototype["nome"]).strip("-_").lower()[:48] or "conceito"
+                    image_filename = f"{safe_visual_name}-conceito.{extension}"
+                    image_artifact_id = storage.save_artifact(
+                        f"Conceito visual · {prototype['nome']}", image_filename, extension,
+                        generated_visual["mime_type"], generated_visual["content"],
+                    )
+                    prototype_images.append({
+                        "artifact_id": image_artifact_id, "filename": image_filename,
+                        "mime_type": generated_visual["mime_type"], "modelo": generated_visual["model"],
+                        "url": f"/api/arquivos/{image_artifact_id}/download",
+                        "custo_estimado_usd": visual_status.get("estimated_cost_usd", 0),
+                        "titulo": "Conceito visual do produto",
+                    })
+                except ImageGenerationError as visual_error:
+                    visual_failure = visual_error.message
+                    logger.warning("Imagem ilustrativa não gerada para protótipo: %s", visual_failure)
+            else:
+                visual_failure = "O serviço de geração de imagens não está disponível ou está desativado."
 
             if project_id is None:
                 project_id = storage.save_project(str(prototype["nome"])[:160], str(prototype["resumo"])[:8000])
@@ -2865,6 +2898,8 @@ async def chat(request: ChatRequest, http_request: Request):
 
             artifact_payload = {
                 **prototype,
+                "imagens": prototype_images,
+                "falha_visual": visual_failure,
                 "origem": {"ideia_original": request.texto, "projeto_id": project_id, "modelo": model},
                 "estado_entrega": {"plano_gerado": True, "prototipo_html_gerado": True,
                     "codigo_executado_no_servidor": False, "execucao_isolada_no_navegador": True,
@@ -2876,10 +2911,9 @@ async def chat(request: ChatRequest, http_request: Request):
                 "json", "application/json; charset=utf-8",
                 (json.dumps(artifact_payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
             )
-            answer = (f"A Nexuscore analisou a ideia **{prototype['nome']}**, estruturou o plano e criou "
-                "um protótipo HTML interativo para testar nesta conversa. Os controles funcionam "
-                "localmente em ambiente isolado. Integrações e dados reais permanecem simulados "
-                "até serem implementados e autorizados.")
+            answer = (f"A Nexuscore analisou **{prototype['nome']}**, elaborou o plano de produto e criou uma aplicação HTML interativa específica para a ideia. "
+                + ("Também gerou uma imagem ilustrativa e salvou os materiais nos Arquivos. " if prototype_images else "A aplicação foi criada, mas a imagem ilustrativa não ficou disponível nesta execução. ")
+                + "A prévia funciona em ambiente isolado; dados e integrações externas permanecem demonstrativos até implementação e autorização.")
             marker = f"\n\n[[NEXUSCORE_PROTOTYPE:{artifact_id}]]"
             storage.save_message("assistant", agent_type, answer + marker, "Nexuscore", conversation_id=conversa_id)
             return {"resposta": answer, "origem": "nexuscore", "cerebro": "Nexuscore", "modelo": model,
@@ -2888,7 +2922,8 @@ async def chat(request: ChatRequest, http_request: Request):
                 "projeto_id": project_id,
                 "prototipo_inline": {"artifact_id": artifact_id, "url": f"/api/arquivos/{artifact_id}/download",
                     "prototype": {key: value for key, value in prototype.items() if key != "html"},
-                    "html": prototype["html"], "project_id": project_id}}
+                    "html": prototype["html"], "imagens": prototype_images,
+                    "falha_visual": visual_failure, "project_id": project_id}}
         except HTTPException as exc:
             answer = "Não consegui criar o protótipo nesta tentativa. " + str(exc.detail)
             storage.save_message("assistant", agent_type, answer, "Nexuscore", conversation_id=conversa_id)

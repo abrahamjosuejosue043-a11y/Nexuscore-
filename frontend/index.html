@@ -1471,11 +1471,24 @@ function renderInlinePrototype(target,payload){
  const details=document.createElement("details");details.className="inline-product-spec";
  const summary=document.createElement("summary");summary.textContent="Ver análise, plano e arquitetura";details.appendChild(summary);
  const body=document.createElement("div");
- const fields=[["Problema","problema"],["Usuários","usuarios"],["Funcionalidades","funcionalidades"],["Arquitetura","arquitetura"],["Fluxos","fluxos"],["Premissas","premissas"],["Riscos","riscos"],["Dependências","dependencias"],["Testes","testes"],["Próximas etapas","proximas_etapas"]];
+ const fields=[["Objetivo","objetivo"],["Problema","problema"],["Proposta de valor","proposta_valor"],["Usuários","usuarios"],["Módulos","modulos"],["Funcionalidades","funcionalidades"],["Regras de negócio","regras_negocio"],["Arquitetura","arquitetura"],["Fluxos","fluxos"],["Plano de execução","plano_execucao"],["Pesquisa pendente","pesquisa_pendente"],["Premissas","premissas"],["Riscos","riscos"],["Dependências","dependencias"],["Testes","testes"],["Próximas etapas","proximas_etapas"]];
  fields.forEach(([label,key])=>{const value=prototype[key];if(!value?.length&&typeof value!=="string")return;const section=document.createElement("section");const h=document.createElement("h4");h.textContent=label;section.appendChild(h);if(Array.isArray(value)){const ul=document.createElement("ul");value.forEach(entry=>{const li=document.createElement("li");li.textContent=entry;ul.appendChild(li);});section.appendChild(ul);}else{const p=document.createElement("p");p.textContent=value;section.appendChild(p);}body.appendChild(section);});
  details.appendChild(body);card.appendChild(details);
  if(payload.artifact_id){const meta=document.createElement("small");meta.className="inline-product-meta";meta.textContent="Projeto #"+(payload.project_id||"—")+" · salvo nos Arquivos · artefato #"+payload.artifact_id;card.appendChild(meta);}
  target.appendChild(card);
+ const visualAssets=Array.isArray(payload.imagens)?payload.imagens:[];
+ visualAssets.forEach(async item=>{
+  if(!item?.url)return;
+  try{
+   const response=await fetch(API_BASE+item.url,{credentials:"include",headers:headers()});
+   if(!response.ok)throw new Error("Imagem não disponível");
+   const blob=await response.blob(),url=URL.createObjectURL(blob);
+   const image=document.createElement("img");image.src=url;image.alt=item.titulo||"Imagem ilustrativa do produto";image.loading="lazy";image.className="chat-generated-image";
+   image.addEventListener("click",()=>openImageLightbox(url,image.alt));
+   card.insertBefore(image,frameWrap);
+   const imageMeta=document.createElement("small");imageMeta.className="meta";imageMeta.textContent=(item.titulo||item.filename)+" · "+item.modelo+" · salva nos Arquivos";card.insertBefore(imageMeta,frameWrap);
+  }catch(error){const note=document.createElement("small");note.className="meta";note.textContent="Imagem ilustrativa salva, mas a prévia não pôde ser carregada.";card.insertBefore(note,frameWrap);}
+ });
 }
 async function restoreInlinePrototype(target,artifactId){
  try{

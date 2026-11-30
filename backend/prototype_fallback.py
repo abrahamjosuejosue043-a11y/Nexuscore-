@@ -62,8 +62,15 @@ def build_quota_fallback_prototype(idea: str) -> dict[str, Any]:
     return {
         "nome": f"Nexuscore Lab · {name}"[:160],
         "resumo": "Bancada interativa inicial criada a partir da ideia, com plano visual, parâmetros editáveis, execução de cenários, indicadores, gráfico e registro de eventos.",
+        "objetivo": "Explorar a ideia em uma bancada local de demonstração.",
         "problema": clean[:2000],
+        "proposta_valor": "Permitir experimentar uma estrutura inicial sem integrações externas.",
         "usuarios": ["Pessoa que propôs a ideia", "Equipe de produto e engenharia"],
+        "modulos": ["Painel de cenário", "Controles e indicadores", "Registro de execução"],
+        "regras_negocio": ["Os resultados são demonstrativos e não representam dados reais."],
+        "plano_execucao": ["Definir objetivo e variáveis", "Executar cenários locais", "Validar regras específicas do domínio"],
+        "pesquisa_pendente": ["Pesquisar requisitos e regras específicos do domínio antes de especializar o produto."],
+        "visual_prompt": f"Ilustração conceitual original para a ideia: {clean[:600]}. Sem texto, estética editorial tecnológica, composição clara e acabamento profissional.",
         "funcionalidades": [
             "Painel visual com objetivo e ideia original",
             "Parâmetros editáveis para explorar cenários",

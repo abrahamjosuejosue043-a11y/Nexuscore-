@@ -28,14 +28,16 @@ def _plain(value: str) -> str:
 
 
 def is_explicit_simulation_request(text: str) -> bool:
-    """Only route when the CEO explicitly asks for a simulation or runnable prototype."""
+    """Route explicit simulations and requests for a runnable, self-contained HTML app."""
     value = _plain(text)
     if not value or "?" in value:
         return False
     explicit_output = re.search(
         r"\b(?:simulacao|simulador|simular|simule|emulacao|emulador|emular|"
         r"prototipo html|prototipo interativo|demo interativa|demonstracao interativa|"
-        r"aplicacao demonstrativa|app demonstrativo|pre visualizacao funcional)\b",
+        r"aplicacao demonstrativa|app demonstrativo|pre visualizacao funcional|"
+        r"aplicacao html|aplicativo html|app html|aplicacao web interativa|"
+        r"interface interativa diretamente nesta conversa)\b",
         value,
     )
     creation = re.search(

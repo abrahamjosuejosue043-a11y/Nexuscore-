@@ -81,7 +81,7 @@ class GeminiProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("test-secret", args.args[0])
         self.assertEqual(args.kwargs["json"]["generationConfig"]["thinkingConfig"]["thinkingLevel"], "HIGH")
 
-    async def test_retries_503_twice_before_success(self):
+    async def test_503_switches_to_fallback_model_instead_of_repeating_primary(self):
         client = AsyncMock()
         client.post.side_effect = [
             httpx.Response(503, request=httpx.Request("POST", "https://example.test")),
@@ -109,11 +109,13 @@ class GeminiProviderTests(unittest.IsolatedAsyncioTestCase):
             answer, model = await chamar_gemini("Crie uma aplicação HTML", purpose="simulation")
 
         self.assertEqual(answer, "protótipo pronto")
-        self.assertEqual(model, "gemini-3.1-pro-preview")
-        self.assertEqual(client.post.await_count, 3)
-        self.assertEqual(sleep.await_count, 2)
+        self.assertEqual(model, "gemini-3.8-flash")
+        self.assertEqual(client.post.await_count, 2)
+        self.assertEqual(sleep.await_count, 0)
+        self.assertIn("gemini-3.1-pro-preview:generateContent", client.post.await_args_list[0].args[0])
+        self.assertIn("gemini-3.8-flash:generateContent", client.post.await_args_list[1].args[0])
 
-    async def test_quota_on_pro_skips_to_flash_and_recovers_from_flash_503(self):
+    async def test_quota_on_pro_and_flash_503_skip_to_flash_lite(self):
         client = AsyncMock()
         client.post.side_effect = [
             httpx.Response(429, headers={"retry-after": "120"}, request=httpx.Request("POST", "https://example.test/pro")),
@@ -142,11 +144,12 @@ class GeminiProviderTests(unittest.IsolatedAsyncioTestCase):
             answer, model = await chamar_gemini("Crie uma aplicação HTML", purpose="simulation")
 
         self.assertEqual(answer, "HTML funcional")
-        self.assertEqual(model, "gemini-3.8-flash")
+        self.assertEqual(model, "gemini-3.5-flash-lite")
         self.assertEqual(client.post.await_count, 3)
-        self.assertEqual(sleep.await_count, 1)
+        self.assertEqual(sleep.await_count, 0)
         self.assertIn("gemini-3.1-pro-preview:generateContent", client.post.await_args_list[0].args[0])
         self.assertIn("gemini-3.8-flash:generateContent", client.post.await_args_list[1].args[0])
+        self.assertIn("gemini-3.5-flash-lite:generateContent", client.post.await_args_list[2].args[0])
 
 
     async def test_uses_flash_lite_when_primary_and_flash_are_unavailable(self):
@@ -154,7 +157,6 @@ class GeminiProviderTests(unittest.IsolatedAsyncioTestCase):
         request = lambda name: httpx.Request("POST", f"https://example.test/{name}")
         client.post.side_effect = [
             httpx.Response(429, headers={"retry-after": "120"}, request=request("pro")),
-            httpx.Response(503, request=request("flash")),
             httpx.Response(503, request=request("flash")),
             httpx.Response(503, request=request("flash")),
             httpx.Response(200, json={
@@ -182,7 +184,7 @@ class GeminiProviderTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(answer, "HTML recuperado")
         self.assertEqual(model, "gemini-3.5-flash-lite")
-        self.assertEqual(client.post.await_count, 5)
+        self.assertEqual(client.post.await_count, 3)
         self.assertIn("gemini-3.5-flash-lite:generateContent", client.post.await_args_list[-1].args[0])
 
 

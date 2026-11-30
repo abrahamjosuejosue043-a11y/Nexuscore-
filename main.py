@@ -2040,7 +2040,7 @@ async def saude():
             "openai_research": bool(get_secret("OPENAI_API_KEY")),
             "image_generation": image_generation_status()["available"],
         },
-        "provedor_principal": "openai" if get_secret("OPENAI_API_KEY") else "groq",
+        "provedor_principal": ("openai" if get_secret("OPENAI_API_KEY") else ("groq" if get_secret("GROQ_API_KEY") else ("gemini" if get_secret("GEMINI_API_KEY") else None))),
         "modelo_openai": OPENAI_MODEL if get_secret("OPENAI_API_KEY") else None,
         "pesquisa_externa": {
             "disponivel": bool(get_secret("OPENAI_API_KEY") or get_secret("GROQ_API_KEY")),
@@ -2050,10 +2050,10 @@ async def saude():
         "provedor_alternativo_simulacao": "gemini" if get_secret("GEMINI_API_KEY") else None,
         "modelo_simulacao_gemini": os.getenv("GEMINI_SIMULATION_MODEL", "gemini-3.1-pro-preview").strip(),
         "ferramentas_agente": agent_tools_status(model=GROQ_MODEL),
-        "modelo_principal": OPENAI_MODEL if get_secret("OPENAI_API_KEY") else GROQ_MODEL,
+        "modelo_principal": (OPENAI_MODEL if get_secret("OPENAI_API_KEY") else (GROQ_MODEL if get_secret("GROQ_API_KEY") else (os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash").strip() if get_secret("GEMINI_API_KEY") else None))),
         "modelo_groq_fallback": GROQ_MODEL,
         "modelo_gemini_chat": os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash").strip(),
-        "modelo_vision": OPENAI_MODEL if get_secret("OPENAI_API_KEY") else GROQ_VISION_MODEL,
+        "modelo_vision": (OPENAI_MODEL if get_secret("OPENAI_API_KEY") else (GROQ_VISION_MODEL if get_secret("GROQ_API_KEY") else (os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash").strip() if get_secret("GEMINI_API_KEY") else None))),
         "geracao_visual": image_generation_status(),
         "modelo_groq_confirmado_por_resposta": False,
         "execucao_automatica": {

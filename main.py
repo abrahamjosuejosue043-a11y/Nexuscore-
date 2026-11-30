@@ -3943,7 +3943,7 @@ async def pwa_icon():
 <g clip-path="url(#clip)">
  <rect width="512" height="512" fill="url(#bg)"/>
  <circle cx="258" cy="244" r="220" fill="url(#halo)"/>
- <g fill="#d9faff" opacity=".8"><circle cx="94" cy="105" r="2"/><circle cx="410" cy="92" r="2"/><circle cx=" seventy" cy="260" r="1.5"/><circle cx="438" cy="315" r="2"/><circle cx="120" cy="390" r="1.5"/><circle cx="374" cy="420" r="1.5"/></g>
+ <g fill="#d9faff" opacity=".8"><circle cx="94" cy="105" r="2"/><circle cx="410" cy="92" r="2"/><circle cx="70" cy="260" r="1.5"/><circle cx="438" cy="315" r="2"/><circle cx="120" cy="390" r="1.5"/><circle cx="374" cy="420" r="1.5"/></g>
  <g fill="none" stroke="#3c8ec9" stroke-opacity=".55" stroke-width="2" filter="url(#glow)">
   <path d="M160 158 Q172 100 220 102 Q248 70 281 100 Q330 86 352 137 Q382 161 352 196 Q327 222 288 206 Q256 235 225 207 Q178 220 160 183Z"/>
   <path d="M181 143 213 120 244 142 275 112 309 137 340 151M213 120 219 174 244 142 256 195 275 112 294 174 340 151"/>

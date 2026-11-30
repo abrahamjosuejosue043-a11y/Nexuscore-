@@ -1422,7 +1422,7 @@ function startNewChat(type="geral"){
 }
 document.querySelectorAll("[data-new-chat]").forEach(b=>b.addEventListener("click",()=>startNewChat(b.dataset.newChat)));
 
-function simulatorMarker(content){const match=String(content||"").match(/\\[\\[NEXUSCORE_SIMULATOR:(\\d+)\\]\\]/);return match?{id:Number(match[1]),text:String(content).replace(match[0],"").trim()}: {id:null,text:String(content||"")};}
+function simulatorMarker(content){const match=String(content||"").match(/\[\[NEXUSCORE_SIMULATOR:(\d+)\]\]/);return match?{id:Number(match[1]),text:String(content).replace(match[0],"").trim()}: {id:null,text:String(content||"")};}
 function renderInlineSimulator(target,payload){
  const blueprint=payload?.blueprint||payload||{};
  const card=document.createElement("section");card.className="inline-product-simulator";

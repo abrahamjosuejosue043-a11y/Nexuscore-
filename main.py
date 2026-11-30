@@ -796,9 +796,10 @@ def is_explicit_execution_request(text: str) -> bool:
     # Palavras vagas como "comece", "inicie" ou "avance" não autorizam
     # distribuição automática quando o pedido é principalmente uma análise/plano.
     # Nesses casos exigimos um verbo inequívoco de execução/delegação.
+    # Infinitivos como "executar" podem aparecer dentro de uma pergunta sobre etapas;
+    # só formas imperativas inequívocas autorizam a distribuição automática.
     strong_execution = bool(re.search(
-        r"\b(?:execute|executar|implemente|implementar|automatize|automatizar|"
-        r"coloque em pratica|colocar em pratica|delegue|delegar|"
+        r"\b(?:execute|implemente|automatize|coloque em pratica|delegue|"
         r"distribua as tarefas|encaminhe as tarefas|luz verde para)\b", normalized,
     ))
     if planning_only and not strong_execution:

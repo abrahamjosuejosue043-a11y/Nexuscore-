@@ -59,7 +59,7 @@ def build_interactive_prototype_prompt(idea: str, conversation_context: str = ""
         "Não use fetch, XHR, WebSocket, EventSource, iframes, scripts externos, imagens remotas, fontes remotas, imports, formulários de envio ou navegação para fora. Não inclua segredos. O protótipo roda isolado no navegador. "
         "Não use rótulos abstratos como volume, capacidade, esforço, entradas e resultados, a menos que sejam conceitos naturais da ideia. Não apresente scaffold genérico como produto especializado. "
         "Responda SOMENTE JSON válido com chaves: nome, resumo, objetivo, problema, proposta_valor, usuarios (array strings), modulos (array strings), funcionalidades (array strings), regras_negocio (array strings), arquitetura (array strings), fluxos (array strings), plano_execucao (array strings), pesquisa_pendente (array strings), premissas (array strings), riscos (array strings), dependencias (array strings), testes (array strings), proximas_etapas (array strings), visual_prompt (string), html (string com documento HTML completo). "
-        "Cada lista deve ter de 1 a 6 itens. visual_prompt deve ter de 40 a 1200 caracteres. Mantenha o HTML compacto (idealmente abaixo de 35 KB), mas funcional.\n\n"
+        "Cada lista deve ter de 1 a 6 itens. visual_prompt deve ter de 40 a 1200 caracteres. Mantenha o HTML compacto (idealmente abaixo de 18 KB), mas funcional.\n\n"
         f"IDEIA DO USUÁRIO:\n{clean[:4000]}\n\nCONTEXTO DA CONVERSA:\n{context}"
     )
 

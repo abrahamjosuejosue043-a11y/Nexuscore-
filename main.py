@@ -63,8 +63,11 @@ from backend.product_factory import (
 from backend.simulation_engine import (
     SimulationError, normalize_simulation_model, run_simulation,
 )
-from backend.interactive_prototypes import (
-    build_interactive_prototype_prompt, normalize_interactive_prototype,
+from backend.simulation_department import (
+    DEPARTMENT_ID as SIMULATION_DEPARTMENT_ID,
+    DEPARTMENT_NAME as SIMULATION_DEPARTMENT_NAME,
+    create_simulation_prototype,
+    is_explicit_simulation_request,
 )
 
 
@@ -274,10 +277,14 @@ class EngineeringProposalDecisionRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 class ProviderError(Exception):
-    def __init__(self, provider: str, message: str, status_code: int = 502):
+    def __init__(
+        self, provider: str, message: str, status_code: int = 502,
+        retry_after: Optional[str] = None,
+    ):
         self.provider = provider
         self.message = message
         self.status_code = status_code
+        self.retry_after = retry_after
         super().__init__(message)
 
 
@@ -303,7 +310,8 @@ def extract_provider_error(response: httpx.Response) -> str:
 
 async def chamar_groq(
     prompt: str, imagens: Optional[list[str]] = None, json_mode: bool = False,
-    reasoning_effort: str = "high",
+    reasoning_effort: str = "high", model_override: Optional[str] = None,
+    max_completion_tokens: int = 8192,
 ) -> tuple[str, str]:
     api_key = get_secret("GROQ_API_KEY")
     if not api_key:
@@ -318,12 +326,12 @@ async def chamar_groq(
         if not isinstance(image_data, str) or not image_data.startswith("data:image/"):
             raise ProviderError("Groq", "Formato de imagem inválido.", 422)
         content.append({"type": "image_url", "image_url": {"url": image_data}})
-    selected_model = GROQ_VISION_MODEL if imagens else GROQ_MODEL
+    selected_model = model_override or (GROQ_VISION_MODEL if imagens else GROQ_MODEL)
     payload = {
         "model": selected_model,
         "messages": [{"role": "user", "content": content if imagens else prompt}],
         "temperature": 0.6,
-        "max_completion_tokens": 8192,
+        "max_completion_tokens": max(512, min(int(max_completion_tokens), 8192)),
         "reasoning_effort": reasoning_effort,
         "reasoning_format": "hidden",
     }
@@ -382,7 +390,7 @@ async def chamar_groq(
         else:
             message = f"Groq retornou HTTP {response.status_code}."
         logger.warning("Groq HTTP %s: %s", response.status_code, detail)
-        raise ProviderError("Groq", message, 502)
+        raise ProviderError("Groq", message, response.status_code, response.headers.get("retry-after"))
 
     try:
         data = response.json()
@@ -423,26 +431,8 @@ def normalize_type(value: str) -> str:
 
 
 def is_explicit_simulator_creation_request(text: str) -> bool:
-    """Detects explicit requests to create a working simulator, not general discussion."""
-    normalized = normalize_project_reference(text)
-    if not normalized or re.match(
-        r"^(?:como|o que|qual|quais|por que|porque|explique|me explique|pode explicar)\b",
-        normalized,
-    ):
-        return False
-    has_simulator = bool(re.search(
-        r"\b(?:simulador(?:es)?|simulacao|simular|simulator|simulation|bot trader|trading bot|"
-        r"aplicativo|aplicacao|app|sistema|plataforma|site|website|ferramenta|produto|ideia|conceito|solucao|jogo|experiencia|"
-        r"prototipo|interface|dashboard|painel|software|programa)\b",
-        normalized,
-    ))
-    has_creation = bool(re.search(
-        r"\b(?:crie|cria|criar|construa|construir|desenvolva|desenvolve|desenvolver|monte|monta|montar|"
-        r"gere|gerar|faca|fazer|implemente|implementar|quero|preciso|produza|produzir|"
-        r"tenho uma ideia|minha ideia|vamos criar|quero transformar)\b",
-        normalized,
-    ))
-    return has_simulator and has_creation
+    """Compatibility alias: ordinary app ideas never trigger simulation automatically."""
+    return is_explicit_simulation_request(text)
 
 
 def is_explicit_execution_request(text: str) -> bool:
@@ -2833,7 +2823,7 @@ async def chat(request: ChatRequest, http_request: Request):
     if (
         not request.imagens
         and normalize_type(request.tipo) == "geral"
-        and is_explicit_simulator_creation_request(request.texto)
+        and is_explicit_simulation_request(request.texto)
     ):
         # Simulações abertas são protótipos específicos do domínio pedido, nunca templates de trading.
         require_admin_token(http_request.headers.get("x-admin-token"))
@@ -2848,32 +2838,33 @@ async def chat(request: ChatRequest, http_request: Request):
         try:
             history = storage.conversation_messages(conversa_id, limit=8)
             context = "\n".join(f"{item.get('role', 'user')}: {str(item.get('content', ''))[:1200]}" for item in history[-8:])
-            prompt = build_interactive_prototype_prompt(request.texto, context)
             try:
-                raw, model = await chamar_groq(prompt, json_mode=False, reasoning_effort="high")
-                prototype = normalize_interactive_prototype(raw)
-            except ProviderError as first_error:
-                # Não mascarar indisponibilidade de IA com um painel genérico.
+                prototype, model = await create_simulation_prototype(
+                    request.texto, context, chamar_groq
+                )
+            except ProviderError as provider_error:
                 logger.warning(
-                    "Provedor indisponível para criação de produto (status=%s).",
-                    getattr(first_error, "status_code", "unknown"),
+                    "Departamento de Simulação sem provedor disponível (provider=%s status=%s).",
+                    provider_error.provider, provider_error.status_code,
+                )
+                detail = (
+                    "O Departamento de Simulação atingiu o limite temporário de tokens do provedor. "
+                    "A ideia foi preservada no histórico; aguarde o tempo indicado e tente novamente."
+                    if provider_error.status_code == 429 else
+                    "O Departamento de Simulação não conseguiu acessar o provedor de IA. "
+                    "Nenhum protótipo genérico foi apresentado como concluído; a solicitação permanece no histórico."
+                )
+                headers = {"Retry-After": provider_error.retry_after} if provider_error.retry_after else None
+                raise HTTPException(status_code=503, detail=detail, headers=headers) from provider_error
+            except ValueError as validation_error:
+                logger.warning(
+                    "Departamento de Simulação rejeitou a entrega inválida: %s",
+                    str(validation_error)[:220],
                 )
                 raise HTTPException(
-                    status_code=503,
-                    detail="A criação inteligente está temporariamente indisponível no provedor. Nenhum painel genérico foi apresentado como produto. O pedido permanece no histórico; tente novamente quando o serviço voltar.",
-                ) from first_error
-            except ValueError as first_error:
-                logger.warning("Resposta do protótipo inválida; tentando uma única recuperação: %s", str(first_error)[:180])
-                retry_prompt = "Corrija a resposta e entregue JSON válido completo. Preserve o domínio da ideia. HTML funcional, autocontido, sem recursos externos nem chamadas de rede. Responda apenas JSON.\n\n" + prompt[:12000]
-                try:
-                    raw, model = await chamar_groq(retry_prompt, json_mode=False, reasoning_effort="high")
-                    prototype = normalize_interactive_prototype(raw)
-                except (ProviderError, ValueError) as retry_error:
-                    logger.warning("Recuperação do protótipo falhou; entrega bloqueada para evitar scaffold genérico: %s", str(retry_error)[:180])
-                    raise HTTPException(
-                        status_code=502,
-                        detail="A Nexuscore não conseguiu validar o plano e o HTML específicos desta ideia. Nenhum protótipo genérico foi apresentado como concluído. Tente novamente.",
-                    ) from retry_error
+                    status_code=502,
+                    detail="O Departamento de Simulação não conseguiu validar o HTML e o plano específicos desta ideia. Nenhum protótipo foi marcado como concluído.",
+                ) from validation_error
 
             # Geração visual integrada ao mesmo plano: a imagem ilustra esta ideia,
             # não é um pedido separado nem uma imagem genérica.
@@ -2918,6 +2909,7 @@ async def chat(request: ChatRequest, http_request: Request):
 
             artifact_payload = {
                 **prototype,
+                "departamento_responsavel": SIMULATION_DEPARTMENT_ID,
                 "imagens": prototype_images,
                 "falha_visual": visual_failure,
                 "origem": {"ideia_original": request.texto, "projeto_id": project_id, "modelo": model},
@@ -2931,12 +2923,12 @@ async def chat(request: ChatRequest, http_request: Request):
                 "json", "application/json; charset=utf-8",
                 (json.dumps(artifact_payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
             )
-            answer = (f"A Nexuscore analisou **{prototype['nome']}**, elaborou o plano de produto e criou uma aplicação HTML interativa específica para a ideia. "
+            answer = (f"O **{SIMULATION_DEPARTMENT_NAME}** recebeu a solicitação da Nexuscore, analisou **{prototype['nome']}**, elaborou o plano e criou uma aplicação HTML interativa específica para a ideia. "
                 + ("Também gerou uma imagem ilustrativa e salvou os materiais nos Arquivos. " if prototype_images else "A aplicação foi criada, mas a imagem ilustrativa não ficou disponível nesta execução. ")
                 + "A prévia funciona em ambiente isolado; dados e integrações externas permanecem demonstrativos até implementação e autorização.")
             marker = f"\n\n[[NEXUSCORE_PROTOTYPE:{artifact_id}]]"
             storage.save_message("assistant", agent_type, answer + marker, "Nexuscore", conversation_id=conversa_id)
-            return {"resposta": answer, "origem": "nexuscore", "cerebro": "Nexuscore", "modelo": model,
+            return {"resposta": answer, "origem": "nexuscore", "cerebro": "Nexuscore · " + SIMULATION_DEPARTMENT_NAME, "departamento": SIMULATION_DEPARTMENT_ID, "modelo": model,
                 "tempo_ms": 0, "conversa_id": conversa_id,
                 "titulo_conversa": session.get("title") if session else "Nova conversa",
                 "projeto_id": project_id,

@@ -50,6 +50,47 @@ class GeminiInteractionParsingTests(unittest.TestCase):
         self.assertEqual(sources, [{"title": "Fonte válida", "url": "https://example.org"}])
 
 
+class GeminiSearchFallbackTests(unittest.IsolatedAsyncioTestCase):
+    async def test_interactions_outage_falls_back_to_generate_content_google_search(self):
+        import os
+        from backend.research_providers import pesquisar_com_gemini
+
+        class FakeResponse:
+            def __init__(self, status_code, payload):
+                self.status_code = status_code
+                self._payload = payload
+            def json(self):
+                return self._payload
+
+        class FakeClient:
+            def __init__(self, *args, **kwargs):
+                self.calls = []
+            async def __aenter__(self):
+                return self
+            async def __aexit__(self, *args):
+                return None
+            async def post(self, url, **kwargs):
+                self.calls.append((url, kwargs))
+                if url.endswith("/interactions"):
+                    return FakeResponse(503, {})
+                return FakeResponse(200, {
+                    "candidates": [{
+                        "content": {"parts": [{"text": "Resposta pesquisada via grounding."}]},
+                        "groundingMetadata": {"groundingChunks": [
+                            {"web": {"title": "Fonte oficial", "uri": "https://example.com/source"}}
+                        ]},
+                    }]
+                })
+
+        env = {"GEMINI_API_KEY": "test-key", "GEMINI_RESEARCH_MODEL": "gemini-3.8-flash", "GEMINI_RESEARCH_FALLBACK_MODELS": ""}
+        with patch.dict(os.environ, env, clear=False):
+            with patch("backend.research_providers.httpx.AsyncClient", FakeClient):
+                answer, model, sources = await pesquisar_com_gemini("pesquise um assunto")
+        self.assertIn("Resposta pesquisada via grounding.", answer)
+        self.assertEqual(model, "gemini-3.8-flash")
+        self.assertEqual(sources[0]["url"], "https://example.com/source")
+
+
 class OptionalSearchProviderParsingTests(unittest.TestCase):
     def test_tavily_answer_and_sources(self):
         answer, sources = parse_tavily_results({
@@ -148,7 +189,7 @@ class GeminiSearchRequestTests(unittest.IsolatedAsyncioTestCase):
             async def post(self, url, **kwargs):
                 self.requests.append((url, kwargs))
                 self.calls += 1
-                if self.calls == 1:
+                if self.calls <= 2:
                     return FakeResponse(503, {})
                 return FakeResponse(200, {
                     "output_text": "Resposta atualizada.",
@@ -179,7 +220,8 @@ class GeminiSearchRequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Resposta atualizada.", answer)
         self.assertEqual(sources[0]["url"], "https://example.com/source")
         self.assertEqual(client.requests[0][0], "https://generativelanguage.googleapis.com/v1beta/interactions")
-        self.assertEqual(client.requests[1][1]["json"]["tools"], [{"type": "google_search"}])
+        self.assertIn(":generateContent", client.requests[1][0])
+        self.assertEqual(client.requests[2][1]["json"]["tools"], [{"type": "google_search"}])
 
     async def test_gemini_without_citations_is_not_marked_as_research(self):
         import os

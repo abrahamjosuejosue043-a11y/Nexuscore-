@@ -41,6 +41,15 @@ class StorageTests(unittest.TestCase):
         self.assertTrue(any(item["filename"] == "arquivo.md" for item in items))
         self.assertNotIn("content", items[0])
 
+    def test_delete_artifact_removes_file_from_gallery_and_download_lookup(self):
+        artifact_id = self.storage.save_artifact(
+            "Imagem removível", "imagem.png", "png", "image/png", b"\x89PNG"
+        )
+        self.assertIsNotNone(self.storage.artifact(artifact_id))
+        self.assertTrue(self.storage.delete_artifact(artifact_id))
+        self.assertIsNone(self.storage.artifact(artifact_id))
+        self.assertFalse(self.storage.delete_artifact(artifact_id))
+
     def test_save_and_read_idea(self):
         idea_id = self.storage.save_idea("Ideia de teste", "Resumo de teste", "alta")
         items = self.storage.ideas(10)

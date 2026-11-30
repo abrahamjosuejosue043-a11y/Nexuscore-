@@ -215,5 +215,34 @@ class GeminiSearchRequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("sem citações", caught.exception.message)
 
 
+    async def test_groq_browser_search_is_last_fallback_and_requires_urls(self):
+        from main import ProviderError, pesquisar_externamente
+        from backend.research_providers import ResearchAdapterError
+
+        async def openai_failure(prompt):
+            raise ProviderError("OpenAI Search", "quota", 429)
+
+        keys = {
+            "OPENAI_API_KEY": "configured",
+            "GEMINI_API_KEY": "configured",
+            "GROQ_API_KEY": "configured",
+        }
+        with patch("main.get_secret", side_effect=lambda name: keys.get(name)):
+            with patch("main._pesquisa_openai", new=AsyncMock(side_effect=openai_failure)):
+                with patch(
+                    "main.pesquisar_com_gemini",
+                    new=AsyncMock(side_effect=ResearchAdapterError("Gemini Search", "unavailable", 503)),
+                ):
+                    with patch(
+                        "main.chamar_groq",
+                        new=AsyncMock(return_value=("Resultado com fonte https://example.org/report", "openai/gpt-oss-120b")),
+                    ) as groq:
+                        result = await pesquisar_externamente("pesquise isto")
+        self.assertEqual(result[2], "Groq Browser Search")
+        self.assertEqual(result[3][0]["url"], "https://example.org/report")
+        self.assertEqual(groq.await_args.kwargs["reasoning_effort"], "low")
+        self.assertTrue(groq.await_args.kwargs["pesquisa_externa"])
+
+
 if __name__ == "__main__":
     unittest.main()

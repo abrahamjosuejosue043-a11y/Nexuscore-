@@ -98,6 +98,23 @@ class SimulationDepartmentTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertGreater(result["finance"], 0)
 
+    def test_financial_plan_rejects_home_security_html(self):
+        plan = {
+            "nome": "Controle Financeiro",
+            "resumo": "Controle de receitas, despesas e orçamento.",
+            "objetivo": "Organizar finanças pessoais.",
+        }
+        wrong_html = (
+            "<html><body><h1>HomeShield</h1><p>Monitoramento de segurança residencial</p>"
+            "<button>Ativar alarme</button></body></html>"
+        )
+        with self.assertRaisesRegex(ValueError, "não corresponde ao domínio"):
+            validate_prototype_domain_alignment(
+                "Crie uma aplicação HTML interativa de gestão financeira pessoal.",
+                plan,
+                wrong_html,
+            )
+
     def test_security_request_is_not_mistaken_for_finance(self):
         plan = {
             "nome": "HomeShield",

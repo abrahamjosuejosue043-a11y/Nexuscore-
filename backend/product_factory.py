@@ -213,7 +213,7 @@ def build_inventory_simulator_blueprint(idea: str) -> dict[str, Any]:
             "estado_inicial": {
                 "estoque": 100.0, "demanda_nao_atendida": 0.0, "vendas_perdidas": 0.0,
                 "custo_periodo": 0.0, "custo_armazenagem_acumulado": 0.0,
-                "dias_para_entrega": 0.0, "pedido_pendente": 0.0,
+                "dias_para_entrega": -1.0, "pedido_pendente": 0.0,
             },
             "parametros": [
                 {"chave": "demanda_dia", "nome": "Demanda diária", "valor_inicial": 12, "minimo": 0, "maximo": 500, "passo": 1},
@@ -234,8 +234,8 @@ def build_inventory_simulator_blueprint(idea: str) -> dict[str, Any]:
                 {"alvo": "dias_para_entrega", "operacao": "subtrair", "valor": 1, "condicao": {"variavel": "dias_para_entrega", "operador": "gt", "valor": 0}},
                 {"alvo": "estoque", "operacao": "somar", "origem": "quantidade_reposicao", "condicao": {"variavel": "dias_para_entrega", "operador": "eq", "valor": 0}},
                 {"alvo": "pedido_pendente", "operacao": "definir", "valor": 0, "condicao": {"variavel": "dias_para_entrega", "operador": "eq", "valor": 0}},
+                {"alvo": "dias_para_entrega", "operacao": "definir", "valor": -1, "condicao": {"variavel": "dias_para_entrega", "operador": "eq", "valor": 0}},
                 {"alvo": "pedido_pendente", "operacao": "definir", "valor": 1, "condicao": {"variavel": "estoque", "operador": "lte", "valor": 35}},
-                {"alvo": "pedido_pendente", "operacao": "definir", "valor": 0, "condicao": {"variavel": "estoque", "operador": "gt", "valor": 35}},
                 {"alvo": "dias_para_entrega", "operacao": "definir", "origem": "prazo_entrega", "condicao": {"variavel": "pedido_pendente", "operador": "eq", "valor": 1}},
             ],
             "metricas": [

@@ -9,7 +9,7 @@
 <style>
 .research-sources{margin-top:12px;padding:11px 13px;border:1px solid #dce6e4;border-radius:11px;background:#f6faf9;color:#344a48;font-size:11px}.research-sources strong{display:block;margin-bottom:6px;font-size:11px}.research-sources ul{margin:0;padding-left:18px}.research-sources li{margin:4px 0}.research-sources a{color:#0f766e;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
 :root{
- color-scheme:dark;
+ color-scheme:light;
  --bg:#f4f6fa;--surface:#fff;--surface-soft:#f8fafc;--surface-hover:#f1f5f9;
  --line:#e4e9f0;--line-strong:#d5dde8;--text:#172235;--muted:#66758b;
  --subtle:#8b98aa;--accent:#315fce;--accent-hover:#264fae;--accent-soft:#edf3ff;
@@ -618,7 +618,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 
 /* NEXUSCORE OBSIDIAN — identidade escura de alto contraste */
 :root{
- color-scheme:dark;
+ color-scheme:light;
  --bg:#070910;--surface:#101521;--surface-soft:#151d2b;--surface-hover:#1b2637;
  --line:#253044;--line-strong:#34445d;--text:#f2f6ff;--muted:#a7b4c9;
  --subtle:#7f8da5;--accent:#66d9ff;--accent-hover:#8be5ff;--accent-soft:#102b3b;
@@ -1071,7 +1071,99 @@ html,body{width:100%;height:100%;min-height:100%;overflow:hidden}
 @media(max-width:650px){.inline-product-simulator{padding:10px;border-radius:14px}.inline-product-head h3{font-size:18px}.inline-product-simulator .factory-sim-toolbar .btn{min-width:42%;}}
 /* A criação de produtos e simuladores passa a acontecer no chat central. */
 #view-fabrica{display:none!important}
-\n.inline-universal-prototype{overflow:hidden}.inline-prototype-frame-wrap{width:100%;background:#080d16;border:1px solid rgba(113,184,220,.24);border-radius:14px;overflow:hidden}.inline-prototype-frame{display:block;width:100%;height:680px;border:0;background:#fff;color:#111}.inline-universal-prototype .inline-product-spec{margin-top:14px}@media(max-width:600px){.inline-prototype-frame{height:620px}}\n</style>
+
+.inline-universal-prototype{overflow:hidden}.inline-prototype-frame-wrap{width:100%;background:#080d16;border:1px solid rgba(113,184,220,.24);border-radius:14px;overflow:hidden}.inline-prototype-frame{display:block;width:100%;height:680px;border:0;background:#fff;color:#111}.inline-universal-prototype .inline-product-spec{margin-top:14px}@media(max-width:600px){.inline-prototype-frame{height:620px}}
+
+/* Nexuscore Visual System v2 — refined enterprise workspace */
+:root{
+ --bg:#eef2f7;--surface:#ffffff;--surface-soft:#f8fafc;--surface-hover:#f0f5f7;
+ --line:#e1e8f0;--line-strong:#ccd7e4;--text:#17263b;--muted:#62748a;
+ --subtle:#8493a7;--accent:#087d76;--accent-hover:#08645f;--accent-soft:#e7f5f3;
+ --teal:#087d76;--radius:17px;
+ --shadow:0 1px 2px rgba(18,35,58,.035),0 12px 32px rgba(18,35,58,.055);
+}
+html,body{background:radial-gradient(1100px 560px at 50% -220px,rgba(75,145,162,.12),transparent 70%),#eef2f7;color:var(--text)}
+body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:.002em}
+.shell{width:min(100%,1600px);padding:0 30px 30px}
+.topbar{min-height:78px;margin-bottom:22px;border-bottom:1px solid rgba(206,217,230,.85);background:rgba(248,250,252,.72);backdrop-filter:blur(16px)}
+.brand strong{font-size:14px;letter-spacing:.13em;color:#1b2c42}
+.brand span{font-size:10px;color:#77889d}
+.mark{width:42px;height:42px;border-radius:13px;background:linear-gradient(145deg,#173b50,#087d76);box-shadow:0 5px 14px rgba(8,125,118,.16)}
+.layout{grid-template-columns:244px minmax(0,1fr);gap:24px}
+.sidebar{top:14px;padding:15px 11px;border:1px solid rgba(218,226,236,.95);border-radius:17px;background:rgba(255,255,255,.92);box-shadow:0 8px 26px rgba(20,38,62,.045)}
+.nav-label{padding:9px 11px 12px;color:#8998aa;letter-spacing:.15em}
+.nav button{min-height:43px;border-radius:11px;color:#52647a;font-size:12px;transition:background .18s,border-color .18s,color .18s,transform .18s}
+.nav button:hover{transform:translateX(2px);background:#f5f8fa}
+.nav button.active{background:linear-gradient(100deg,#e8f6f3,#f2f8f7);border-color:#d0e9e4;color:#08756e}
+.nav .ico{color:#8b9aae}
+.workspace{min-height:650px;padding:17px;border:1px solid rgba(218,226,236,.9);border-radius:19px;background:rgba(255,255,255,.48);box-shadow:0 12px 36px rgba(20,38,62,.035)}
+.view{max-width:1240px}
+.view-head{margin:0 0 19px;padding:3px 2px 14px;border-bottom-color:#e7edf3}
+.view-head h2{font-size:clamp(22px,2.3vw,28px);color:#1a2c43;letter-spacing:-.045em}
+.view-head p{font-size:12px;color:#6c7d92;line-height:1.65}
+.tag{border-radius:999px;background:#f7fafb;border-color:#e0e8ee;color:#66788e;padding:6px 11px;font-size:10px}
+.chat-shell,.view .chat-shell{border:1px solid #e0e7ef;border-radius:17px;background:#fff;box-shadow:0 7px 24px rgba(24,43,67,.045)}
+.chat-toolbar{min-height:67px;padding:13px 17px;background:linear-gradient(180deg,#fff,#fbfdfe);border-bottom-color:#e9eef3}
+.agent-avatar{border:1px solid #dce8ec;background:linear-gradient(145deg,#edf6f6,#eaf0f7);color:#126c69}
+.agent-meta strong{font-size:12px;color:#263950}
+.agent-meta small{color:#8090a3}
+.chat{background:linear-gradient(180deg,#fbfcfe,#f8fafc);padding:22px 20px}
+.bubble{border-radius:15px;padding:13px 16px;line-height:1.72;font-size:13px}
+.bubble.user{background:linear-gradient(135deg,#087d76,#0b9185);border-color:#087d76;box-shadow:0 5px 13px rgba(8,125,118,.12)}
+.bubble.assistant{background:#fff;border-color:#e4eaf1;box-shadow:0 2px 7px rgba(24,43,67,.025)}
+.bubble.assistant h3,.bubble.assistant h4{color:#20334a}
+.bubble.assistant code{background:#f0f5f6;color:#116b66}
+.composer{padding:14px 15px;background:#fff;border-top-color:#e8edf2}
+.composer>textarea{min-height:66px;border:1px solid #dce5ed;border-radius:12px;background:#fbfdfe;padding:13px 14px;color:#24374e;font-size:13px;transition:border-color .18s,box-shadow .18s}
+.composer>textarea:focus{border-color:#83bdb5;box-shadow:0 0 0 4px rgba(8,125,118,.09)}
+.tool-btn{border-color:#e0e7ee;background:#fff;color:#596d83;border-radius:10px;min-height:36px}
+.tool-btn:hover{background:#f3f8f7;border-color:#cce3df;color:#08756e}
+.tool-btn.active-tool{background:#e8f6f3;border-color:#b9ded7;color:#08756e}
+.send,.btn.primary{background:linear-gradient(135deg,#0b827a,#096c66);border-color:#0b827a;box-shadow:0 4px 12px rgba(8,125,118,.13)}
+.send:hover,.btn.primary:hover{background:linear-gradient(135deg,#096e68,#075b56);border-color:#075b56}
+.btn{min-height:37px;border-radius:10px;border-color:#dce5ed;color:#4c6077;font-size:11px;transition:transform .16s,box-shadow .16s,background .16s,border-color .16s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(23,43,67,.06)}
+.panel,.view .panel{border:1px solid #e2e9f0;border-radius:15px;background:#fff;box-shadow:0 4px 16px rgba(23,43,67,.025)}
+.metric-card{border-radius:14px;border-color:#e1e8f0;background:linear-gradient(145deg,#fff,#fbfdfe)}
+.status-card{border-radius:13px}
+.field input,.field textarea,.field select,.view .field input,.view .field textarea,.view .field select{border-color:#dce5ed;border-radius:10px;background:#fcfdfe;color:#23364d}
+.field input:focus,.field textarea:focus,.field select:focus,.view .field input:focus,.view .field textarea:focus,.view .field select:focus{border-color:#83bdb5;box-shadow:0 0 0 4px rgba(8,125,118,.08)}
+.welcome{max-width:520px;margin:auto;padding:30px 28px;border:1px solid #e7edf2;border-radius:17px;background:radial-gradient(420px 180px at 50% 0%,rgba(8,125,118,.055),transparent 78%),#fff;box-shadow:0 6px 20px rgba(24,43,67,.025)}
+.welcome .welcome-icon{width:46px;height:46px;border:1px solid #dceae7;border-radius:14px;background:#f0f8f6;color:#087d76;font-size:20px}
+.welcome h3{font-size:19px;letter-spacing:-.035em;color:#20334a}
+.welcome>div:nth-of-type(2){font-size:12px;line-height:1.75;color:#74859a}
+.welcome-prompts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:17px}
+.welcome-prompts button{min-height:35px;padding:8px 11px;border:1px solid #dce8e6;border-radius:999px;background:#f7fbfa;color:#3f6a68;font-size:10px;font-weight:650;transition:background .16s,border-color .16s,transform .16s}
+.welcome-prompts button:hover{background:#eaf6f3;border-color:#b9ddd6;transform:translateY(-1px)}
+.welcome-prompts button:focus-visible{outline:3px solid rgba(8,125,118,.18);outline-offset:2px}
+.research-sources{margin-top:13px;padding:12px 14px;border:1px solid #dce8e5;border-radius:12px;background:#f6faf9;color:#334d49;font-size:11px}
+.research-sources a{color:#08756e;font-weight:600}
+.inline-prototype-frame-wrap{border:1px solid #dce5ed;border-radius:16px;box-shadow:0 7px 24px rgba(15,35,60,.06)}
+.inline-prototype-frame{height:720px}
+@media(max-width:850px){
+ .shell{padding:0}
+ .topbar{margin-bottom:0}
+ .workspace{padding:9px;border:0;border-radius:0;background:transparent;box-shadow:none}
+ .sidebar{border-radius:0 16px 16px 0}
+ .view-head{padding-inline:7px}
+ .chat-shell,.view .chat-shell{border-radius:15px}
+ .welcome{padding:23px 18px}
+}
+@media(max-width:600px){
+ .shell{padding:0}
+ .workspace{padding:0}
+ #view-geral .chat-shell{border:0;border-radius:0!important;box-shadow:none}
+ #view-geral .chat{background:#f8fafc}
+ #view-geral .composer{border-top:1px solid #e6edf2;background:#fff}
+ #view-geral .composer>textarea{min-height:50px;border-radius:11px}
+ .welcome-prompts{gap:6px}
+ .welcome-prompts button{font-size:9px;padding:7px 9px}
+ .inline-prototype-frame{height:650px}
+}
+@media(prefers-reduced-motion:reduce){
+ .nav button,.btn,.welcome-prompts button{transition:none!important}
+}
+</style>
 </head>
 <body>
 <div class="shell">
@@ -1100,7 +1192,7 @@ html,body{width:100%;height:100%;min-height:100%;overflow:hidden}
 <section class="view" id="view-dashboard"><div class="dashboard-head"><div><div class="eyebrow">Gestão executiva</div><h2>Painel do CEO</h2><p id="dashboard-date">Visão consolidada da Ignova XR e do Nexuscore</p></div><button class="btn" id="refresh-dashboard">Atualizar painel</button></div><div class="dashboard-grid"><div class="metric-card"><small>Conversas</small><strong id="metric-messages">—</strong><span>Assuntos organizados</span></div><div class="metric-card"><small>Projetos ativos</small><strong id="metric-projects">—</strong><span>Em acompanhamento</span></div><div class="metric-card"><small>Ideias</small><strong id="metric-ideas">—</strong><span>Banco de ideias</span></div><div class="metric-card"><small>Plataforma</small><strong id="metric-health">—</strong><span id="metric-provider">Verificando</span></div></div><div class="panel"><h3>Seus agentes</h3><p class="muted">Acesse cada área de trabalho.</p><div class="agent-cards"><div class="agent-card" data-open-view="diretoria"><strong>Diretoria</strong><p>Estratégia, prioridades e decisões.</p><span>Abrir agente →</span></div><div class="agent-card" data-open-view="programacao"><strong>Engenharia</strong><p>Programação e validação técnica.</p><span>Abrir agente →</span></div><div class="agent-card" data-open-view="publicidade"><strong>Marketing</strong><p>Marca, campanhas e crescimento.</p><span>Abrir agente →</span></div></div></div><div class="panel ceo-management-panel"><h3>Gestão do CEO</h3><p class="muted">Acesse projetos, execução, memória, relatórios e configurações em um único lugar.</p><div class="quick-actions ceo-management-actions"><button data-open-view="projeto">Projetos e aprovações</button><button data-open-view="tarefas">Execução e departamentos</button><button data-open-view="historico">Conversas e histórico</button><button data-open-view="memoria">Memória compartilhada</button><button data-open-view="ideias">Banco de ideias</button><button data-open-view="arquivos">Relatórios e arquivos</button><button data-open-view="email">Central de e-mail</button><button data-open-view="config">Conexões e integrações</button></div></div><div class="dashboard-columns"><div class="panel"><h3>Acesso rápido</h3><div class="quick-actions"><button data-open-view="geral">Conversar com Nexuscore</button><button data-open-view="projeto">Projetos</button><button data-open-view="ideias">Registrar ideia</button><button data-open-view="historico">Histórico</button></div></div><div class="panel"><h3>Atividade recente</h3><div id="dashboard-activity" class="list"><div class="empty">Carregando...</div></div></div></div></section><section class="view active" id="view-geral">
  <div class="view-head"><div><h2>Converse com o Nexuscore</h2><p>Descreva o resultado que deseja. O Nexuscore entende o objetivo, coordena Engenharia e Marketing e acompanha as entregas.</p></div><span class="tag">Agente central</span></div>
  <div class="chat-shell"><div class="chat-toolbar"><div class="agent-meta"><div class="agent-avatar">N</div><div><strong>Nexuscore · Assistente central</strong><small>Um único ponto de entrada para todos os departamentos</small></div></div><button class="btn" data-new-chat="geral" type="button">Nova conversa</button></div>
- <div class="chat" id="chat-geral"><div class="welcome"><div class="welcome-icon">◈</div><h3>O que precisamos realizar?</h3><div>Explique o resultado desejado. O Nexuscore organiza o trabalho, cria o projeto quando necessário e distribui as etapas automaticamente.</div></div></div>
+ <div class="chat" id="chat-geral"><div class="welcome"><div class="welcome-icon">◈</div><h3>Transforme uma ideia em resultado.</h3><div>Descreva o que deseja construir, analisar ou resolver. O Nexuscore deverá interpretar o objetivo, planejar o trabalho e entregar a solução adequada.</div><div class="welcome-prompts"><button type="button" data-prompt="Tenho uma ideia de produto. Analise o problema, os usuários, as funcionalidades e transforme-a em um plano de execução detalhado.">Transformar ideia em plano</button><button type="button" data-prompt="Crie uma aplicação HTML interativa e funcional para esta ideia: [descreva aqui]. Entregue uma experiência completa e específica do domínio.">Criar simulação interativa</button><button type="button" data-prompt="Pesquise fontes externas atuais sobre este tema, compare as evidências e apresente uma análise com links das fontes: [tema]." data-research="true">Pesquisar fontes externas</button></div></div></div>
  <form class="composer" data-chat="geral"><textarea id="texto-geral" rows="1" placeholder="Descreva o resultado que você quer alcançar..." aria-label="Mensagem para o Nexuscore"></textarea><button class="send" type="submit">Enviar ↗</button></form><div class="hint">Enter envia · Shift + Enter cria uma nova linha</div></div>
 </section>
 <section class="view" id="view-diretoria">
@@ -1374,6 +1466,21 @@ function addSpeakButton(bubble,text,type,auto){const b=document.createElement("b
 async function fileAsDataUrl(file){let bitmap;try{bitmap=await createImageBitmap(file);}catch(e){throw new Error("Não foi possível abrir "+file.name+". Converta a foto para JPG, PNG ou WebP.");}const max=2048,scale=Math.min(1,max/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext("2d",{alpha:false});ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();return canvas.toDataURL("image/jpeg",0.86);}
 addComposerTools();
 
+document.addEventListener("click",event=>{
+ const suggestion=event.target.closest("[data-prompt]");
+ if(!suggestion)return;
+ const section=suggestion.closest(".view");
+ const type=section?.id?.replace("view-","")||"geral";
+ const input=$("texto-"+type);
+ if(!input)return;
+ input.value=suggestion.dataset.prompt||"";
+ if(suggestion.dataset.research==="true"){
+  const research=section.querySelector('form[data-chat] .composer-tools button[aria-label*="pesquisa externa"]');
+  if(research&&research.dataset.enabled!=="1")research.click();
+ }
+ input.focus();
+});
+
 function detailMessage(detail){if(typeof detail==="string")return detail;if(detail&&typeof detail==="object"){const bits=[detail.mensagem,...(detail.motivos||[]),detail.orientacao].filter(Boolean);return bits.join("\n")||JSON.stringify(detail);}return "O servidor retornou um erro sem explicação.";}
 const API_BASE=window.Capacitor?.isNativePlatform?.()?"https://nexuscore-1-ljbi.onrender.com":"";
 async function api(url,options={}){const response=await fetch(API_BASE+url,{...options,credentials:"include",headers:{...headers(options.body!==undefined),...(options.headers||{})}});const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{};}catch(e){data={detail:raw||"Resposta inválida do servidor."};}if(response.status===401){adminAuthenticated=false;const status=$("token-status");if(status)status.textContent="Sessão administrativa expirada ou inválida. Entre novamente.";}if(!response.ok)throw new Error(detailMessage(data.detail)||("Falha HTTP "+response.status));return data;}
@@ -1413,7 +1520,7 @@ function renderAssistantText(target,raw){
 }
 function clearChat(name){
  const chat=$("chat-"+name);
- chat.innerHTML='<div class="welcome"><div class="welcome-icon">◈</div><h3>Nova conversa</h3><div>Envie uma mensagem para iniciar um novo assunto.</div></div>';
+ chat.innerHTML=name==="geral"?"<div class=\"welcome\"><div class=\"welcome-icon\">◈</div><h3>Transforme uma ideia em resultado.</h3><div>Descreva o que deseja construir, analisar ou resolver. O Nexuscore deverá interpretar o objetivo, planejar o trabalho e entregar a solução adequada.</div><div class=\"welcome-prompts\"><button type=\"button\" data-prompt=\"Tenho uma ideia de produto. Analise o problema, os usuários, as funcionalidades e transforme-a em um plano de execução detalhado.\">Transformar ideia em plano</button><button type=\"button\" data-prompt=\"Crie uma aplicação HTML interativa e funcional para esta ideia: [descreva aqui]. Entregue uma experiência completa e específica do domínio.\">Criar simulação interativa</button><button type=\"button\" data-prompt=\"Pesquise fontes externas atuais sobre este tema, compare as evidências e apresente uma análise com links das fontes: [tema].\" data-research=\"true\">Pesquisar fontes externas</button></div></div>":'<div class="welcome"><div class="welcome-icon">◈</div><h3>Nova conversa</h3><div>Envie uma mensagem para iniciar um novo assunto.</div></div>';
 }
 function startNewChat(type="geral"){
  if(!CHAT_TYPES.includes(type))type="geral";

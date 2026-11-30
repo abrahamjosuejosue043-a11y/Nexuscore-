@@ -89,7 +89,7 @@ frontend/index.html (Render)       www/index.html (Capacitor)
 - OpenAI Responses API com ferramenta `web_search`.
 - Gemini Interactions API com ferramenta `google_search`, usando a chave `GEMINI_API_KEY` já configurada.
 - Tavily e Brave são adaptadores opcionais independentes, ativados somente quando as respetivas chaves existem.
-- A pesquisa não deve depender da ferramenta Compound da Groq, descontinuada em setembro de 2026.
+- Groq Browser Search permanece como contingência final no modelo `openai/gpt-oss-120b`; não confundir esse recurso com o produto Compound.
 - Não apresentar uma resposta como pesquisa concluída se o provedor não retornar URLs HTTP(S) verificáveis.
 - A interface deve distinguir provedor tentado, provedor que respondeu, número de fontes e falhas recuperadas sem expor segredos.
 

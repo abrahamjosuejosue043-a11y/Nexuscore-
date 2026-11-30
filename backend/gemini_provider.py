@@ -1,10 +1,15 @@
-"""Gemini Developer API adapter used as the isolated Simulation Department fallback."""
+"""Gemini Developer API adapter with bounded retries and a model fallback."""
 from __future__ import annotations
 
+import asyncio
+import logging
 import os
+import re
 from typing import Optional
 
 import httpx
+
+logger = logging.getLogger("nexuscore.gemini")
 
 
 class GeminiProviderError(Exception):
@@ -37,7 +42,7 @@ def _response_text(payload: dict) -> str:
         for part in parts
         if isinstance(part, dict) and part.get("text") and not part.get("thought")
     ]
-    answer = "\n".join(pieces).strip()
+    answer = "\\n".join(pieces).strip()
     if not answer:
         finish_reason = str(candidate.get("finishReason") or "sem conteúdo")
         raise GeminiProviderError(
@@ -46,19 +51,47 @@ def _response_text(payload: dict) -> str:
     return answer
 
 
+def _retry_delay(response: httpx.Response, attempt: int) -> float:
+    """Read Retry-After/Google RetryInfo, bounded to keep requests responsive."""
+    raw = response.headers.get("retry-after", "")
+    if not raw:
+        try:
+            data = response.json()
+            for detail in (data.get("error") or {}).get("details", []):
+                if detail.get("@type", "").endswith("RetryInfo"):
+                    raw = str(detail.get("retryDelay", ""))
+                    break
+        except (ValueError, AttributeError, TypeError):
+            pass
+    match = re.match(r"^([0-9]+(?:\\.[0-9]+)?)s$", raw.strip())
+    if match:
+        return min(5.0, max(0.5, float(match.group(1))))
+    try:
+        return min(5.0, 1.0 * (2 ** attempt))
+    except (TypeError, ValueError):
+        return 1.0
+
+
 async def chamar_gemini(
     prompt: str,
     *,
     max_output_tokens: int = 6144,
 ) -> tuple[str, str]:
-    """Calls Gemini Pro Preview using the API key in a header, never in the URL."""
+    """Calls the configured Gemini model, then a Flash fallback on quota/capacity errors."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip().strip('"').strip("'")
     if not api_key:
         raise GeminiProviderError("GEMINI_API_KEY não está configurada no Render.", 503)
 
-    model = os.getenv(
+    primary_model = os.getenv(
         "GEMINI_SIMULATION_MODEL", "gemini-3.1-pro-preview"
     ).strip() or "gemini-3.1-pro-preview"
+    fallback_model = os.getenv(
+        "GEMINI_SIMULATION_FALLBACK_MODEL", "gemini-3.8-flash"
+    ).strip() or "gemini-3.8-flash"
+    models = [primary_model]
+    if fallback_model != primary_model:
+        models.append(fallback_model)
+
     thinking_level = os.getenv(
         "GEMINI_SIMULATION_THINKING_LEVEL", "high"
     ).strip().lower()
@@ -70,48 +103,78 @@ async def chamar_gemini(
     except (TypeError, ValueError):
         timeout = 90.0
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    payload = {
-        "contents": [{"role": "user", "parts": [{"text": str(prompt)}]}],
-        "generationConfig": {
-            "maxOutputTokens": max(1024, min(int(max_output_tokens), 8192)),
-            "thinkingConfig": {"thinkingLevel": thinking_level.upper()},
-        },
-    }
-    try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            response = await client.post(
-                url,
-                headers={
-                    "x-goog-api-key": api_key,
-                    "Content-Type": "application/json",
+    last_error: Optional[GeminiProviderError] = None
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        for model_index, model in enumerate(models):
+            level = thinking_level if model_index == 0 else "medium"
+            payload = {
+                "contents": [{"role": "user", "parts": [{"text": str(prompt)}]}],
+                "generationConfig": {
+                    "maxOutputTokens": max(1024, min(int(max_output_tokens), 6144)),
+                    "thinkingConfig": {"thinkingLevel": level.upper()},
                 },
-                json=payload,
-            )
-    except httpx.TimeoutException as exc:
-        raise GeminiProviderError("Tempo limite excedido ao consultar Gemini.", 504) from exc
-    except httpx.HTTPError as exc:
-        raise GeminiProviderError("Não foi possível conectar ao Gemini.", 502) from exc
+            }
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
-    if response.status_code != 200:
-        retry_after = response.headers.get("retry-after")
-        if response.status_code == 429:
-            message = "Limite de solicitações do Gemini atingido."
-        elif response.status_code in {401, 403}:
-            message = "Gemini recusou a chave ou as permissões da API."
-        elif response.status_code == 404:
-            message = f"Modelo Gemini '{model}' não encontrado ou indisponível para esta chave."
-        elif response.status_code == 400:
-            message = "Gemini recusou o formato da solicitação ou a configuração do modelo."
-        else:
-            message = f"Gemini retornou HTTP {response.status_code}."
-        raise GeminiProviderError(message, response.status_code, retry_after)
+            for attempt in range(2):
+                try:
+                    response = await client.post(
+                        url,
+                        headers={
+                            "x-goog-api-key": api_key,
+                            "Content-Type": "application/json",
+                        },
+                        json=payload,
+                    )
+                except httpx.TimeoutException as exc:
+                    last_error = GeminiProviderError("Tempo limite excedido ao consultar Gemini.", 504)
+                    if attempt == 0:
+                        await asyncio.sleep(1.0)
+                        continue
+                    break
+                except httpx.HTTPError as exc:
+                    last_error = GeminiProviderError("Não foi possível conectar ao Gemini.", 502)
+                    if attempt == 0:
+                        await asyncio.sleep(1.0)
+                        continue
+                    break
 
-    try:
-        data = response.json()
-    except ValueError as exc:
-        raise GeminiProviderError("Gemini retornou uma resposta inválida.", 502) from exc
+                if response.status_code == 200:
+                    try:
+                        data = response.json()
+                    except ValueError as exc:
+                        raise GeminiProviderError("Gemini retornou uma resposta inválida.", 502) from exc
+                    answer = _response_text(data)
+                    return answer, str(data.get("modelVersion") or model)
 
-    answer = _response_text(data)
-    actual_model = str(data.get("modelVersion") or model)
-    return answer, actual_model
+                status = response.status_code
+                retry_after = response.headers.get("retry-after")
+                if status in {429, 503, 504}:
+                    last_error = GeminiProviderError(
+                        "Limite temporário de tokens/capacidade do Gemini atingido."
+                        if status == 429 else f"Gemini temporariamente indisponível (HTTP {status}).",
+                        status,
+                        retry_after,
+                    )
+                    if attempt == 0:
+                        delay = _retry_delay(response, attempt)
+                        logger.warning("Gemini %s retornou HTTP %s; repetindo após %.1fs.", model, status, delay)
+                        await asyncio.sleep(delay)
+                        continue
+                    logger.warning("Gemini %s continua indisponível (HTTP %s).", model, status)
+                    break
+
+                if status in {401, 403}:
+                    raise GeminiProviderError("Gemini recusou a chave ou as permissões da API.", status)
+                if status == 404:
+                    raise GeminiProviderError(f"Modelo Gemini '{model}' não encontrado ou indisponível.", 404)
+                if status == 400:
+                    raise GeminiProviderError("Gemini recusou o formato da solicitação ou a configuração do modelo.", 400)
+                raise GeminiProviderError(f"Gemini retornou HTTP {status}.", status)
+
+            if model_index + 1 < len(models):
+                logger.warning("Acionando modelo alternativo Gemini após falha do modelo %s.", model)
+
+    if last_error:
+        raise last_error
+    raise GeminiProviderError("Gemini não retornou uma resposta utilizável.", 502)

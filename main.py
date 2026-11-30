@@ -527,21 +527,21 @@ async def chamar_ia_principal(
             errors.append(exc)
             logger.warning("OpenAI principal indisponível; acionando Groq (status=%s).", exc.status_code)
 
-    if get_secret("GROQ_API_KEY"):
-        try:
-            answer, model = await chamar_groq(
-                prompt,
-                imagens=imagens,
-                json_mode=json_mode,
-                reasoning_effort=reasoning_effort,
-                model_override=model_override,
-                max_completion_tokens=max_completion_tokens,
-            )
-            prefix = "Groq fallback" if errors else "Groq"
-            return answer, f"{prefix}/{model}"
-        except ProviderError as exc:
-            errors.append(exc)
-            logger.warning("Groq indisponível; acionando Gemini (status=%s).", exc.status_code)
+    # Preserve the legacy attempt behavior: the provider adapter reports missing keys safely.
+    try:
+        answer, model = await chamar_groq(
+            prompt,
+            imagens=imagens,
+            json_mode=json_mode,
+            reasoning_effort=reasoning_effort,
+            model_override=model_override,
+            max_completion_tokens=max_completion_tokens,
+        )
+        prefix = "Groq fallback" if errors else "Groq"
+        return answer, f"{prefix}/{model}"
+    except ProviderError as exc:
+        errors.append(exc)
+        logger.warning("Groq indisponível; acionando Gemini (status=%s).", exc.status_code)
 
     if allow_gemini and get_secret("GEMINI_API_KEY"):
         try:

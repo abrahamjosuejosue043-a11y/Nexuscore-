@@ -123,6 +123,19 @@ class StorageTests(unittest.TestCase):
             [f"Mensagem {index}" for index in range(4, 12)],
         )
 
+    def test_conversation_search_matches_title_project_id_and_message_content(self):
+        conversation_id = "conversation-search-check"
+        project_id = self._approved_project("Pesquisa Nexuscore", "Projeto de pesquisa")
+        self.storage.ensure_conversation(conversation_id, "Conversa de análise", "geral")
+        self.storage.set_conversation_project(conversation_id, project_id)
+        self.storage.save_message(
+            "user", "geral", "Quero comparar tendências do mercado solar.",
+            conversation_id=conversation_id,
+        )
+        self.assertTrue(any(x["id"] == conversation_id for x in self.storage.list_conversations(100, query="mercado solar")))
+        self.assertTrue(any(x["id"] == conversation_id for x in self.storage.list_conversations(100, query=str(project_id))))
+        self.assertTrue(any(x["id"] == conversation_id for x in self.storage.list_conversations(100, query="análise")))
+
     def test_chat_conversation_groups_messages_and_can_be_renamed(self):
         conversation_id = "thread-test-001"
         created = self.storage.ensure_conversation(

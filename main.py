@@ -52,6 +52,9 @@ from backend.research import (
     append_sources_to_text, extract_response_sources, extract_response_text,
     extract_text_sources,
 )
+from backend.research_providers import (
+    ResearchAdapterError, pesquisar_com_brave, pesquisar_com_gemini, pesquisar_com_tavily,
+)
 from backend.openai_provider import build_responses_payload
 from backend.github_app import GitHubAppReadOnlyClient, GitHubIntegrationError
 from backend.engineering import build_engineering_diagnosis_prompt
@@ -594,37 +597,12 @@ async def chamar_ia_principal(
     )
 
 
-async def _pesquisa_groq_fallback(
-    prompt: str, reason: Optional[str] = None
-) -> tuple[str, str, str, list[dict[str, str]]]:
-    if reason:
-        logger.warning("Pesquisa OpenAI indisponível; usando Groq Browser Search (%s).", reason)
-    try:
-        answer, model = await chamar_groq(
-            prompt,
-            reasoning_effort="high",
-            model_override=BUILTIN_TOOLS_MODEL,
-            max_completion_tokens=6144,
-            pesquisa_externa=True,
-        )
-    except ProviderError as groq_error:
-        raise ProviderError(
-            "Nexuscore",
-            "A pesquisa externa não pôde ser concluída pela OpenAI nem pela Groq.",
-            groq_error.status_code,
-        ) from groq_error
-    sources = extract_text_sources(answer)
-    return append_sources_to_text(answer, sources), model, "Groq Browser Search", sources
-
-
-async def pesquisar_externamente(
+async def _pesquisa_openai(
     prompt: str,
 ) -> tuple[str, str, str, list[dict[str, str]]]:
-    """Searches with OpenAI Responses web_search when configured, otherwise Groq Browser Search."""
     api_key = get_secret("OPENAI_API_KEY")
     if not api_key:
-        return await _pesquisa_groq_fallback(prompt, "OPENAI_API_KEY não configurada")
-
+        raise ProviderError("OpenAI Search", "OPENAI_API_KEY não configurada.", 503)
     payload = {
         "model": OPENAI_RESEARCH_MODEL,
         "input": str(prompt or "").strip(),
@@ -638,17 +616,13 @@ async def pesquisar_externamente(
         async with httpx.AsyncClient(timeout=120.0) as client:
             response = await client.post(
                 OPENAI_RESPONSES_URL,
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                },
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
                 json=payload,
             )
-    except httpx.TimeoutException:
-        return await _pesquisa_groq_fallback(prompt, "tempo limite da OpenAI")
-    except httpx.HTTPError:
-        return await _pesquisa_groq_fallback(prompt, "falha de conexão com a OpenAI")
-
+    except httpx.TimeoutException as exc:
+        raise ProviderError("OpenAI Search", "Tempo limite excedido na pesquisa OpenAI.", 504) from exc
+    except httpx.HTTPError as exc:
+        raise ProviderError("OpenAI Search", "Não foi possível conectar à pesquisa OpenAI.", 502) from exc
     if response.status_code != 200:
         if response.status_code == 429:
             message = "A API de pesquisa da OpenAI atingiu o limite de uso ou de solicitações."
@@ -658,21 +632,73 @@ async def pesquisar_externamente(
             message = "A OpenAI recusou o modelo ou os parâmetros de pesquisa configurados."
         else:
             message = f"A API de pesquisa da OpenAI retornou HTTP {response.status_code}."
-        return await _pesquisa_groq_fallback(prompt, message)
-
+        raise ProviderError("OpenAI Search", message, response.status_code)
     try:
         data = response.json()
-    except ValueError:
-        return await _pesquisa_groq_fallback(prompt, "resposta JSON inválida da OpenAI")
-
+    except ValueError as exc:
+        raise ProviderError("OpenAI Search", "A OpenAI retornou JSON inválido na pesquisa.", 502) from exc
     if not isinstance(data, dict):
-        return await _pesquisa_groq_fallback(prompt, "formato de resposta inválido da OpenAI")
+        raise ProviderError("OpenAI Search", "A OpenAI retornou um formato de pesquisa inválido.", 502)
     answer = extract_response_text(data)
     sources = extract_response_sources(data)
-    if not answer:
-        return await _pesquisa_groq_fallback(prompt, "a OpenAI não retornou texto de pesquisa")
-    answer = append_sources_to_text(answer, sources)
-    return answer, OPENAI_RESEARCH_MODEL, "OpenAI Responses API", sources
+    if not answer or not sources:
+        raise ProviderError("OpenAI Search", "A OpenAI não retornou resposta acompanhada de fontes URL verificáveis.", 502)
+    return append_sources_to_text(answer, sources), OPENAI_RESEARCH_MODEL, "OpenAI Responses API", sources
+
+
+async def pesquisar_externamente(
+    prompt: str,
+) -> tuple[str, str, str, list[dict[str, str]]]:
+    """Source-first research chain: OpenAI -> Gemini Google Search -> optional Tavily/Brave."""
+    failures: list[str] = []
+    last_status = 503
+
+    if get_secret("OPENAI_API_KEY"):
+        try:
+            return await _pesquisa_openai(prompt)
+        except ProviderError as exc:
+            last_status = exc.status_code
+            failures.append(f"OpenAI Search: {exc.message}")
+            logger.warning("Pesquisa OpenAI indisponível (status=%s); acionando próxima fonte.", exc.status_code)
+
+    if get_secret("GEMINI_API_KEY"):
+        try:
+            answer, model, sources = await pesquisar_com_gemini(prompt)
+            return answer, model, "Gemini Google Search", sources
+        except ResearchAdapterError as exc:
+            last_status = exc.status_code
+            failures.append(f"Gemini Google Search: {exc.message}")
+            logger.warning("Pesquisa Google via Gemini indisponível (status=%s); acionando próxima fonte.", exc.status_code)
+
+    if get_secret("TAVILY_API_KEY"):
+        try:
+            answer, model, sources = await pesquisar_com_tavily(prompt)
+            return answer, model, "Tavily Search API", sources
+        except ResearchAdapterError as exc:
+            last_status = exc.status_code
+            failures.append(f"Tavily: {exc.message}")
+            logger.warning("Tavily indisponível (status=%s); acionando próxima fonte.", exc.status_code)
+
+    if get_secret("BRAVE_SEARCH_API_KEY"):
+        try:
+            answer, model, sources = await pesquisar_com_brave(prompt)
+            return answer, model, "Brave Search API", sources
+        except ResearchAdapterError as exc:
+            last_status = exc.status_code
+            failures.append(f"Brave Search: {exc.message}")
+            logger.warning("Brave Search indisponível (status=%s).", exc.status_code)
+
+    if not failures:
+        failures.append(
+            "Nenhum provedor de pesquisa configurado. Configure OPENAI_API_KEY ou GEMINI_API_KEY; "
+            "TAVILY_API_KEY e BRAVE_SEARCH_API_KEY são alternativas opcionais."
+        )
+    detail = " | ".join(failures[:4])
+    raise ProviderError(
+        "Nexuscore Research",
+        "A pesquisa externa não foi concluída. Nenhuma fonte será apresentada como consultada. " + detail,
+        last_status if last_status in {400, 401, 403, 404, 429, 500, 502, 503, 504} else 503,
+    )
 
 
 async def chamar_provedor_simulacao(
@@ -2136,6 +2162,9 @@ async def saude():
             "groq_vision": bool(get_secret("GROQ_API_KEY")),
             "gemini_simulation": bool(get_secret("GEMINI_API_KEY")),
             "gemini_chat": bool(get_secret("GEMINI_API_KEY")),
+            "gemini_research": bool(get_secret("GEMINI_API_KEY")),
+            "tavily_search": bool(get_secret("TAVILY_API_KEY")),
+            "brave_search": bool(get_secret("BRAVE_SEARCH_API_KEY")),
             "openai_main": bool(get_secret("OPENAI_API_KEY")),
             "openai_research": bool(get_secret("OPENAI_API_KEY")),
             "image_generation": image_generation_status()["available"],
@@ -2143,8 +2172,9 @@ async def saude():
         "provedor_principal": ("openai" if get_secret("OPENAI_API_KEY") else ("groq" if get_secret("GROQ_API_KEY") else ("gemini" if get_secret("GEMINI_API_KEY") else None))),
         "modelo_openai": OPENAI_MODEL if get_secret("OPENAI_API_KEY") else None,
         "pesquisa_externa": {
-            "disponivel": bool(get_secret("OPENAI_API_KEY") or get_secret("GROQ_API_KEY")),
-            "provedor_preferencial": "openai" if get_secret("OPENAI_API_KEY") else ("groq" if get_secret("GROQ_API_KEY") else None),
+            "disponivel": bool(get_secret("OPENAI_API_KEY") or get_secret("GEMINI_API_KEY") or get_secret("TAVILY_API_KEY") or get_secret("BRAVE_SEARCH_API_KEY")),
+            "provedor_preferencial": ("openai" if get_secret("OPENAI_API_KEY") else ("gemini_google_search" if get_secret("GEMINI_API_KEY") else ("tavily" if get_secret("TAVILY_API_KEY") else ("brave" if get_secret("BRAVE_SEARCH_API_KEY") else None)))),
+            "provedores_na_ordem": [name for name, enabled in [("openai", bool(get_secret("OPENAI_API_KEY"))), ("gemini_google_search", bool(get_secret("GEMINI_API_KEY"))), ("tavily", bool(get_secret("TAVILY_API_KEY"))), ("brave", bool(get_secret("BRAVE_SEARCH_API_KEY")))] if enabled],
             "modelo_openai": OPENAI_RESEARCH_MODEL if get_secret("OPENAI_API_KEY") else None,
         },
         "provedor_alternativo_simulacao": "gemini" if get_secret("GEMINI_API_KEY") else None,
@@ -2437,6 +2467,9 @@ async def diagnostico(x_admin_token: Optional[str] = Header(default=None)):
             "GROQ_API_KEY": "configurada" if get_secret("GROQ_API_KEY") else "ausente",
             "GROQ_MODEL": GROQ_MODEL,
             "GROQ_VISION_MODEL": GROQ_VISION_MODEL,
+            "GEMINI_RESEARCH": "configurada" if get_secret("GEMINI_API_KEY") else "ausente",
+            "TAVILY_SEARCH": "configurada" if get_secret("TAVILY_API_KEY") else "ausente",
+            "BRAVE_SEARCH": "configurada" if get_secret("BRAVE_SEARCH_API_KEY") else "ausente",
             "FERRAMENTAS_AGENTE": agent_tools_status(model=GROQ_MODEL),
             "PROVEDOR_PRINCIPAL": ("OpenAI" if get_secret("OPENAI_API_KEY") else ("Groq" if get_secret("GROQ_API_KEY") else ("Gemini" if get_secret("GEMINI_API_KEY") else "Não configurado"))),
             "GERACAO_VISUAL": image_generation_status(),

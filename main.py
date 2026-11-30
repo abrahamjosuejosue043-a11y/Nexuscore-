@@ -556,7 +556,7 @@ def automated_task_block_reason(task: dict) -> Optional[str]:
     if restricted:
         return (
             "A tarefa envolve uma ação externa, credencial, publicação, implantação ou alteração de código. "
-            "Ela foi pausada para integração ou aprovação humana; nenhuma ação externa foi realizada."
+            "Ela foi pausada para integração com GitHub ou aprovação humana; nenhuma ação externa foi realizada."
         )
     return None
 
@@ -784,6 +784,10 @@ def resolve_director_project_with_history(
 ):
     """Resolve current-project references from this conversation before parsing names."""
     normalized = normalize_project_reference(text)
+    # "Crie um projeto" significa criar um novo projeto, não procurar um
+    # projeto existente cujo nome seja o restante da frase.
+    if re.search(r"\\b(?:crie|criar|abra|abrir|inicie|iniciar)\\s+(?:um\\s+)?projeto\\b", normalized):
+        return None, None, storage.projects(limit=300, approval_status="aprovado")
     refers_to_current = bool(re.search(
         r"\b(?:projeto atual|projeto corrente|este projeto|esse projeto)\b",
         normalized,

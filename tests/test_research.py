@@ -1,0 +1,70 @@
+import unittest
+
+from backend.research import (
+    append_sources_to_text,
+    extract_response_sources,
+    extract_response_text,
+)
+
+
+class OpenAIResearchParsingTests(unittest.TestCase):
+    def test_extracts_response_text_and_sources(self):
+        payload = {
+            "output": [
+                {
+                    "type": "web_search_call",
+                    "action": {
+                        "type": "search",
+                        "sources": [
+                            {"title": "Official documentation", "url": "https://example.com/docs"},
+                            {"title": "Invalid source", "url": "javascript:alert(1)"},
+                        ],
+                    },
+                },
+                {
+                    "type": "message",
+                    "content": [
+                        {
+                            "type": "output_text",
+                            "text": "The verified finding.",
+                            "annotations": [
+                                {"type": "url_citation", "url": "https://example.com/docs", "title": "Official documentation"}
+                            ],
+                        }
+                    ],
+                },
+            ]
+        }
+        self.assertEqual(extract_response_text(payload), "The verified finding.")
+        self.assertEqual(
+            extract_response_sources(payload),
+            [{"title": "Official documentation", "url": "https://example.com/docs"}],
+        )
+
+    def test_supports_top_level_output_text(self):
+        self.assertEqual(extract_response_text({"output_text": "Direct result"}), "Direct result")
+
+    def test_appends_sources_without_duplicating_them(self):
+        sources = [{"title": "Source", "url": "https://example.com"}]
+        answer = append_sources_to_text("Finding.", sources)
+        self.assertIn("https://example.com", answer)
+        self.assertEqual(append_sources_to_text(answer, sources), answer)
+
+    def test_ignores_invalid_or_duplicate_urls(self):
+        payload = {
+            "output": [
+                {"type": "web_search_call", "action": {"sources": [
+                    {"title": "One", "url": "https://example.com"},
+                    {"title": "Duplicate", "url": "https://example.com"},
+                    {"title": "Invalid", "url": "file:///etc/passwd"},
+                ]}}
+            ]
+        }
+        self.assertEqual(
+            extract_response_sources(payload),
+            [{"title": "One", "url": "https://example.com"}],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

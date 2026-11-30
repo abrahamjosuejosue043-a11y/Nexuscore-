@@ -72,7 +72,7 @@ class GeminiProviderTests(unittest.IsolatedAsyncioTestCase):
             "GEMINI_SIMULATION_MODEL": "gemini-3.1-pro-preview",
             "GEMINI_SIMULATION_THINKING_LEVEL": "high",
         }, clear=True), patch("backend.gemini_provider.httpx.AsyncClient", return_value=ClientContext()):
-            answer, model = await chamar_gemini("Crie uma aplicação HTML", max_output_tokens=6144)
+            answer, model = await chamar_gemini("Crie uma aplicação HTML", max_output_tokens=6144, purpose="simulation")
 
         self.assertEqual(answer, "HTML gerado")
         self.assertEqual(model, "gemini-3.1-pro-preview")
@@ -106,7 +106,7 @@ class GeminiProviderTests(unittest.IsolatedAsyncioTestCase):
         }, clear=True), patch("backend.gemini_provider.httpx.AsyncClient", return_value=ClientContext()), patch(
             "backend.gemini_provider.asyncio.sleep", new_callable=AsyncMock
         ) as sleep:
-            answer, model = await chamar_gemini("Crie uma aplicação HTML")
+            answer, model = await chamar_gemini("Crie uma aplicação HTML", purpose="simulation")
 
         self.assertEqual(answer, "protótipo pronto")
         self.assertEqual(model, "gemini-3.1-pro-preview")
@@ -184,6 +184,44 @@ class GeminiProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(model, "gemini-3.5-flash-lite")
         self.assertEqual(client.post.await_count, 5)
         self.assertIn("gemini-3.5-flash-lite:generateContent", client.post.await_args_list[-1].args[0])
+
+
+    async def test_chat_uses_flash_and_sends_image_as_inline_data(self):
+        client = AsyncMock()
+        client.post.return_value = httpx.Response(200, json={
+            "modelVersion": "gemini-3.8-flash",
+            "candidates": [{"content": {"parts": [{"text": "A imagem mostra um objeto."}]}}],
+        }, request=httpx.Request("POST", "https://example.test"))
+        class ClientContext:
+            async def __aenter__(self):
+                return client
+            async def __aexit__(self, *args):
+                return False
+
+        with patch.dict("os.environ", {
+            "GEMINI_API_KEY": "test-secret",
+            "GEMINI_CHAT_MODEL": "gemini-3.8-flash",
+        }, clear=True), patch("backend.gemini_provider.httpx.AsyncClient", return_value=ClientContext()):
+            answer, model = await chamar_gemini(
+                "Identifique a imagem.",
+                imagens=["data:image/png;base64,ZmFrZQ=="],
+                purpose="chat",
+            )
+
+        self.assertEqual(answer, "A imagem mostra um objeto.")
+        self.assertEqual(model, "gemini-3.8-flash")
+        payload = client.post.call_args.kwargs["json"]
+        self.assertEqual(payload["contents"][0]["parts"][1]["inline_data"], {
+            "mime_type": "image/png",
+            "data": "ZmFrZQ==",
+        })
+        self.assertIn("gemini-3.8-flash:generateContent", client.post.call_args.args[0])
+
+    async def test_rejects_non_data_url_image_for_gemini(self):
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "test-secret"}, clear=True):
+            with self.assertRaises(GeminiProviderError) as caught:
+                await chamar_gemini("Analise", imagens=["https://example.test/image.png"])
+        self.assertEqual(caught.exception.status_code, 422)
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ import httpx
 from backend.gemini_provider import (
     GeminiProviderError,
     _response_text,
+    _retry_delay,
     chamar_gemini,
 )
 
@@ -16,11 +17,29 @@ class GeminiProviderTests(unittest.IsolatedAsyncioTestCase):
             "candidates": [{
                 "content": {"parts": [
                     {"text": "raciocínio interno", "thought": True},
-                    {"text": "{\"ok\": true}"},
+                    {"text": '{"ok": true}'},
                 ]}
             }]
         })
         self.assertEqual(result, '{"ok": true}')
+
+    def test_joins_multiple_visible_text_parts_with_real_newlines(self):
+        result = _response_text({
+            "candidates": [{
+                "content": {"parts": [{"text": "linha 1"}, {"text": "linha 2"}]}
+            }]
+        })
+        self.assertEqual(result, "linha 1\nlinha 2")
+
+    def test_retry_after_seconds_is_parsed(self):
+        response = httpx.Response(503, headers={"retry-after": "12"})
+        self.assertEqual(_retry_delay(response, 0, 30), 12)
+
+    def test_retry_after_decimal_google_duration_is_parsed(self):
+        response = httpx.Response(503, json={
+            "error": {"details": [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "3.5s"}]}
+        })
+        self.assertEqual(_retry_delay(response, 0, 30), 3.5)
 
     async def test_requires_api_key_without_network(self):
         with patch.dict("os.environ", {}, clear=True):
@@ -61,3 +80,74 @@ class GeminiProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("x-goog-api-key", args.kwargs["headers"])
         self.assertNotIn("test-secret", args.args[0])
         self.assertEqual(args.kwargs["json"]["generationConfig"]["thinkingConfig"]["thinkingLevel"], "HIGH")
+
+    async def test_retries_503_twice_before_success(self):
+        client = AsyncMock()
+        client.post.side_effect = [
+            httpx.Response(503, request=httpx.Request("POST", "https://example.test")),
+            httpx.Response(503, request=httpx.Request("POST", "https://example.test")),
+            httpx.Response(200, json={
+                "modelVersion": "gemini-3.1-pro-preview",
+                "candidates": [{"content": {"parts": [{"text": "protótipo pronto"}]}}],
+            }, request=httpx.Request("POST", "https://example.test")),
+        ]
+
+        class ClientContext:
+            async def __aenter__(self):
+                return client
+            async def __aexit__(self, *args):
+                return False
+
+        with patch.dict("os.environ", {
+            "GEMINI_API_KEY": "test-secret",
+            "GEMINI_SIMULATION_MODEL": "gemini-3.1-pro-preview",
+            "GEMINI_SIMULATION_FALLBACK_MODEL": "gemini-3.8-flash",
+            "GEMINI_RETRY_ATTEMPTS": "3",
+        }, clear=True), patch("backend.gemini_provider.httpx.AsyncClient", return_value=ClientContext()), patch(
+            "backend.gemini_provider.asyncio.sleep", new_callable=AsyncMock
+        ) as sleep:
+            answer, model = await chamar_gemini("Crie uma aplicação HTML")
+
+        self.assertEqual(answer, "protótipo pronto")
+        self.assertEqual(model, "gemini-3.1-pro-preview")
+        self.assertEqual(client.post.await_count, 3)
+        self.assertEqual(sleep.await_count, 2)
+
+    async def test_quota_on_pro_skips_to_flash_and_recovers_from_flash_503(self):
+        client = AsyncMock()
+        client.post.side_effect = [
+            httpx.Response(429, headers={"retry-after": "120"}, request=httpx.Request("POST", "https://example.test/pro")),
+            httpx.Response(503, request=httpx.Request("POST", "https://example.test/flash")),
+            httpx.Response(200, json={
+                "modelVersion": "gemini-3.8-flash",
+                "candidates": [{"content": {"parts": [{"text": "HTML funcional"}]}}],
+            }, request=httpx.Request("POST", "https://example.test/flash")),
+        ]
+
+        class ClientContext:
+            async def __aenter__(self):
+                return client
+            async def __aexit__(self, *args):
+                return False
+
+        with patch.dict("os.environ", {
+            "GEMINI_API_KEY": "test-secret",
+            "GEMINI_SIMULATION_MODEL": "gemini-3.1-pro-preview",
+            "GEMINI_SIMULATION_FALLBACK_MODEL": "gemini-3.8-flash",
+            "GEMINI_RETRY_ATTEMPTS": "3",
+            "GEMINI_MAX_RETRY_DELAY_SECONDS": "20",
+        }, clear=True), patch("backend.gemini_provider.httpx.AsyncClient", return_value=ClientContext()), patch(
+            "backend.gemini_provider.asyncio.sleep", new_callable=AsyncMock
+        ) as sleep:
+            answer, model = await chamar_gemini("Crie uma aplicação HTML")
+
+        self.assertEqual(answer, "HTML funcional")
+        self.assertEqual(model, "gemini-3.8-flash")
+        self.assertEqual(client.post.await_count, 3)
+        self.assertEqual(sleep.await_count, 1)
+        self.assertIn("gemini-3.1-pro-preview:generateContent", client.post.await_args_list[0].args[0])
+        self.assertIn("gemini-3.8-flash:generateContent", client.post.await_args_list[1].args[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1693,7 +1693,7 @@ function addComposerTools(){
   const projectLabel=document.createElement("label");projectLabel.className="composer-project-label";projectLabel.textContent="Projeto desta conversa";menu.append(projectLabel,projectSelect);
   const voice=makeButton("composer-menu-item","Ler respostas em voz alta","Ativar ou desativar leitura das respostas","volume");
   voice.dataset.enabled="0";
-  voice.addEventListener("click",()=>{const on=voice.dataset.enabled!=="1";voice.dataset.enabled=on?"1":"0";voice.querySelector("span").textContent=on?"Leitura de respostas ativada":"Ler respostas em voz alta";voice.classList.toggle("active-tool",on);});
+  voice.addEventListener("click",()=>{const on=voice.dataset.enabled!=="1";voice.dataset.enabled=on?"1":"0";form._readResponsesAloud=on;voice.querySelector("span").textContent=on?"Leitura de respostas ativada":"Ler respostas em voz alta";voice.classList.toggle("active-tool",on);if(!on&&window.speechSynthesis)window.speechSynthesis.cancel();});
   menu.appendChild(voice);
 
   const preview=document.createElement("div");preview.className="media-preview";preview.setAttribute("aria-live","polite");
@@ -2040,6 +2040,7 @@ async function openSavedConversation(id){
 
 async function sendChat(type,form){
  const input=$("texto-"+type),button=form.querySelector("button[type=submit]");
+ if(window.speechSynthesis)window.speechSynthesis.cancel();
  let text=input.value.trim();const voiceInput=Boolean(voiceInputByForm[type]);if(voiceInput){text=normalizeVoiceTranscript(text);input.value=text;voiceInputByForm[type]=false;}const files=(selectedMediaByForm[type]||[]).slice(0,3);
  if(!text&&!files.length)return;
  const chat=$("chat-"+type);
@@ -2060,6 +2061,7 @@ async function sendChat(type,form){
   if(type==="diretoria"&&data.projeto_id)setDirectorProject(resolvedConversationId,data.projeto_id);
   restoredConversationIds.add(resolvedConversationId);
   renderAssistantText(pending,data.resposta||"O provedor respondeu sem conteúdo. Tente novamente.");
+  if(form._readResponsesAloud&&window.speechSynthesis&&"SpeechSynthesisUtterance" in window){const utterance=new SpeechSynthesisUtterance(String(data.resposta||""));utterance.lang="pt-BR";utterance.rate=1;window.speechSynthesis.speak(utterance);}
   if(data.prototipo_inline)renderInlinePrototype(pending,data.prototipo_inline);
   else if(data.simulador_inline)renderInlineSimulator(pending,data.simulador_inline);
 

@@ -65,6 +65,20 @@ class SimulationEngineTests(unittest.TestCase):
         with self.assertRaises(SimulationError):
             normalize_simulation_model(invalid)
 
+    def test_supports_multiple_conditions_on_a_rule(self):
+        data = model()
+        data["regras"] = [{
+            "alvo": "saques",
+            "operacao": "somar",
+            "valor": 10,
+            "condicoes": [
+                {"variavel": "capital", "operador": "gt", "valor": 900},
+                {"variavel": "taxa", "operador": "gt", "valor": 0},
+            ],
+        }]
+        result = run_simulation(data, steps=1)
+        self.assertEqual(result["estado_final"]["saques"], 10.0)
+
     def test_blocks_division_by_zero(self):
         invalid = model()
         invalid["regras"] = [{"alvo": "capital", "operacao": "dividir", "valor": 0}]

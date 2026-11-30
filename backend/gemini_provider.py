@@ -214,24 +214,37 @@ async def chamar_gemini(
                         else f"Gemini temporariamente indisponível (HTTP {status})."
                     )
                     last_error = GeminiProviderError(message, status, retry_after)
-                    delay = _retry_delay(response, attempt, max_delay)
-                    if status == 429 and delay >= max_delay and attempt == 0:
-                        logger.warning("Gemini %s em quota (HTTP 429); pulando para o próximo modelo.", model)
-                        break
-                    if attempt + 1 < attempts:
+
+                    # Quota e indisponibilidade do serviço devem acionar outro modelo
+                    # imediatamente; insistir no mesmo endpoint não recupera quota.
+                    if status in {429, 503}:
                         logger.warning(
-                            "Gemini %s retornou HTTP %s; nova tentativa %s/%s em %.1fs.",
-                            model, status, attempt + 1, attempts - 1, delay,
+                            "Gemini %s retornou HTTP %s; acionando o próximo modelo sem repetir.",
+                            model, status,
+                        )
+                        break
+
+                    # Gateway timeout pode ser transitório: no máximo uma repetição
+                    # curta antes de avançar para o próximo modelo.
+                    if attempt == 0 and attempts > 1:
+                        delay = _retry_delay(response, attempt, max_delay)
+                        logger.warning(
+                            "Gemini %s retornou HTTP %s; única repetição em %.1fs.",
+                            model, status, delay,
                         )
                         await asyncio.sleep(delay)
                         continue
-                    logger.warning("Gemini %s esgotou tentativas com HTTP %s.", model, status)
+                    logger.warning("Gemini %s esgotou a tentativa permitida com HTTP %s.", model, status)
                     break
 
                 if status in {401, 403}:
                     raise GeminiProviderError("Gemini recusou a chave ou as permissões da API.", status)
                 if status == 404:
-                    raise GeminiProviderError(f"Modelo Gemini '{model}' não encontrado ou indisponível.", 404)
+                    last_error = GeminiProviderError(
+                        f"Modelo Gemini '{model}' não encontrado ou indisponível.", 404
+                    )
+                    logger.warning("Modelo Gemini %s não encontrado; tentando o próximo modelo.", model)
+                    break
                 if status == 400:
                     raise GeminiProviderError("Gemini recusou o formato da solicitação ou a configuração do modelo.", 400)
                 raise GeminiProviderError(f"Gemini retornou HTTP {status}.", status)

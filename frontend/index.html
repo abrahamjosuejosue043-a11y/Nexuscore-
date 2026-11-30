@@ -67,11 +67,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .welcome h3{color:#26364d;margin:10px 0 5px;font-size:18px;font-weight:680}
 .bubble{max-width:min(82%,720px);padding:11px 14px;border-radius:13px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.65;box-shadow:none}
 .bubble.user{align-self:flex-end;background:#315fce;color:white;border:1px solid #315fce;border-bottom-right-radius:4px}
-.bubble.assistant{align-self:flex-start;background:#fff;border:1px solid #e7ebf1;border-bottom-left-radius:4px;color:#344257}
+.bubble.assistant{align-self:stretch;width:100%;max-width:100%;padding:4px 2px;background:transparent;border:0;border-radius:0;box-shadow:none;color:#26364d}
 .bubble.error{background:#fff6f6;border:1px solid #f0d5d8;color:#a93645}
 .bubble .meta{display:block;margin-top:8px;color:#8491a3;font-size:10px}
-.bubble.assistant p{margin:0 0 8px}.bubble.assistant p:last-child{margin-bottom:0}
-.bubble.assistant h3,.bubble.assistant h4{margin:9px 0 5px;color:#23334a;font-size:14px}
+.bubble.assistant p{margin:0 0 10px;line-height:1.7}.bubble.assistant p:last-child{margin-bottom:0}
+.bubble.assistant h3,.bubble.assistant h4{margin:13px 0 6px;color:#23334a;font-size:14px}
 .bubble.assistant ul,.bubble.assistant ol{margin:5px 0 9px;padding-left:21px}
 .bubble.assistant li{margin:3px 0}
 .bubble.assistant code{padding:2px 5px;border-radius:5px;background:#f0f3f8;color:#36557e;font-size:.92em}
@@ -1714,7 +1714,7 @@ async function sendChat(type,form){
    imageMeta.textContent=(item.titulo||item.filename)+" · "+item.modelo+" · salva nos Arquivos · custo estimado US$ "+Number(item.custo_estimado_usd||0).toFixed(4);
    pending.appendChild(imageMeta);
   }
-  const meta=[data.cerebro,data.modelo||"",data.origem,data.pesquisa_externa?.realizada?"Pesquisa externa concluída":(data.pesquisa_externa?"Pesquisa externa ativada":""),data.tempo_ms?data.tempo_ms+" ms":""].filter(Boolean).join(" · ");
+  const meta=[data.cerebro,data.modelo||"",data.origem,data.pesquisa_externa?.realizada?(data.pesquisa_externa?.automatica?"Pesquisa automática concluída":"Pesquisa externa concluída"):"",data.tempo_ms?data.tempo_ms+" ms":""].filter(Boolean).join(" · ");
   if(meta){const m=document.createElement("small");m.className="meta";m.textContent=meta;pending.appendChild(m);}
   if(data.delegado_automaticamente){
    const follow=document.createElement("button");follow.type="button";follow.className="btn primary";follow.style.marginTop="10px";follow.textContent="Acompanhar execução";

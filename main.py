@@ -63,7 +63,9 @@ from backend.product_factory import (
 from backend.simulation_engine import (
     SimulationError, normalize_simulation_model, run_simulation,
 )
-from backend.interactive_prototypes import (\n    build_interactive_prototype_prompt, normalize_interactive_prototype,\n)
+from backend.interactive_prototypes import (
+    build_interactive_prototype_prompt, normalize_interactive_prototype,
+)
 
 
 # ---------------------------------------------------------------------------

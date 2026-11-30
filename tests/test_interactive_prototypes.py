@@ -3,7 +3,11 @@ import shutil
 
 from backend.interactive_prototypes import (
     build_interactive_prototype_prompt,
+    build_interactive_prototype_plan_prompt,
+    build_interactive_prototype_html_prompt,
+    extract_interactive_html,
     normalize_interactive_prototype,
+    normalize_interactive_prototype_plan,
     validate_prototype_quality,
 )
 
@@ -42,6 +46,31 @@ class InteractivePrototypeTests(unittest.TestCase):
         self.assertIn("visual_prompt", prompt)
         self.assertIn("Não invente pesquisas", prompt)
         self.assertIn("IDEIA DO USUÁRIO", prompt)
+
+    def test_plan_prompt_does_not_request_code(self):
+        prompt = build_interactive_prototype_plan_prompt("Crie um simulador de caixa eletrônico.")
+        self.assertIn("Não escreva HTML", prompt)
+        self.assertIn("IDEIA DO USUÁRIO", prompt)
+        self.assertNotIn("chave html", prompt.lower())
+
+    def test_html_prompt_uses_domain_plan_and_requires_real_interactions(self):
+        prompt = build_interactive_prototype_html_prompt(
+            "Crie um simulador de caixa eletrônico.", sample_payload()
+        )
+        self.assertIn("PLANO DO PRODUTO", prompt)
+        self.assertIn("Todos os botões", prompt)
+        self.assertIn("abaixo de 18 KB", prompt)
+
+    def test_plan_normalization_does_not_require_html(self):
+        payload = sample_payload()
+        payload.pop("html")
+        result = normalize_interactive_prototype_plan(payload)
+        self.assertIn("regras_negocio", result)
+        self.assertNotIn("html", result)
+
+    def test_extract_html_from_second_stage_json(self):
+        html = extract_interactive_html({"html": sample_payload()["html"]})
+        self.assertIn("<html", html)
 
     def test_normalize_prototype_adds_isolation_policy(self):
         result = normalize_interactive_prototype(sample_payload())

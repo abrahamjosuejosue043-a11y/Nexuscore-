@@ -120,5 +120,100 @@ class ResearchProviderChainTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Nenhum provedor de pesquisa configurado", caught.exception.message)
 
 
+class GeminiSearchRequestTests(unittest.IsolatedAsyncioTestCase):
+    async def test_uses_interactions_google_search_and_falls_through_models(self):
+        import os
+        from unittest.mock import patch
+        from backend.research_providers import pesquisar_com_gemini
+
+        class FakeResponse:
+            def __init__(self, status_code, payload):
+                self.status_code = status_code
+                self._payload = payload
+
+            def json(self):
+                return self._payload
+
+        class FakeClient:
+            def __init__(self, *args, **kwargs):
+                self.calls = 0
+                self.requests = []
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return None
+
+            async def post(self, url, **kwargs):
+                self.requests.append((url, kwargs))
+                self.calls += 1
+                if self.calls == 1:
+                    return FakeResponse(503, {})
+                return FakeResponse(200, {
+                    "output_text": "Resposta atualizada.",
+                    "steps": [{
+                        "type": "model_output",
+                        "content": [{
+                            "type": "text",
+                            "text": "Resposta atualizada.",
+                            "annotations": [{
+                                "type": "url_citation",
+                                "title": "Fonte oficial",
+                                "url": "https://example.com/source",
+                            }],
+                        }],
+                    }],
+                })
+
+        client = FakeClient()
+        with patch.dict(os.environ, {
+            "GEMINI_API_KEY": "test-key",
+            "GEMINI_RESEARCH_MODEL": "primary-model",
+            "GEMINI_RESEARCH_FALLBACK_MODELS": "fallback-model",
+        }):
+            with patch("backend.research_providers.httpx.AsyncClient", return_value=client):
+                answer, model, sources = await pesquisar_com_gemini("Pesquise um fato atual")
+
+        self.assertEqual(model, "fallback-model")
+        self.assertIn("Resposta atualizada.", answer)
+        self.assertEqual(sources[0]["url"], "https://example.com/source")
+        self.assertEqual(client.requests[0][0], "https://generativelanguage.googleapis.com/v1beta/interactions")
+        self.assertEqual(client.requests[1][1]["json"]["tools"], [{"type": "google_search"}])
+
+    async def test_gemini_without_citations_is_not_marked_as_research(self):
+        import os
+        from unittest.mock import patch
+        from backend.research_providers import ResearchAdapterError, pesquisar_com_gemini
+
+        class FakeResponse:
+            status_code = 200
+
+            def json(self):
+                return {"output_text": "Resposta sem fontes.", "steps": []}
+
+        class FakeClient:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return None
+
+            async def post(self, *args, **kwargs):
+                return FakeResponse()
+
+        with patch.dict(os.environ, {
+            "GEMINI_API_KEY": "test-key",
+            "GEMINI_RESEARCH_MODEL": "only-model",
+            "GEMINI_RESEARCH_FALLBACK_MODELS": "",
+            "GEMINI_CHAT_MODEL": "",
+            "GEMINI_CHAT_FALLBACK_MODELS": "",
+        }):
+            with patch("backend.research_providers.httpx.AsyncClient", return_value=FakeClient()):
+                with self.assertRaises(ResearchAdapterError) as caught:
+                    await pesquisar_com_gemini("Pesquise um fato atual")
+        self.assertIn("sem citações", caught.exception.message)
+
+
 if __name__ == "__main__":
     unittest.main()

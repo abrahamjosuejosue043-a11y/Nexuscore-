@@ -351,7 +351,7 @@ def build_trading_simulator_blueprint(idea: str) -> dict[str, Any]:
         "descricao_prototipo":"Backtest determinístico de uma operação por cenário.",
         "usuarios":["Pessoa desenvolvedora de estratégias","Analista quantitativo"],
         "fluxos_principais":[
-            {"nome":"Configurar estratégia","etapas":["Definir capital, variação do ativo, tamanho da entrada e limites"]},
+            {"nome":"Configurar estratégia","etapas":["Definir capital e ativo hipotético","Ajustar tamanho da entrada, alvo, stop e taxas"]},
             {"nome":"Executar backtest","etapas":["Simular a evolução do preço","Aplicar alvo ou stop e calcular patrimônio"]},
         ],
         "modulos":[

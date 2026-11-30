@@ -298,7 +298,8 @@ def extract_provider_error(response: httpx.Response) -> str:
 # ---------------------------------------------------------------------------
 
 async def chamar_groq(
-    prompt: str, imagens: Optional[list[str]] = None, json_mode: bool = False
+    prompt: str, imagens: Optional[list[str]] = None, json_mode: bool = False,
+    reasoning_effort: str = "high",
 ) -> tuple[str, str]:
     api_key = get_secret("GROQ_API_KEY")
     if not api_key:
@@ -319,7 +320,7 @@ async def chamar_groq(
         "messages": [{"role": "user", "content": content if imagens else prompt}],
         "temperature": 0.6,
         "max_completion_tokens": 8192,
-        "reasoning_effort": "high",
+        "reasoning_effort": reasoning_effort,
         "reasoning_format": "hidden",
     }
 
@@ -2450,27 +2451,45 @@ async def fabricar_blueprint_produto(
         )
     prompt = build_product_blueprint_prompt(idea, project_context)
     try:
-        raw, model = await chamar_groq(prompt, json_mode=True)
-    except ProviderError as exc:
-        # O Groq pode rejeitar uma geração JSON malformada em HTTP 400.
-        # Uma segunda tentativa em texto simples permite validar/recuperar o objeto
-        # sem relaxar nenhuma regra estrutural do blueprint.
-        if "HTTP 400" not in exc.message:
-            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-        logger.warning("Groq rejeitou o JSON do blueprint; tentando uma geração corretiva.")
+        # O modelo GPT-OSS pode consumir o orçamento de saída em raciocínio
+        # quando solicitado com esforço alto. Para JSON de produto usamos esforço
+        # baixo e validamos localmente, sem depender do modo JSON do provedor.
+        raw, model = await chamar_groq(prompt, json_mode=False, reasoning_effort="low")
+    except ProviderError as first_error:
+        logger.warning(
+            "Primeira geração do blueprint falhou (%s); tentando recuperação concisa.",
+            first_error.message[:160],
+        )
         retry_prompt = (
-            prompt
-            + "\n\nREVISÃO DE FORMATO: sua tentativa anterior não produziu JSON válido. "
-            "Retorne agora um único objeto JSON completo, sem Markdown, sem comentários, "
-            "sem texto antes ou depois. Use aspas duplas em todas as chaves e strings, "
-            "escape aspas internas, não use vírgula final. Mantenha todos os campos exigidos. "
-            "Para simulador, inclua simulacao como objeto declarativo válido; para os demais "
-            "tipos, use simulacao:null. Prefira conteúdo conciso e JSON sintaticamente válido."
+            "Gere somente um objeto JSON válido e completo para este produto. "
+            "Não use Markdown nem texto externo. Respeite todos os campos e limites "
+            "definidos na solicitação original. Para simuladores, inclua um modelo "
+            "numérico declarativo completo, sem código ou expressões.\n\n"
+            + prompt[:12000]
         )
         try:
-            raw, model = await chamar_groq(retry_prompt, json_mode=False)
-        except ProviderError as retry_exc:
-            raise HTTPException(status_code=retry_exc.status_code, detail=retry_exc.message) from retry_exc
+            raw, model = await chamar_groq(
+                retry_prompt, json_mode=False, reasoning_effort="low"
+            )
+        except ProviderError as retry_error:
+            # Um modelo de estoque conhecido pode ser construído localmente com
+            # equações explícitas. Isso mantém a Fábrica útil sem fingir que a IA
+            # respondeu e sem aceitar código gerado.
+            from backend.product_factory import (
+                build_inventory_simulator_blueprint,
+                is_inventory_simulation_idea,
+            )
+            if not is_inventory_simulation_idea(idea):
+                raise HTTPException(
+                    status_code=retry_error.status_code,
+                    detail=(
+                        "A IA não conseguiu gerar o blueprint após duas tentativas. "
+                        "Nenhum artefato foi criado. Tente novamente em alguns minutos."
+                    ),
+                ) from retry_error
+            raw = build_inventory_simulator_blueprint(idea)
+            model = "nexuscore-inventory-simulation-template-v1"
+            logger.warning("Blueprint de estoque criado pelo modelo matemático local validado.")
     try:
         blueprint = normalize_product_blueprint(raw)
         payload = {

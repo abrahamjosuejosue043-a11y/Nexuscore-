@@ -45,26 +45,21 @@ def build_interactive_prototype_prompt(idea: str, conversation_context: str = ""
         raise ValueError("Descreva a ideia com pelo menos 12 caracteres.")
     context = str(conversation_context or "").strip()[:1200]
     return (
-        "Você é o núcleo autônomo de Pesquisa, Produto, UX e Engenharia da Nexuscore. "
-        "Transforme a ideia em um plano concreto e um protótipo HTML interativo e funcional. "
-        "O tema é aberto: não force trading, estoque ou qualquer domínio pré-definido. "
-        "Primeiro identifique o domínio e os objetivos. Projete os controles, estados, validações, "
-        "fluxos e resultados adequados à ideia. O protótipo deve ser uma página HTML completa, "
-        "responsiva, com CSS e JavaScript inline, sem dependências externas. Botões e controles "
-        "devem funcionar localmente; dados simulados devem estar claramente identificados como "
-        "demonstração. Não invente integrações reais, autenticação, pagamentos, dados de mercado, "
-        "pesquisas concluídas ou conexões externas. Se a ideia depender disso, represente a integração "
-        "como mock e liste-a como dependência a validar. Não use fetch, XHR, WebSocket, EventSource, "
-        "iframes, scripts externos, imagens remotas, fontes remotas, imports, formulários de envio "
-        "ou navegação para fora. Não inclua segredos. O protótipo roda isolado no navegador. "
-        "Produza plano conciso: problema, usuários, proposta, funcionalidades, arquitetura, "
-        "fluxos, premissas, riscos, dependências, testes e próximas etapas. Se houver incerteza, "
-        "declare-a sem travar a criação. Responda SOMENTE JSON válido com chaves: "
-        "nome, resumo, problema, usuarios (array strings), funcionalidades (array strings), "
-        "arquitetura (array strings), fluxos (array strings), premissas (array strings), "
-        "riscos (array strings), dependencias (array strings), testes (array strings), "
-        "proximas_etapas (array strings), html (string com documento HTML completo). "
-        "Cada lista deve ter de 1 a 5 itens. Mantenha o HTML compacto (idealmente abaixo de 25 KB), mas funcional.\n\n"
+        "Você é o núcleo integrado de Pesquisa, Produto, UX, Arquitetura e Engenharia da Nexuscore. "
+        "Converta a ideia original em um produto demonstrável, não em um painel genérico de métricas. "
+        "O domínio é aberto: deduza o contexto a partir da ideia e não reutilize templates de trading, estoque, finanças ou qualquer outro domínio sem relação. "
+        "Antes do código, defina objetivo, usuários, proposta de valor, módulos, regras de negócio, fluxos, estados, validações, exceções e critérios de sucesso coerentes com o domínio. "
+        "O plano deve ser específico: explique decisões de arquitetura, etapas de execução em ordem, riscos, dependências reais e perguntas ainda não respondidas. "
+        "Não invente pesquisas, fontes consultadas, estatísticas, integrações, credenciais ou fatos. Quando pesquisa externa for necessária e não tiver sido feita, registre-a como pesquisa pendente com perguntas e fontes-alvo. "
+        "Crie uma direção visual original e específica para a ideia e forneça visual_prompt em português ou inglês, descrevendo uma imagem ilustrativa conceitual sem texto, adequada para gerar uma peça visual coerente com o produto. "
+        "Depois construa uma aplicação HTML completa e responsiva, com identidade visual própria, navegação interna se fizer sentido, componentes específicos do domínio, dados demonstrativos claramente identificados e JavaScript funcional. "
+        "Os controles precisam produzir efeitos observáveis e coerentes com regras do domínio; não basta alterar números sem relação entre si. Inclua estados vazios, validação de entradas, feedback de ações, pelo menos um fluxo completo de ponta a ponta e visualizações úteis quando fizerem sentido. "
+        "O protótipo deve ser autocontido, CSS e JavaScript inline, sem dependências externas. Dados simulados devem estar claramente identificados como demonstração. "
+        "Não invente integrações reais, autenticação, pagamentos, dados de mercado, pesquisas concluídas ou conexões externas. Se a ideia depender disso, represente a integração como mock e liste-a como dependência a validar. "
+        "Não use fetch, XHR, WebSocket, EventSource, iframes, scripts externos, imagens remotas, fontes remotas, imports, formulários de envio ou navegação para fora. Não inclua segredos. O protótipo roda isolado no navegador. "
+        "Não use rótulos abstratos como volume, capacidade, esforço, entradas e resultados, a menos que sejam conceitos naturais da ideia. Não apresente scaffold genérico como produto especializado. "
+        "Responda SOMENTE JSON válido com chaves: nome, resumo, objetivo, problema, proposta_valor, usuarios (array strings), modulos (array strings), funcionalidades (array strings), regras_negocio (array strings), arquitetura (array strings), fluxos (array strings), plano_execucao (array strings), pesquisa_pendente (array strings), premissas (array strings), riscos (array strings), dependencias (array strings), testes (array strings), proximas_etapas (array strings), visual_prompt (string), html (string com documento HTML completo). "
+        "Cada lista deve ter de 1 a 6 itens. visual_prompt deve ter de 40 a 1200 caracteres. Mantenha o HTML compacto (idealmente abaixo de 35 KB), mas funcional.\n\n"
         f"IDEIA DO USUÁRIO:\n{clean[:4000]}\n\nCONTEXTO DA CONVERSA:\n{context}"
     )
 
@@ -90,13 +85,13 @@ def _parse_payload(payload: Any) -> dict[str, Any]:
 def normalize_interactive_prototype(payload: Any) -> dict[str, Any]:
     data = _parse_payload(payload)
     result: dict[str, Any] = {}
-    for field in ("nome", "resumo", "problema"):
+    for field in ("nome", "resumo", "objetivo", "problema", "proposta_valor"):
         value = data.get(field)
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"Campo obrigatório ausente: {field}.")
         result[field] = value.strip()[:2000]
-    for field in ("usuarios", "funcionalidades", "arquitetura", "fluxos",
-                  "premissas", "riscos", "dependencias", "testes", "proximas_etapas"):
+    for field in ("usuarios", "modulos", "funcionalidades", "regras_negocio", "arquitetura", "fluxos",
+                  "plano_execucao", "pesquisa_pendente", "premissas", "riscos", "dependencias", "testes", "proximas_etapas"):
         value = data.get(field)
         if not isinstance(value, list) or not 1 <= len(value) <= MAX_PLAN_ITEMS:
             raise ValueError(f"A lista {field} precisa ter de 1 a {MAX_PLAN_ITEMS} itens.")
@@ -106,6 +101,10 @@ def normalize_interactive_prototype(payload: Any) -> dict[str, Any]:
                 raise ValueError(f"Item inválido em {field}.")
             items.append(item.strip()[:700])
         result[field] = items
+    visual_prompt = data.get("visual_prompt")
+    if not isinstance(visual_prompt, str) or len(visual_prompt.strip()) < 40:
+        raise ValueError("A IA não entregou uma direção visual específica para a ideia.")
+    result["visual_prompt"] = visual_prompt.strip()[:1200]
     html = data.get("html")
     if not isinstance(html, str) or not html.strip():
         raise ValueError("A IA não entregou o código HTML do protótipo.")

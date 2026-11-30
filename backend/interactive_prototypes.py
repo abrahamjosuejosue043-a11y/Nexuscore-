@@ -10,6 +10,7 @@ import json
 import re
 import shutil
 import subprocess
+import unicodedata
 from html.parser import HTMLParser
 from typing import Any
 
@@ -40,6 +41,93 @@ _LOCKDOWN = """<script>
   try { Object.defineProperty(navigator, 'sendBeacon', { value: deny }); } catch (_) {}
 })();
 </script>"""
+
+
+_DOMAIN_MARKERS: dict[str, tuple[str, ...]] = {
+    "finance": (
+        r"\bfinanc(?:a|as|eiro|eira|eiros|eiras)\b", r"\borcamento\b",
+        r"\bdespesas?\b", r"\breceitas?\b", r"\binvestimentos?\b",
+        r"\bcarteira\b", r"\bfluxo de caixa\b", r"\bcontabilidade\b",
+        r"\bfaturas?\b", r"\bpagamentos?\b", r"\bsaldo\b",
+        r"\bbanc(?:o|aria|ario|arios|arias)\b", r"\bemprestimos?\b",
+        r"\bcredito\b", r"\bimpostos?\b", r"\bacoes\b",
+    ),
+    "home_security": (
+        r"\bseguranca residencial\b", r"\bseguranca domestica\b",
+        r"\bmonitoramento\b", r"\balarmes?\b", r"\bsensores?\b",
+        r"\binvas(?:ao|oes)\b", r"\bintrus(?:ao|oes)\b",
+        r"\bcameras?\b", r"\bportas?\b", r"\bjanelas?\b",
+        r"\bincendios?\b", r"\bfechaduras?\b", r"\bcasas?\b",
+        r"\bcentral de seguranca\b",
+    ),
+    "healthcare": (
+        r"\bsaude\b", r"\bmedic(?:o|a|os|as|ina)\b",
+        r"\bpacientes?\b", r"\bconsultas?\b", r"\bdiagnosticos?\b",
+        r"\bprontuarios?\b", r"\bclinicas?\b", r"\bhospitais?\b",
+        r"\bexames?\b", r"\btratamentos?\b",
+    ),
+    "education": (
+        r"\beducacao\b", r"\bensino\b", r"\balunos?\b",
+        r"\bestudantes?\b", r"\bprofessores?\b", r"\bcursos?\b",
+        r"\baulas?\b", r"\bnotas?\b", r"\baprendizagem\b",
+    ),
+    "ecommerce": (
+        r"\be-?commerce\b", r"\bloja virtual\b", r"\bprodutos?\b",
+        r"\bpedidos?\b", r"\bcarrinho\b", r"\bcheckout\b",
+        r"\bestoque\b", r"\bfrete\b", r"\bvendas?\b",
+    ),
+}
+
+
+def _domain_score(text: str, markers: tuple[str, ...]) -> int:
+    return sum(len(re.findall(pattern, text, re.IGNORECASE)) for pattern in markers)
+
+
+def validate_prototype_domain_alignment(
+    idea: str, plan: dict[str, Any], html: str = ""
+) -> dict[str, int]:
+    """Fail closed when the plan or final HTML belongs to a different business domain."""
+    source = _plain_domain_text(idea)
+    plan_text = _plain_domain_text(
+        " ".join(
+            str(value)
+            for value in plan.values()
+            if isinstance(value, (str, list, tuple))
+        )
+    )
+    html_text = _plain_domain_text(html or "")
+    source_scores = {
+        domain: _domain_score(source, markers)
+        for domain, markers in _DOMAIN_MARKERS.items()
+    }
+    expected = max(source_scores, key=source_scores.get)
+    if source_scores[expected] == 0:
+        return source_scores
+
+    def reject_foreign_domain(candidate: str, label: str) -> dict[str, int]:
+        scores = {
+            domain: _domain_score(candidate, markers)
+            for domain, markers in _DOMAIN_MARKERS.items()
+        }
+        for domain, score in scores.items():
+            if domain == expected:
+                continue
+            if score >= 2 and score >= scores[expected] + 2:
+                raise ValueError(
+                    "O protótipo gerado não corresponde ao domínio solicitado "
+                    f"(pedido: {expected}; {label}: {domain}). "
+                    "A entrega foi bloqueada para evitar apresentar outro produto como resultado."
+                )
+        return scores
+
+    plan_scores = reject_foreign_domain(plan_text, "plano gerado")
+    if html_text:
+        reject_foreign_domain(html_text, "HTML gerado")
+    return plan_scores
+
+def _plain_domain_text(value: str) -> str:
+    normalized = unicodedata.normalize("NFKD", str(value or "").lower())
+    return "".join(ch for ch in normalized if not unicodedata.combining(ch))
 
 
 def build_interactive_prototype_prompt(idea: str, conversation_context: str = "") -> str:

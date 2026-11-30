@@ -3226,6 +3226,14 @@ async def gerar_arquivo(request: ArtifactRequest, x_admin_token: Optional[str] =
     return {"id": artifact_id, "titulo": titulo, "filename": filename, "formato": formato, "modelo": model, "bytes": len(content), "status": "criado"}
 
 
+@app.delete("/api/arquivos/{artifact_id}")
+async def excluir_arquivo(artifact_id: int, x_admin_token: Optional[str] = Header(default=None)):
+    require_admin_token(x_admin_token)
+    if not storage.delete_artifact(artifact_id):
+        raise HTTPException(status_code=404, detail="Arquivo não encontrado.")
+    return {"id": artifact_id, "status": "excluido"}
+
+
 @app.get("/api/arquivos/{artifact_id}/download")
 async def baixar_arquivo(artifact_id: int, x_admin_token: Optional[str] = Header(default=None)):
     require_admin_token(x_admin_token)

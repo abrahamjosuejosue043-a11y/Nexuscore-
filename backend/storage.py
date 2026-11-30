@@ -1413,6 +1413,13 @@ def artifact(artifact_id):
     return dict(row) if row else None
 
 
+def delete_artifact(artifact_id):
+    """Remove permanentemente um arquivo armazenado e retorna se havia registro."""
+    with connection() as db:
+        cur = db.execute("DELETE FROM artifacts WHERE id=?", (int(artifact_id),))
+        return cur.rowcount > 0
+
+
 def save_engineering_proposal(objective, summary, diff, sources_json, tests_json, risks_json, model=""):
     """Persiste uma proposta validada aguardando decisão explícita da Diretoria."""
     with connection() as db:

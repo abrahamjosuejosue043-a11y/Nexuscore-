@@ -184,6 +184,20 @@ class AutomaticDirectorDispatchTests(unittest.TestCase):
         self.assertEqual(self._counts(), (0, 0))
         model.assert_not_awaited()
 
+    def test_engineering_analysis_tasks_are_executed_but_code_changes_stay_blocked(self):
+        analysis = {
+            "assigned_department": "programacao",
+            "title": "Analisar arquitetura do simulador",
+            "description": "Produzir arquitetura, componentes, riscos e critérios de teste.",
+        }
+        code_change = {
+            "assigned_department": "programacao",
+            "title": "Alterar código do backend",
+            "description": "Editar código e fazer commit no repositório.",
+        }
+        self.assertIsNone(main.automated_task_block_reason(analysis))
+        self.assertIsNotNone(main.automated_task_block_reason(code_change))
+
     def test_creation_request_in_central_chat_starts_automatic_dispatch(self):
         model = self._plan_response()
         with patch("main.chamar_groq", new=model):

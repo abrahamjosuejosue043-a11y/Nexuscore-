@@ -66,8 +66,8 @@ def parse_gemini_interaction(payload: Any) -> tuple[str, list[dict[str, str]]]:
                     continue
                 if block.get("type") in {"text", "output_text"}:
                     value = str(block.get("text") or "").strip()
-                    if value and not answer:
-                        answer = value
+                    if value:
+                        answer = (answer + "\n\n" + value).strip() if answer else value
                     for annotation in block.get("annotations") or []:
                         if isinstance(annotation, dict) and annotation.get("type") == "url_citation":
                             source_items.append({
@@ -235,7 +235,7 @@ async def pesquisar_com_brave(prompt: str) -> tuple[str, str, list[dict[str, str
                     "q": str(prompt or "").strip()[:600],
                     "count": 8,
                     "country": "BR",
-                    "search_lang": "pt-br",
+                    "search_lang": "pt",
                     "safesearch": "moderate",
                 },
             )

@@ -346,3 +346,36 @@ class PublicRSSFallbackTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result[2], "Bing News RSS")
         self.assertEqual(result[3][0]["url"], "https://example.org/news")
         rss.assert_awaited_once()
+
+
+    async def test_gdelt_is_used_when_public_rss_feeds_have_no_results(self):
+        from backend.research_providers import pesquisar_com_rss_publico
+
+        class FakeResponse:
+            def __init__(self, status_code=200, text="", payload=None):
+                self.status_code = status_code
+                self.text = text
+                self._payload = payload or {}
+            def json(self):
+                return self._payload
+
+        class FakeClient:
+            def __init__(self, *args, **kwargs):
+                self.calls = 0
+            async def __aenter__(self): return self
+            async def __aexit__(self, *args): return None
+            async def get(self, url, **kwargs):
+                self.calls += 1
+                if "gdeltproject.org" in url:
+                    return FakeResponse(payload={"articles": [{
+                        "title": "Artigo indexado",
+                        "url": "https://publisher.example/story",
+                        "seendate": "20261201T000000Z",
+                    }]})
+                return FakeResponse(text="<rss><channel></channel></rss>")
+
+        with patch("backend.research_providers.httpx.AsyncClient", FakeClient):
+            answer, provider, sources = await pesquisar_com_rss_publico("assunto para pesquisar")
+        self.assertEqual(provider, "GDELT DOC API")
+        self.assertIn("Artigo indexado", answer)
+        self.assertEqual(sources[0]["url"], "https://publisher.example/story")

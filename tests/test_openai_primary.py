@@ -125,8 +125,14 @@ class OpenAIPrimaryProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer, "Resposta OpenAI")
         self.assertEqual(model, "OpenAI/gpt-6.2-astra")
         openai_call.assert_awaited_once()
-        self.assertEqual(openai_call.await_args.kwargs["reasoning_effort"], main.OPENAI_REASONING_EFFORT)
+        self.assertEqual(openai_call.await_args.kwargs["reasoning_effort"], "low")
         groq_call.assert_not_awaited()
+
+    async def test_provider_classification_reports_openrouter_correctly(self):
+        self.assertEqual(
+            main.classify_chat_provider("OpenRouter fallback/openai/gpt-oss-120b:free"),
+            ("OpenRouter fallback", "openrouter", True),
+        )
 
     async def test_uses_groq_when_openai_key_is_not_configured(self):
         with patch("main.get_secret", return_value=None), \

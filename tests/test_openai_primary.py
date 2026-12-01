@@ -99,7 +99,9 @@ class OpenAIPrimaryProviderTests(unittest.IsolatedAsyncioTestCase):
         FakeOpenAIAsyncClient.status_code = 200
 
     async def test_external_research_uses_groq_browser_search_without_openai_key(self):
+        from backend.research_providers import ResearchAdapterError
         with patch("main.get_secret", side_effect=lambda name: "test-key" if name == "GROQ_API_KEY" else None), \
+             patch("main.pesquisar_com_rss_publico", new=AsyncMock(side_effect=ResearchAdapterError("Public RSS Search", "unavailable", 503))), \
              patch("main.chamar_groq", new_callable=AsyncMock) as groq_call:
             groq_call.return_value = (
                 "Fontes: https://example.com/research",

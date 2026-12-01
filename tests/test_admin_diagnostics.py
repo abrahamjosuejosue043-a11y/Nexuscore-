@@ -45,6 +45,12 @@ class AdminDiagnosticTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("nexuscoreBootReleased&&$(\"api-state\")?.textContent!==\"Online\"", frontend)
         self.assertIn("hideNexuscoreBootSplash();$(\"health-label\").textContent=\"Reconectando em segundo plano\"", frontend)
         self.assertNotIn("async function bootNexuscore(){let attempt=0;while(true)", frontend)
+        for department in ("diretoria", "programacao", "publicidade"):
+            self.assertIn(f"#view-{department}.view.active", frontend)
+            self.assertIn(f"#view-{department} .composer-main", frontend)
+            self.assertIn(f"#view-{department} .chat", frontend)
+        self.assertIn(".composer-mic span", frontend)
+        self.assertIn("grid-template-columns:36px minmax(0,1fr) 36px 38px!important", frontend)
 
 if __name__ == "__main__":
     unittest.main()

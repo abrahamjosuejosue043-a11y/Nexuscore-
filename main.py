@@ -4039,6 +4039,18 @@ async def service_worker():
     self.addEventListener("fetch", event => {
       const url = new URL(event.request.url);
       if (event.request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
+      if (event.request.mode === "navigate") {
+        const refreshShell = fetch(event.request).then(response => {
+          if (response.ok) {
+            const copy = response.clone();
+            return caches.open(CACHE).then(cache => cache.put("/", copy)).then(() => response);
+          }
+          return response;
+        });
+        event.respondWith((async () => (await caches.match("/")) || await refreshShell)());
+        event.waitUntil(refreshShell.then(() => undefined).catch(() => undefined));
+        return;
+      }
       event.respondWith(fetch(event.request).then(response => {
         if (response.ok) { const copy = response.clone(); caches.open(CACHE).then(cache => cache.put(event.request, copy)); }
         return response;

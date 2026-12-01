@@ -1,5 +1,6 @@
 """Regressions for provider selection and automatic department execution policy."""
 
+import os
 import unittest
 from unittest.mock import patch
 
@@ -18,20 +19,12 @@ class OrchestratorPolicyTests(unittest.TestCase):
                     side_effect=lambda name, active=configured_provider: (
                         "configured-test-key" if name == active else None
                     ),
-                ), patch(
-                    "main.os.getenv",
-                    side_effect=lambda name, default=None: (
-                        "true" if name == "NEXUSCORE_AUTO_EXECUTION" else default
-                    ),
-                ):
+                ), patch.dict(os.environ, {"NEXUSCORE_AUTO_EXECUTION": "true"}):
                     self.assertTrue(main.automatic_execution_enabled())
 
     def test_automatic_executor_respects_explicit_disable_flag(self):
-        with patch("main.get_secret", return_value="configured-test-key"), patch(
-            "main.os.getenv",
-            side_effect=lambda name, default=None: (
-                "false" if name == "NEXUSCORE_AUTO_EXECUTION" else default
-            ),
+        with patch("main.get_secret", return_value="configured-test-key"), patch.dict(
+            os.environ, {"NEXUSCORE_AUTO_EXECUTION": "false"}
         ):
             self.assertFalse(main.automatic_execution_enabled())
 

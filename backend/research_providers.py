@@ -6,8 +6,11 @@ optional independent search indexes and are enabled only when their keys exist.
 from __future__ import annotations
 
 import os
+import re
+import html
+import xml.etree.ElementTree as ET
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlparse, quote_plus
 
 import httpx
 
@@ -285,3 +288,74 @@ async def pesquisar_com_brave(prompt: str) -> tuple[str, str, list[dict[str, str
     if not answer or not sources:
         raise ResearchAdapterError("Brave Search", "Brave Search não retornou resultados utilizáveis.", 502)
     return append_sources_to_text(answer, sources), "brave-web-search", sources
+
+
+
+async def pesquisar_com_rss_publico(prompt: str) -> tuple[str, str, list[dict[str, str]]]:
+    """Fallback público sem chave: consulta feeds RSS de notícias e exige URLs HTTP(S)."""
+    query = str(prompt or "").strip()[:500]
+    if not query:
+        raise ResearchAdapterError("Public RSS Search", "A consulta de pesquisa está vazia.", 400)
+
+    feeds = [
+        (
+            "Bing News RSS",
+            "https://www.bing.com/news/search?q=" + quote_plus(query) + "&format=rss&setlang=pt-br",
+        ),
+        (
+            "Google News RSS",
+            "https://news.google.com/rss/search?q=" + quote_plus(query) + "&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+        ),
+    ]
+    failures: list[str] = []
+    async with httpx.AsyncClient(
+        timeout=18.0,
+        follow_redirects=True,
+        headers={"User-Agent": "NexuscoreResearch/1.0 (+https://nexuscore-1-ljbi.onrender.com)"},
+    ) as client:
+        for provider, url in feeds:
+            try:
+                response = await client.get(url)
+            except httpx.HTTPError:
+                failures.append(provider + ": falha de conexão")
+                continue
+            if response.status_code != 200:
+                failures.append(provider + ": HTTP " + str(response.status_code))
+                continue
+            try:
+                root = ET.fromstring(response.text)
+            except ET.ParseError:
+                failures.append(provider + ": RSS inválido")
+                continue
+
+            source_items: list[dict[str, str]] = []
+            notes: list[str] = []
+            for item in root.findall(".//item")[:10]:
+                title = (item.findtext("title") or "").strip()
+                link = (item.findtext("link") or "").strip()
+                description = item.findtext("description") or ""
+                description = re.sub(r"<[^>]+>", " ", html.unescape(description))
+                description = re.sub(r"\s+", " ", description).strip()
+                source = _valid_source(title, link)
+                if not source:
+                    continue
+                source_items.append(source)
+                notes.append(
+                    f"{len(notes) + 1}. {source['title']}\n"
+                    f"{description[:700]}\n{source['url']}"
+                )
+            sources = _unique_sources(source_items, limit=10)
+            if sources:
+                answer = (
+                    "Resultados de notícias obtidos por " + provider
+                    + " (fallback público sem chave; cobertura focada em notícias):\n\n"
+                    + "\n\n".join(notes[:10])
+                )
+                return append_sources_to_text(answer, sources), provider, sources
+
+    detail = "; ".join(failures) if failures else "nenhum item com URL válida"
+    raise ResearchAdapterError(
+        "Public RSS Search",
+        "Os mecanismos públicos RSS não retornaram resultados verificáveis: " + detail,
+        503,
+    )

@@ -122,6 +122,10 @@ class ResearchProviderChainTests(unittest.IsolatedAsyncioTestCase):
         with patch("main.get_secret", side_effect=lambda name: keys.get(name)):
             with patch("main._pesquisa_openai", new=AsyncMock(side_effect=openai_failure)):
                 with patch(
+                    "main.pesquisar_com_rss_publico",
+                    new=AsyncMock(side_effect=ResearchAdapterError("Public RSS Search", "unavailable", 503)),
+                ):
+                with patch(
                     "main.pesquisar_com_gemini",
                     new=AsyncMock(return_value=("Resposta com fontes", "gemini-3.8-flash", [{"title": "Fonte", "url": "https://example.com"}])),
                 ) as gemini:
@@ -152,13 +156,15 @@ class ResearchProviderChainTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result[2], "Tavily Search API")
         tavily.assert_awaited_once()
 
-    async def test_research_fails_closed_when_no_search_provider_is_configured(self):
+    async def test_research_fails_closed_when_public_rss_fallback_is_unavailable(self):
         from main import ProviderError, pesquisar_externamente
+        from backend.research_providers import ResearchAdapterError
 
-        with patch("main.get_secret", return_value=None):
+        with patch("main.get_secret", return_value=None), \
+             patch("main.pesquisar_com_rss_publico", new=AsyncMock(side_effect=ResearchAdapterError("Public RSS Search", "unavailable", 503))):
             with self.assertRaises(ProviderError) as caught:
                 await pesquisar_externamente("pesquise isto")
-        self.assertIn("Nenhum provedor de pesquisa configurado", caught.exception.message)
+        self.assertIn("Public RSS Search", caught.exception.message)
 
 
 class GeminiSearchRequestTests(unittest.IsolatedAsyncioTestCase):

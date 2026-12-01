@@ -114,6 +114,7 @@ class OptionalSearchProviderParsingTests(unittest.TestCase):
 class ResearchProviderChainTests(unittest.IsolatedAsyncioTestCase):
     async def test_openai_quota_falls_back_to_gemini_google_search(self):
         from main import ProviderError, pesquisar_externamente
+        from backend.research_providers import ResearchAdapterError
 
         async def openai_failure(prompt):
             raise ProviderError("OpenAI Search", "quota", 429)

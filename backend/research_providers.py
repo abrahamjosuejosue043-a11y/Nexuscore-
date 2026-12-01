@@ -356,16 +356,17 @@ async def pesquisar_com_rss_publico(prompt: str) -> tuple[str, str, list[dict[st
     # Terceira fonte pública independente: GDELT DOC API (sem chave).
     # Diferentemente dos feeds RSS, cobre artigos indexados em múltiplos idiomas.
     try:
-        response = await client.get(
-            "https://api.gdeltproject.org/api/v2/doc/doc",
-            params={
-                "query": query,
-                "mode": "ArtList",
-                "format": "json",
-                "maxrecords": 10,
-                "sort": "DateDesc",
-            },
-        )
+        async with httpx.AsyncClient(timeout=18.0, follow_redirects=True) as gdelt_client:
+            response = await gdelt_client.get(
+                "https://api.gdeltproject.org/api/v2/doc/doc",
+                params={
+                    "query": query,
+                    "mode": "ArtList",
+                    "format": "json",
+                    "maxrecords": 10,
+                    "sort": "DateDesc",
+                },
+            )
         if response.status_code == 200:
             try:
                 payload = response.json()

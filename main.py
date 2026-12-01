@@ -4205,7 +4205,7 @@ async def pwa_icon():
 @app.get("/service-worker.js")
 async def service_worker():
     script = """
-    const CACHE = "nexuscore-shell-v2";
+    const CACHE = "nexuscore-shell-v3";
     self.addEventListener("install", event => {
       event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(["/", "/manifest.webmanifest", "/assets/nexuscore-app-icon.svg?v=2"])));
       self.skipWaiting();
@@ -4218,7 +4218,7 @@ async def service_worker():
       const url = new URL(event.request.url);
       if (event.request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
       if (event.request.mode === "navigate") {
-        const refreshShell = fetch(event.request).then(response => {
+        const refreshShell = fetch(new Request(event.request, { cache: "reload" })).then(response => {
           if (response.ok) {
             const copy = response.clone();
             return caches.open(CACHE).then(cache => cache.put("/", copy)).then(() => response);
@@ -4243,7 +4243,8 @@ async def raiz():
     if FRONTEND_FILE.is_file():
         try:
             return HTMLResponse(
-                content=FRONTEND_FILE.read_text(encoding="utf-8")
+                content=FRONTEND_FILE.read_text(encoding="utf-8"),
+                headers={"Cache-Control": "no-store, no-cache, must-revalidate"}
             )
         except OSError:
             logger.exception("Não foi possível ler frontend/index.html.")

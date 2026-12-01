@@ -29,5 +29,12 @@ class AdminDiagnosticTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(variables["GERACAO_VISUAL"], dict)
 
 
+    async def test_service_worker_uses_new_shell_cache_epoch(self):
+        response = await main.service_worker()
+        script = response.body.decode("utf-8")
+        self.assertIn("nexuscore-shell-v3", script)
+        self.assertIn('cache: "reload"', script)
+
+
 if __name__ == "__main__":
     unittest.main()

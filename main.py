@@ -53,7 +53,7 @@ from backend.research import (
     extract_text_sources,
 )
 from backend.research_providers import (
-    ResearchAdapterError, pesquisar_com_brave, pesquisar_com_gemini, pesquisar_com_tavily,
+    ResearchAdapterError, pesquisar_com_brave, pesquisar_com_gemini, pesquisar_com_tavily, pesquisar_com_rss_publico,
 )
 from backend.openai_provider import build_responses_payload
 from backend.github_app import GitHubAppReadOnlyClient, GitHubIntegrationError
@@ -717,6 +717,17 @@ async def pesquisar_externamente(
                 + "\n\n".join(research_notes)
             )
             return append_sources_to_text(combined_notes, merged_sources), models, providers, merged_sources
+
+    # Último recurso independente: feeds públicos RSS, sem chave de API.
+    # É uma cobertura focada em notícias; não substitui índices web completos.
+    try:
+        answer, provider, sources = await pesquisar_com_rss_publico(prompt)
+        if answer and sources:
+            return answer, provider, provider, sources
+    except ResearchAdapterError as rss_error:
+        failures.append(f"{rss_error.provider}: {rss_error.message}")
+        last_status = rss_error.status_code
+        logger.warning("Fallback RSS público indisponível (status=%s).", rss_error.status_code)
 
     if get_secret("GROQ_API_KEY"):
         try:

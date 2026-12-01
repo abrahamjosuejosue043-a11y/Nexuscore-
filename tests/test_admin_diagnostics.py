@@ -48,7 +48,7 @@ class AdminDiagnosticTests(unittest.IsolatedAsyncioTestCase):
         for department in ("diretoria", "programacao", "publicidade"):
             self.assertIn(f"#view-{department}.view.active", frontend)
             self.assertIn(f"#view-{department} .composer-main", frontend)
-            self.assertIn(f"#view-{department} .chat{{", frontend)
+            self.assertIn(f"#view-{department} .chat,", frontend)
         self.assertIn(".composer-mic span", frontend)
         self.assertIn("grid-template-columns:36px minmax(0,1fr) 36px 38px!important", frontend)
 

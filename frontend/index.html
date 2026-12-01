@@ -1651,7 +1651,7 @@ function hideNexuscoreBootSplash(){
  splash.classList.add("is-hidden");
  window.setTimeout(()=>splash.remove(),700);
 }
-window.setTimeout(hideNexuscoreBootSplash,45000);
+// A tela de abertura permanece visível até a API confirmar que o Nexuscore está pronto.
 const CHAT_TYPES=["geral","diretoria","programacao","publicidade"];
 
 const activeConversationIds={};

@@ -579,14 +579,22 @@ async def chamar_ia_principal(
     prompt: str,
     imagens: Optional[list[str]] = None,
     json_mode: bool = False,
-    reasoning_effort: str = "high",
+    reasoning_effort: Optional[str] = None,
     model_override: Optional[str] = None,
     max_completion_tokens: int = 8192,
     allow_gemini: bool = True,
 ) -> tuple[str, str]:
-    """Provider chain: OpenAI -> Groq -> Gemini, preserving image inputs."""
+    """Provider chain: OpenAI -> Groq -> OpenRouter -> Gemini; image inputs keep a multimodal route."""
     errors: list[ProviderError] = []
     gemini_attempted = False
+    effective_reasoning_effort = str(
+        reasoning_effort or OPENAI_REASONING_EFFORT or "high"
+    ).strip().lower()
+    groq_reasoning_effort = (
+        effective_reasoning_effort
+        if effective_reasoning_effort in {"low", "medium", "high"}
+        else "high"
+    )
 
     # Imagens seguem uma rota multimodal dedicada: Gemini é testado primeiro
     # para validar a visão sem depender de falhas dos provedores de texto.
@@ -614,7 +622,7 @@ async def chamar_ia_principal(
                 prompt,
                 imagens=imagens,
                 json_mode=json_mode,
-                reasoning_effort=OPENAI_REASONING_EFFORT,
+                reasoning_effort=effective_reasoning_effort,
                 max_completion_tokens=max_completion_tokens,
             )
             return answer, f"OpenAI/{model}"
@@ -628,7 +636,7 @@ async def chamar_ia_principal(
             prompt,
             imagens=imagens,
             json_mode=json_mode,
-            reasoning_effort=reasoning_effort,
+            reasoning_effort=groq_reasoning_effort,
             model_override=model_override,
             max_completion_tokens=max_completion_tokens,
         )
@@ -676,7 +684,7 @@ async def chamar_ia_principal(
 
     raise ProviderError(
         "Nexuscore",
-        "Nenhum provedor de IA está configurado. Configure OPENAI_API_KEY, GROQ_API_KEY ou GEMINI_API_KEY.",
+        "Nenhum provedor de IA está configurado. Configure OPENAI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY ou GEMINI_API_KEY.",
         503,
     )
 
@@ -874,7 +882,7 @@ async def chamar_provedor_simulacao(
     model_override: Optional[str] = None,
     max_completion_tokens: int = 6144,
 ) -> tuple[str, str]:
-    """Usa OpenAI primeiro, Groq como fallback e Gemini como última alternativa da Simulação."""
+    """Usa a cadeia de chat configurada; mantém Gemini como alternativa de simulação."""
     try:
         return await chamar_ia_principal(
             prompt,
@@ -1182,9 +1190,16 @@ async def generate_and_dispatch_director_plan(
 
 
 def automatic_execution_enabled() -> bool:
-    """Uses the existing Groq connection; no separate worker service is created."""
+    """Enables the in-process executor when any configured chat provider can serve the fallback chain."""
     configured = os.getenv("NEXUSCORE_AUTO_EXECUTION", "true").strip().lower()
-    return configured in {"1", "true", "yes", "on"} and bool(get_secret("GROQ_API_KEY"))
+    provider_available = any(
+        get_secret(name)
+        for name in (
+            "OPENAI_API_KEY", "GROQ_API_KEY",
+            "OPENROUTER_API_KEY", "GEMINI_API_KEY",
+        )
+    )
+    return configured in {"1", "true", "yes", "on"} and provider_available
 
 
 def automatic_execution_daily_limit() -> int:
@@ -1853,6 +1868,26 @@ def is_batch_visual_request(text: str, department: str) -> bool:
     return False
 
 
+def classify_chat_provider(actual_model: str) -> tuple[str, str, bool]:
+    """Normaliza o provedor efetivo para API, histórico e interface."""
+    model = str(actual_model or "")
+    if model.startswith("OpenAI/"):
+        return "OpenAI Responses API", "openai", False
+    if model.startswith("OpenRouter fallback/"):
+        return "OpenRouter fallback", "openrouter", True
+    if model.startswith("Gemini vision/"):
+        return "Gemini visão", "gemini", False
+    if model.startswith("Gemini fallback/"):
+        return "Gemini fallback", "gemini", True
+    if model.startswith("Gemini/"):
+        return "Gemini", "gemini", False
+    if model.startswith("Groq fallback/"):
+        return "Groq fallback", "groq", True
+    if model.startswith("Groq/"):
+        return "Groq", "groq", False
+    return "Nexuscore", "nexuscore", False
+
+
 async def orquestrador(
     pedido: str,
     tipo: str = "geral",
@@ -2087,7 +2122,9 @@ async def orquestrador(
     research_provider = None
     research_model = None
     research_failure = None
-    provider_name = "Groq"
+    provider_name = "Nexuscore"
+    provider_origin = "nexuscore"
+    provider_fallback = False
     try:
         if research_requested:
             research_prompt = (
@@ -2125,18 +2162,7 @@ async def orquestrador(
         if imagens:
             prompt = build_visual_analysis_prompt(prompt, text)
         answer, actual_model = await chamar_ia_principal(prompt, imagens)
-        if actual_model.startswith("OpenAI/"):
-            provider_name = "OpenAI Responses API"
-        elif actual_model.startswith("Groq fallback/"):
-            provider_name = "Groq fallback"
-        elif actual_model.startswith("Gemini fallback/"):
-            provider_name = "Gemini fallback"
-        elif actual_model.startswith("Gemini vision/"):
-            provider_name = "Gemini visão"
-        elif actual_model.startswith("Gemini/"):
-            provider_name = "Gemini"
-        else:
-            provider_name = "Groq"
+        provider_name, provider_origin, provider_fallback = classify_chat_provider(actual_model)
     except ProviderError as exc:
         logger.warning("%s indisponível: %s", exc.provider, exc.message)
         raise HTTPException(
@@ -2150,9 +2176,9 @@ async def orquestrador(
 
     result = {
         "resposta": answer,
-        "origem": "openai" if provider_name.startswith("OpenAI") else ("gemini" if provider_name.startswith("Gemini") else "groq"),
+        "origem": provider_origin,
         "cerebro": provider_name,
-        "provedor_fallback": provider_name in {"Groq fallback", "Gemini fallback"},
+        "provedor_fallback": provider_fallback,
         "modelo": actual_model,
         "tempo_ms": int((time.perf_counter() - started) * 1000),
         "fontes_pesquisa": research_sources,
@@ -2367,6 +2393,7 @@ async def saude():
         "provedores_configurados": {
             "groq": bool(get_secret("GROQ_API_KEY")),
             "groq_vision": bool(get_secret("GROQ_API_KEY")),
+            "openrouter_chat": bool(get_secret("OPENROUTER_API_KEY")),
             "gemini_simulation": bool(get_secret("GEMINI_API_KEY")),
             "gemini_chat": bool(get_secret("GEMINI_API_KEY")),
             "gemini_research": bool(get_secret("GEMINI_API_KEY")),
@@ -2377,7 +2404,13 @@ async def saude():
             "groq_research": bool(get_secret("GROQ_API_KEY")),
             "image_generation": image_generation_status()["available"],
         },
-        "provedor_principal": ("openai" if get_secret("OPENAI_API_KEY") else ("groq" if get_secret("GROQ_API_KEY") else ("gemini" if get_secret("GEMINI_API_KEY") else None))),
+        "provedor_principal": (
+            "openai" if get_secret("OPENAI_API_KEY")
+            else "groq" if get_secret("GROQ_API_KEY")
+            else "openrouter" if get_secret("OPENROUTER_API_KEY")
+            else "gemini" if get_secret("GEMINI_API_KEY")
+            else None
+        ),
         "modelo_openai": OPENAI_MODEL if get_secret("OPENAI_API_KEY") else None,
         "pesquisa_externa": {
             "disponivel": bool(get_secret("OPENAI_API_KEY") or get_secret("GEMINI_API_KEY") or get_secret("TAVILY_API_KEY") or get_secret("BRAVE_SEARCH_API_KEY") or get_secret("GROQ_API_KEY")),
@@ -2388,7 +2421,14 @@ async def saude():
         "provedor_alternativo_simulacao": "gemini" if get_secret("GEMINI_API_KEY") else None,
         "modelo_simulacao_gemini": os.getenv("GEMINI_SIMULATION_MODEL", "gemini-3.1-pro-preview").strip(),
         "ferramentas_agente": agent_tools_status(model=GROQ_MODEL),
-        "modelo_principal": (OPENAI_MODEL if get_secret("OPENAI_API_KEY") else (GROQ_MODEL if get_secret("GROQ_API_KEY") else (os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash").strip() if get_secret("GEMINI_API_KEY") else None))),
+        "modelo_principal": (
+            OPENAI_MODEL if get_secret("OPENAI_API_KEY")
+            else GROQ_MODEL if get_secret("GROQ_API_KEY")
+            else OPENROUTER_MODEL if get_secret("OPENROUTER_API_KEY")
+            else os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash").strip() if get_secret("GEMINI_API_KEY")
+            else None
+        ),
+        "modelo_openrouter": OPENROUTER_MODEL if get_secret("OPENROUTER_API_KEY") else None,
         "modelo_groq_fallback": GROQ_MODEL,
         "modelo_gemini_chat": os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash").strip(),
         "provedor_vision": ("gemini" if get_secret("GEMINI_API_KEY") else ("openai" if get_secret("OPENAI_API_KEY") else ("groq" if get_secret("GROQ_API_KEY") else None))),

@@ -125,11 +125,11 @@ class ResearchProviderChainTests(unittest.IsolatedAsyncioTestCase):
                     "main.pesquisar_com_rss_publico",
                     new=AsyncMock(side_effect=ResearchAdapterError("Public RSS Search", "unavailable", 503)),
                 ):
-                with patch(
-                    "main.pesquisar_com_gemini",
-                    new=AsyncMock(return_value=("Resposta com fontes", "gemini-3.8-flash", [{"title": "Fonte", "url": "https://example.com"}])),
-                ) as gemini:
-                    result = await pesquisar_externamente("pesquise isto")
+                    with patch(
+                        "main.pesquisar_com_gemini",
+                        new=AsyncMock(return_value=("Resposta com fontes", "gemini-3.8-flash", [{"title": "Fonte", "url": "https://example.com"}])),
+                    ) as gemini:
+                        result = await pesquisar_externamente("pesquise isto")
         self.assertEqual(result[2], "Gemini Google Search")
         self.assertEqual(result[3][0]["url"], "https://example.com")
         gemini.assert_awaited_once()
@@ -278,14 +278,18 @@ class GeminiSearchRequestTests(unittest.IsolatedAsyncioTestCase):
         with patch("main.get_secret", side_effect=lambda name: keys.get(name)):
             with patch("main._pesquisa_openai", new=AsyncMock(side_effect=openai_failure)):
                 with patch(
-                    "main.pesquisar_com_gemini",
-                    new=AsyncMock(side_effect=ResearchAdapterError("Gemini Search", "unavailable", 503)),
+                    "main.pesquisar_com_rss_publico",
+                    new=AsyncMock(side_effect=ResearchAdapterError("Public RSS Search", "unavailable", 503)),
                 ):
                     with patch(
-                        "main.chamar_groq",
-                        new=AsyncMock(return_value=("Resultado com fonte https://example.org/report", "openai/gpt-oss-120b")),
-                    ) as groq:
-                        result = await pesquisar_externamente("pesquise isto")
+                        "main.pesquisar_com_gemini",
+                        new=AsyncMock(side_effect=ResearchAdapterError("Gemini Search", "unavailable", 503)),
+                    ):
+                        with patch(
+                            "main.chamar_groq",
+                            new=AsyncMock(return_value=("Resultado com fonte https://example.org/report", "openai/gpt-oss-120b")),
+                        ) as groq:
+                            result = await pesquisar_externamente("pesquise isto")
         self.assertEqual(result[2], "Groq Browser Search")
         self.assertEqual(result[3][0]["url"], "https://example.org/report")
         self.assertEqual(groq.await_args.kwargs["reasoning_effort"], "low")

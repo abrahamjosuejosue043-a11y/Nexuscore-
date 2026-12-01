@@ -757,10 +757,12 @@ async def pesquisar_externamente(
             "TAVILY_API_KEY e BRAVE_SEARCH_API_KEY são alternativas opcionais."
         )
     detail = " | ".join(failures[:6])
+    # Falha de provedores externos não é limite de acesso ao endpoint /api/chat.
+    # Retorna 503 (serviço de pesquisa indisponível), preservando os detalhes no corpo/log.
     raise ProviderError(
         "Nexuscore Research",
         "A pesquisa externa não foi concluída. Nenhuma fonte será apresentada como consultada. " + detail,
-        last_status if last_status in {400, 401, 403, 404, 429, 500, 502, 503, 504} else 503,
+        503,
     )
 
 

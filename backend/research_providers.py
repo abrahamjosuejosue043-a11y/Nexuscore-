@@ -353,9 +353,56 @@ async def pesquisar_com_rss_publico(prompt: str) -> tuple[str, str, list[dict[st
                 )
                 return append_sources_to_text(answer, sources), provider, sources
 
+    # Terceira fonte pública independente: GDELT DOC API (sem chave).
+    # Diferentemente dos feeds RSS, cobre artigos indexados em múltiplos idiomas.
+    try:
+        async with httpx.AsyncClient(timeout=18.0, follow_redirects=True) as gdelt_client:
+            response = await gdelt_client.get(
+                "https://api.gdeltproject.org/api/v2/doc/doc",
+                params={
+                    "query": query,
+                    "mode": "ArtList",
+                    "format": "json",
+                    "maxrecords": 10,
+                    "sort": "DateDesc",
+                },
+            )
+        if response.status_code == 200:
+            try:
+                payload = response.json()
+            except ValueError:
+                payload = {}
+            articles = payload.get("articles") if isinstance(payload, dict) else []
+            source_items = []
+            notes = []
+            for article in articles or []:
+                if not isinstance(article, dict):
+                    continue
+                source = _valid_source(article.get("title"), article.get("url"))
+                if not source:
+                    continue
+                source_items.append(source)
+                notes.append(
+                    f"{len(notes) + 1}. {source['title']}\\n"
+                    f"Publicado: {article.get('seendate') or 'data não informada'}\\n"
+                    f"{source['url']}"
+                )
+            sources = _unique_sources(source_items, limit=10)
+            if sources:
+                answer = (
+                    "Resultados de artigos obtidos pelo GDELT DOC API "
+                    "(índice público de notícias; sem chave de API):\\n\\n"
+                    + "\\n\\n".join(notes[:10])
+                )
+                return append_sources_to_text(answer, sources), "GDELT DOC API", sources
+        else:
+            failures.append("GDELT DOC API: HTTP " + str(response.status_code))
+    except (httpx.HTTPError, ValueError, TypeError):
+        failures.append("GDELT DOC API: falha de conexão ou resposta inválida")
+
     detail = "; ".join(failures) if failures else "nenhum item com URL válida"
     raise ResearchAdapterError(
-        "Public RSS Search",
-        "Os mecanismos públicos RSS não retornaram resultados verificáveis: " + detail,
+        "Public Search Fallback",
+        "Bing News RSS, Google News RSS e GDELT não retornaram resultados verificáveis: " + detail,
         503,
     )

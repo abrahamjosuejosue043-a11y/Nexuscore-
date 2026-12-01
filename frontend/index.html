@@ -1633,7 +1633,7 @@ input::placeholder,textarea::placeholder{color:#888}
  <div class="status-grid"><div class="status-card"><small>API Nexuscore</small><strong id="api-state">Verificando...</strong></div><div class="status-card"><small>Inteligência principal</small><strong id="groq-state">Verificando Groq...</strong></div><div class="status-card"><small>Modelo de texto</small><strong id="text-model-state">—</strong></div><div class="status-card"><small>Modelo visual</small><strong id="vision-model-state">—</strong></div><div class="status-card"><small>Geração de imagens</small><strong id="image-generation-state">Integração opcional desativada</strong></div></div>
  <div class="panel"><h3>Acesso administrativo</h3><p class="muted" style="font-size:12px">Informe o token uma vez. O servidor cria uma sessão protegida por cookie, válida por 48 horas. O token não fica salvo no navegador nem acessível ao JavaScript.</p><div class="token-row"><input id="admin-token" type="password" autocomplete="current-password" placeholder="Token administrativo"><button class="btn" id="toggle-token">Mostrar</button><button class="btn primary" id="save-token">Entrar</button><button class="btn" id="logout-token">Sair</button></div><div id="token-status" class="hint"></div></div>
  <div class="panel" style="margin-top:14px"><h3>Diagnóstico detalhado</h3><div id="diagnostic-result" class="muted" style="font-size:13px">Execute o diagnóstico para verificar as conexões.</div></div>
- <div class="panel" style="margin-top:14px"><h3>Limites conhecidos do ambiente</h3><p class="muted" style="font-size:12px;margin-bottom:0">A Groq oferece análise visual, OCR e interpretação de imagens, mas sua API não gera imagens a partir de texto. O Nexuscore não usa outro provedor para geração de imagens. O serviço está no plano gratuito do Render. A persistência está configurada no Neon PostgreSQL; confira o estado da conexão no diagnóstico detalhado. Os perfis de Diretoria, Engenharia e Marketing usam instruções diferentes, mas ainda não formam uma cadeia multiagente autônoma.</p></div>
+ <div class="panel" style="margin-top:14px"><h3>Limites conhecidos do ambiente</h3><p class="muted" style="font-size:12px;margin-bottom:0">A análise de imagens e a geração de imagens são funções separadas. A geração visual possui adaptadores para OpenAI, Gemini e Cloudflare, mas só fica disponível quando o recurso está habilitado e o provedor escolhido tem as credenciais necessárias. O armazenamento persistente depende da conexão PostgreSQL informada no diagnóstico. Os departamentos possuem instruções especializadas e execução de tarefas com revisão, mas isso não equivale a uma cadeia multiagente autônoma completa. A presença de uma chave indica configuração, não validação de funcionamento; consulte os estados e mensagens do diagnóstico.</p></div>
 </section>
 </main></div>
 <div class="footer">Nexuscore AI · Interface operacional · Não compartilhe chaves de API ou senhas no chat.</div>
@@ -2249,7 +2249,7 @@ async function checkAdminSession(){
 $("save-token").addEventListener("click",saveAdminToken);
 $("logout-token").addEventListener("click",logoutAdminSession);
 $("toggle-token").addEventListener("click",()=>{$("admin-token").type=$("admin-token").type==="password"?"text":"password";$("toggle-token").textContent=$("admin-token").type==="password"?"Mostrar":"Ocultar";});
-async function health({keepSplash=false}={}){try{const d=await api("/api/saude"),names={openai:"OpenAI",groq:"Groq",gemini:"Gemini"};$("health-label").textContent="API online";$("health-dot").className="dot ok";$("api-state").textContent="Online · v"+(d.versao||"?");$("groq-state").textContent=(names[d.provedor_principal]||"Não configurado")+" · provedor principal";$("text-model-state").textContent=d.modelo_principal||"Não disponível";$("vision-model-state").textContent=(names[d.provedor_vision]||"Não configurado")+" · "+(d.modelo_vision||"Não disponível");if($("image-generation-state"))$("image-generation-state").textContent=d.geracao_visual?.enabled?"Ativa · "+(d.geracao_visual.model||"modelo configurado"):"Preparada · desativada";hideNexuscoreBootSplash();return true;}catch(e){$("health-label").textContent="Reconectando ao Nexuscore";$("health-dot").className="dot bad";$("api-state").textContent="Aguardando servidor";$("diagnostic-result").textContent=e.message;const bootStatus=$("nexuscore-boot-splash")?.querySelector(".boot-status");if(bootStatus)bootStatus.textContent="Servidor iniciando · reconectando automaticamente...";if(!keepSplash) return false;return false;}}
+async function health({keepSplash=false}={}){try{const d=await api("/api/saude"),names={openai:"OpenAI",groq:"Groq",openrouter:"OpenRouter",gemini:"Gemini"};$("health-label").textContent="API online";$("health-dot").className="dot ok";$("api-state").textContent="Online · v"+(d.versao||"?");$("groq-state").textContent=(names[d.provedor_principal]||"Não configurado")+" · provedor principal";$("text-model-state").textContent=d.modelo_principal||"Não disponível";$("vision-model-state").textContent=(names[d.provedor_vision]||"Não configurado")+" · "+(d.modelo_vision||"Não disponível");if($("image-generation-state"))$("image-generation-state").textContent=d.geracao_visual?.enabled?"Ativa · "+(d.geracao_visual.model||"modelo configurado"):"Preparada · desativada";hideNexuscoreBootSplash();return true;}catch(e){$("health-label").textContent="Reconectando ao Nexuscore";$("health-dot").className="dot bad";$("api-state").textContent="Aguardando servidor";$("diagnostic-result").textContent=e.message;const bootStatus=$("nexuscore-boot-splash")?.querySelector(".boot-status");if(bootStatus)bootStatus.textContent="Servidor iniciando · reconectando automaticamente...";if(!keepSplash) return false;return false;}}
 async function bootNexuscore(){let attempt=0;while(true){if(await health({keepSplash:true}))return;attempt++;const bootStatus=$("nexuscore-boot-splash")?.querySelector(".boot-status");if(bootStatus)bootStatus.textContent=attempt<4?"Conectando ao núcleo inteligente...":"Aguardando o servidor · tentativa "+attempt;await new Promise(resolve=>window.setTimeout(resolve,Math.min(10000,1500+attempt*500)));}}
 function formatStorageDiagnostic(info){
  if(!info||typeof info!=="object")return "Banco: não informado pela API.";
@@ -2266,14 +2266,25 @@ function formatStorageDiagnostic(info){
  }
  return parts.join(" · ");
 }
+function formatDiagnosticValue(value){
+ if(value===null||value===undefined)return "não informado";
+ if(typeof value==="boolean")return value?"sim":"não";
+ if(Array.isArray(value))return value.length?value.map(formatDiagnosticValue).join(", "):"nenhum";
+ if(typeof value==="object"){
+  return Object.entries(value).map(([key,item])=>key.replaceAll("_"," ")+": "+formatDiagnosticValue(item)).join(" · ");
+ }
+ return String(value);
+}
 async function runDiagnostic(){
  await health();
+ const output=$("diagnostic-result");
+ output.textContent="Executando diagnóstico administrativo...";
  try{
   const d=await api("/api/diagnostico");
   const storage=formatStorageDiagnostic(d.armazenamento);
-  const variables=Object.entries(d.variaveis||{}).map(([k,v])=>k+" = "+v).join(" · ");
-  $("diagnostic-result").textContent="Diagnóstico administrativo concluído. "+storage+(variables?"\nVariáveis: "+variables:"");
- }catch(e){$("diagnostic-result").textContent=e.message;}
+  const variables=Object.entries(d.variaveis||{}).map(([key,value])=>key+" = "+formatDiagnosticValue(value));
+  output.textContent="Diagnóstico administrativo concluído.\n"+storage+"\n\n"+variables.join("\n")+(d.observacao?"\n\nObservação: "+d.observacao:"");
+ }catch(e){output.textContent="Falha no diagnóstico: "+e.message;}
 }
 $("refresh-health").addEventListener("click",health);$("run-diagnostic").addEventListener("click",runDiagnostic);
 function renderItems(box,items,kind){box.innerHTML="";if(!items?.length){box.innerHTML='<div class="empty">Nenhum registro encontrado.</div>';return;}items.forEach(item=>{const el=document.createElement("article");el.className="item";const title=document.createElement("strong");title.textContent=kind==="history"?(item.role+" · "+item.agent):(item.title||"Registro");const p=document.createElement("p");p.textContent=kind==="history"?item.content:item.summary;const small=document.createElement("small");small.textContent=kind==="history"?(item.created_at||""):"Prioridade: "+(item.priority||"média")+" · "+(item.created_at||"");el.append(title,p,small);box.appendChild(el);});}

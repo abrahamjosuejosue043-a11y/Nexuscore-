@@ -1,0 +1,33 @@
+"""Regression tests for readable and provider-consistent admin diagnostics."""
+
+import os
+import unittest
+from unittest.mock import patch
+
+import main
+
+
+class AdminDiagnosticTests(unittest.IsolatedAsyncioTestCase):
+    async def test_openrouter_is_reported_with_same_priority_as_health_endpoint(self):
+        env = {
+            "OPENAI_API_KEY": "",
+            "GROQ_API_KEY": "",
+            "OPENROUTER_API_KEY": "configured-test-key",
+            "GEMINI_API_KEY": "",
+        }
+        with patch.dict(os.environ, env):
+            with patch.object(main, "require_admin_token"):
+                with patch.object(main.storage, "health", return_value={"engine": "postgresql"}):
+                    with patch.object(main, "agent_tools_status", return_value={"disponivel": False}):
+                        with patch.object(main, "image_generation_status", return_value={"available": False}):
+                            result = await main.diagnostico()
+        variables = result["variaveis"]
+        self.assertEqual(variables["PROVEDOR_PRINCIPAL"], "OpenRouter")
+        self.assertEqual(variables["OPENROUTER_API_KEY"], "configurada")
+        self.assertEqual(variables["OPENAI_API_KEY"], "ausente")
+        self.assertIsInstance(variables["FERRAMENTAS_AGENTE"], dict)
+        self.assertIsInstance(variables["GERACAO_VISUAL"], dict)
+
+
+if __name__ == "__main__":
+    unittest.main()

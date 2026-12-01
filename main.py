@@ -2712,14 +2712,25 @@ async def diagnostico(x_admin_token: Optional[str] = Header(default=None)):
         "sistema": APP_NAME,
         "armazenamento": storage.health(),
         "variaveis": {
+            "OPENAI_API_KEY": "configurada" if get_secret("OPENAI_API_KEY") else "ausente",
             "GROQ_API_KEY": "configurada" if get_secret("GROQ_API_KEY") else "ausente",
+            "OPENROUTER_API_KEY": "configurada" if get_secret("OPENROUTER_API_KEY") else "ausente",
+            "GEMINI_API_KEY": "configurada" if get_secret("GEMINI_API_KEY") else "ausente",
             "GROQ_MODEL": GROQ_MODEL,
             "GROQ_VISION_MODEL": GROQ_VISION_MODEL,
-            "GEMINI_RESEARCH": "configurada" if get_secret("GEMINI_API_KEY") else "ausente",
+            "OPENAI_MODEL": OPENAI_MODEL if get_secret("OPENAI_API_KEY") else "não selecionado",
+            "OPENROUTER_MODEL": OPENROUTER_MODEL if get_secret("OPENROUTER_API_KEY") else "não selecionado",
+            "GEMINI_CHAT_MODEL": os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash").strip(),
             "TAVILY_SEARCH": "configurada" if get_secret("TAVILY_API_KEY") else "ausente",
             "BRAVE_SEARCH": "configurada" if get_secret("BRAVE_SEARCH_API_KEY") else "ausente",
             "FERRAMENTAS_AGENTE": agent_tools_status(model=GROQ_MODEL),
-            "PROVEDOR_PRINCIPAL": ("OpenAI" if get_secret("OPENAI_API_KEY") else ("Groq" if get_secret("GROQ_API_KEY") else ("Gemini" if get_secret("GEMINI_API_KEY") else "Não configurado"))),
+            "PROVEDOR_PRINCIPAL": (
+                "OpenAI" if get_secret("OPENAI_API_KEY")
+                else "Groq" if get_secret("GROQ_API_KEY")
+                else "OpenRouter" if get_secret("OPENROUTER_API_KEY")
+                else "Gemini" if get_secret("GEMINI_API_KEY")
+                else "Não configurado"
+            ),
             "GERACAO_VISUAL": image_generation_status(),
         },
         "observacao": (

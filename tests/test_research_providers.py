@@ -288,3 +288,61 @@ class GeminiSearchRequestTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class PublicRSSFallbackTests(unittest.IsolatedAsyncioTestCase):
+    async def test_public_rss_search_extracts_only_http_sources(self):
+        from backend.research_providers import pesquisar_com_rss_publico
+
+        class FakeResponse:
+            status_code = 200
+            text = """<?xml version="1.0"?>
+            <rss><channel><item>
+              <title>Notícia de teste</title>
+              <link>https://publisher.example/article</link>
+              <description>Resumo da notícia.</description>
+            </item><item>
+              <title>URL inválida</title><link>javascript:alert(1)</link>
+            </item></channel></rss>"""
+
+        class FakeClient:
+            def __init__(self, *args, **kwargs): pass
+            async def __aenter__(self): return self
+            async def __aexit__(self, *args): return None
+            async def get(self, url): return FakeResponse()
+
+        with patch("backend.research_providers.httpx.AsyncClient", FakeClient):
+            answer, provider, sources = await pesquisar_com_rss_publico("economia brasileira")
+        self.assertIn("Notícia de teste", answer)
+        self.assertEqual(provider, "Bing News RSS")
+        self.assertEqual(sources, [{"title": "Notícia de teste", "url": "https://publisher.example/article"}])
+
+    async def test_public_rss_is_used_when_all_configured_api_providers_are_exhausted(self):
+        from main import ProviderError, pesquisar_externamente
+
+        async def failure(*args, **kwargs):
+            raise ProviderError("provider", "quota", 429)
+
+        keys = {
+            "OPENAI_API_KEY": "configured",
+            "GEMINI_API_KEY": "configured",
+            "TAVILY_API_KEY": "configured",
+            "BRAVE_SEARCH_API_KEY": "configured",
+        }
+        with patch("main.get_secret", side_effect=lambda name: keys.get(name)):
+            with patch("main._pesquisa_openai", new=AsyncMock(side_effect=failure)):
+                with patch("main.pesquisar_com_gemini", new=AsyncMock(side_effect=failure)):
+                    with patch("main.pesquisar_com_tavily", new=AsyncMock(side_effect=failure)):
+                        with patch("main.pesquisar_com_brave", new=AsyncMock(side_effect=failure)):
+                            with patch(
+                                "main.pesquisar_com_rss_publico",
+                                new=AsyncMock(return_value=(
+                                    "Resultado RSS com fonte", "Bing News RSS",
+                                    [{"title": "Fonte", "url": "https://example.org/news"}],
+                                )),
+                            ) as rss:
+                                result = await pesquisar_externamente("pesquise isto")
+        self.assertEqual(result[2], "Bing News RSS")
+        self.assertEqual(result[3][0]["url"], "https://example.org/news")
+        rss.assert_awaited_once()

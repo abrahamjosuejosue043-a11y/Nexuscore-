@@ -28,6 +28,12 @@ class OrchestratorPolicyTests(unittest.TestCase):
         ):
             self.assertFalse(main.automatic_execution_enabled())
 
+    def test_gemini_vision_is_not_reported_as_a_fallback(self):
+        self.assertEqual(
+            main.classify_chat_provider("Gemini vision/gemini-3.8-flash"),
+            ("Gemini visão", "gemini", False),
+        )
+
     def test_openrouter_is_classified_as_its_own_fallback_provider(self):
         self.assertEqual(
             main.classify_chat_provider("OpenRouter fallback/openai/gpt-oss-120b:free"),

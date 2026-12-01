@@ -379,3 +379,28 @@ class PublicRSSFallbackTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(provider, "GDELT DOC API")
         self.assertIn("Artigo indexado", answer)
         self.assertEqual(sources[0]["url"], "https://publisher.example/story")
+
+
+class AutomaticResearchDegradationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_automatic_search_failure_does_not_block_chat(self):
+        from main import ProviderError, pesquisar_sem_bloquear_chat
+
+        with patch(
+            "main.pesquisar_externamente",
+            new=AsyncMock(side_effect=ProviderError("Nexuscore Research", "all providers unavailable", 503)),
+        ):
+            result, error = await pesquisar_sem_bloquear_chat("pergunta atual", obrigatoria=False)
+
+        self.assertIsNone(result)
+        self.assertEqual(error.status_code, 503)
+        self.assertIn("all providers unavailable", error.message)
+
+    async def test_explicit_search_failure_remains_strict(self):
+        from main import ProviderError, pesquisar_sem_bloquear_chat
+
+        with patch(
+            "main.pesquisar_externamente",
+            new=AsyncMock(side_effect=ProviderError("Nexuscore Research", "no verified sources", 503)),
+        ):
+            with self.assertRaises(ProviderError):
+                await pesquisar_sem_bloquear_chat("pesquisa solicitada", obrigatoria=True)

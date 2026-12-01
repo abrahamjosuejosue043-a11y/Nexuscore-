@@ -766,6 +766,22 @@ async def pesquisar_externamente(
     )
 
 
+async def pesquisar_sem_bloquear_chat(
+    prompt: str, *, obrigatoria: bool = False,
+) -> tuple[Optional[tuple[str, str, str, list[dict[str, str]]]], Optional[ProviderError]]:
+    """A pesquisa automática é degradável; a pesquisa explicitamente exigida é estrita."""
+    try:
+        return await pesquisar_externamente(prompt), None
+    except ProviderError as exc:
+        if obrigatoria:
+            raise
+        logger.warning(
+            "Pesquisa automática indisponível; resposta seguirá sem web (status=%s).",
+            exc.status_code,
+        )
+        return None, exc
+
+
 async def chamar_provedor_simulacao(
     prompt: str,
     imagens: Optional[list[str]] = None,
@@ -1986,6 +2002,7 @@ async def orquestrador(
     research_sources: list[dict[str, str]] = []
     research_provider = None
     research_model = None
+    research_failure = None
     provider_name = "Groq"
     try:
         if research_requested:
@@ -2002,13 +2019,25 @@ async def orquestrador(
                 "objetivas para uma síntese posterior.\n\nPERGUNTA DO USUÁRIO:\n"
                 + text[:6000]
             )
-            research_text, research_model, research_provider, research_sources = await pesquisar_externamente(research_prompt)
-            prompt += (
-                "\n\nPESQUISA EXTERNA VERIFICADA — use como evidência para responder ao usuário. "
-                "Não copie a pesquisa inteira. Sintetize em linguagem simples, explique o significado prático, "
-                "mantenha datas e números fiéis e cite as fontes fornecidas. Se houver conflito entre fontes, informe.\n"
-                + research_text[:14000]
+            research_result, research_error = await pesquisar_sem_bloquear_chat(
+                research_prompt, obrigatoria=pesquisa_externa,
             )
+            if research_result:
+                research_text, research_model, research_provider, research_sources = research_result
+                prompt += (
+                    "\n\nPESQUISA EXTERNA VERIFICADA — use como evidência para responder ao usuário. "
+                    "Não copie a pesquisa inteira. Sintetize em linguagem simples, explique o significado prático, "
+                    "mantenha datas e números fiéis e cite as fontes fornecidas. Se houver conflito entre fontes, informe.\n"
+                    + research_text[:14000]
+                )
+            elif research_error:
+                research_requested = False
+                research_failure = research_error.message
+                prompt += (
+                    "\n\nAVISO DE EXECUÇÃO: a pesquisa automática na web falhou. "
+                    "Responda usando apenas seu conhecimento disponível, sem alegar consulta externa, "
+                    "sem inventar fontes e sinalizando claramente quando a informação puder estar desatualizada."
+                )
         if imagens:
             prompt = build_visual_analysis_prompt(prompt, text)
         answer, actual_model = await chamar_ia_principal(prompt, imagens)
@@ -2045,10 +2074,11 @@ async def orquestrador(
         "fontes_pesquisa": research_sources,
         "pesquisa_externa": {
             "realizada": bool(research_requested),
-            "automatica": bool(auto_research and not pesquisa_externa),
+            "automatica": bool(auto_research and not pesquisa_externa and research_requested),
             "provedor": research_provider,
             "modelo": research_model,
             "fontes": research_sources,
+            "falha_automatica": research_failure,
         },
     }
 

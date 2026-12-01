@@ -36,5 +36,12 @@ class AdminDiagnosticTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('cache: "reload"', script)
 
 
+
+    async def test_boot_splash_has_bounded_retries_and_opens_interface(self):
+        frontend = main.FRONTEND_FILE.read_text(encoding="utf-8")
+        self.assertIn("const maxAttempts=5", frontend)
+        self.assertIn("hideNexuscoreBootSplash();$(\"health-label\").textContent=\"Reconectando em segundo plano\"", frontend)
+        self.assertNotIn("async function bootNexuscore(){let attempt=0;while(true)", frontend)
+
 if __name__ == "__main__":
     unittest.main()

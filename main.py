@@ -103,6 +103,8 @@ GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
 GROQ_VISION_MODEL = os.getenv("GROQ_VISION_MODEL", "qwen/qwen3.8-27b").strip()
 OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses"
+OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openai/gpt-oss-120b:free").strip() or "openai/gpt-oss-120b:free"
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-6.2-astra").strip() or "gpt-6.2-astra"
 OPENAI_REASONING_EFFORT = os.getenv("OPENAI_REASONING_EFFORT", "high").strip() or "high"
 OPENAI_RESEARCH_MODEL = os.getenv("OPENAI_RESEARCH_MODEL", OPENAI_MODEL).strip() or OPENAI_MODEL
@@ -505,6 +507,74 @@ async def chamar_openai(
     return answer, OPENAI_MODEL
 
 
+async def chamar_openrouter(
+    prompt: str,
+    json_mode: bool = False,
+    max_completion_tokens: int = 8192,
+) -> tuple[str, str]:
+    """Optional fourth text provider using OpenRouter's OpenAI-compatible API."""
+    api_key = get_secret("OPENROUTER_API_KEY")
+    if not api_key:
+        raise ProviderError("OpenRouter", "OPENROUTER_API_KEY não está configurada.", 503)
+
+    payload = {
+        "model": OPENROUTER_MODEL,
+        "messages": [{"role": "user", "content": str(prompt)}],
+        "temperature": 0.4,
+        "max_tokens": max(512, min(int(max_completion_tokens), 8192)),
+    }
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
+
+    try:
+        async with httpx.AsyncClient(timeout=max(90.0, REQUEST_TIMEOUT)) as client:
+            response = await client.post(
+                OPENROUTER_CHAT_URL,
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                    "X-Title": APP_NAME,
+                    "HTTP-Referer": "https://nexuscore-1-ljbi.onrender.com",
+                },
+                json=payload,
+            )
+    except httpx.TimeoutException as exc:
+        raise ProviderError("OpenRouter", "A geração via OpenRouter excedeu o tempo limite.", 504) from exc
+    except httpx.HTTPError as exc:
+        raise ProviderError("OpenRouter", "Não foi possível conectar ao OpenRouter.", 502) from exc
+
+    if response.status_code != 200:
+        detail = extract_provider_error(response)
+        if response.status_code == 429:
+            message = "O OpenRouter atingiu o limite de uso ou de solicitações do modelo selecionado."
+        elif response.status_code in {401, 403}:
+            message = "O OpenRouter recusou a chave ou as permissões configuradas."
+        elif response.status_code in {400, 404}:
+            message = f"O modelo OpenRouter '{OPENROUTER_MODEL}' ou os parâmetros foram recusados."
+        else:
+            message = f"O OpenRouter retornou HTTP {response.status_code}."
+        logger.warning("OpenRouter HTTP %s: %s", response.status_code, detail)
+        raise ProviderError("OpenRouter", message, response.status_code, response.headers.get("retry-after"))
+
+    try:
+        data = response.json()
+        choices = data.get("choices") or []
+        message = choices[0].get("message", {}) if choices else {}
+        answer = message.get("content", "") if isinstance(message, dict) else ""
+        if isinstance(answer, list):
+            answer = "\\n".join(
+                str(item.get("text") or "") for item in answer if isinstance(item, dict)
+            )
+        answer = str(answer or "").strip()
+    except (ValueError, IndexError, AttributeError, TypeError):
+        answer = ""
+
+    if not answer:
+        raise ProviderError("OpenRouter", "O OpenRouter respondeu sem conteúdo de texto utilizável.", 502)
+    actual_model = str(data.get("model") or OPENROUTER_MODEL)
+    return answer, actual_model
+
+
 async def chamar_ia_principal(
     prompt: str,
     imagens: Optional[list[str]] = None,
@@ -567,6 +637,20 @@ async def chamar_ia_principal(
     except ProviderError as exc:
         errors.append(exc)
         logger.warning("Groq indisponível; acionando Gemini (status=%s).", exc.status_code)
+
+    # OpenRouter é uma quarta rota independente para texto. Não é acionado
+    # para imagens, pois a compatibilidade multimodal depende do modelo escolhido.
+    if not imagens and get_secret("OPENROUTER_API_KEY"):
+        try:
+            answer, model = await chamar_openrouter(
+                prompt,
+                json_mode=json_mode,
+                max_completion_tokens=max_completion_tokens,
+            )
+            return answer, f"OpenRouter fallback/{model}"
+        except ProviderError as exc:
+            errors.append(exc)
+            logger.warning("OpenRouter indisponível; acionando Gemini (status=%s).", exc.status_code)
 
     if allow_gemini and not gemini_attempted and get_secret("GEMINI_API_KEY"):
         try:

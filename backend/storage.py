@@ -1507,6 +1507,10 @@ def update_project(project_id, status):
 def save_artifact(title, filename, fmt, mime_type, content, project_id=None):
     value = bytes(content)
     with connection() as db:
+        if project_id is not None:
+            exists = db.execute("SELECT id FROM projects WHERE id=?", (int(project_id),)).fetchone()
+            if not exists:
+                raise ValueError("Projeto não encontrado para vincular o artefato.")
         cur = db.execute(
             "INSERT INTO artifacts(title,filename,format,mime_type,content,project_id) VALUES(?,?,?,?,?,?)",
             (title, filename, fmt, mime_type,
@@ -1532,7 +1536,7 @@ def reindex_artifacts(limit=200):
         rows = db.execute(
             """SELECT a.id,a.filename,a.format,a.mime_type,a.content,a.project_id
                FROM artifacts a LEFT JOIN artifact_text_index i ON i.artifact_id=a.id
-               WHERE i.artifact_id IS NULL OR i.extraction_status!='indexed'
+               WHERE i.artifact_id IS NULL OR i.extraction_status='error'
                ORDER BY a.id DESC LIMIT ?""",
             (bounded,),
         ).fetchall()
@@ -1586,7 +1590,7 @@ def search_artifact_text(query, project_id=None, candidate_limit=100):
                       i.extraction_status,i.indexed_at
                FROM artifact_text_index i JOIN artifacts a ON a.id=i.artifact_id
                WHERE """ + " AND ".join(clauses) +
-            " ORDER BY i.indexed_at DESC,a.id DESC LIMIT ?",
+            " AND i.extraction_status='indexed' ORDER BY i.indexed_at DESC,a.id DESC LIMIT ?",
             tuple(params),
         ).fetchall()
     return [dict(row) for row in rows]

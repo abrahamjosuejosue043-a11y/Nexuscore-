@@ -104,8 +104,8 @@ async def _call_gemini(message: str, images: list[tuple[str, str]]) -> tuple[str
     except httpx.HTTPError as exc:
         raise RuntimeError("Gemini indisponível") from exc
     if response.status_code != 200:
-        if response.status_code in (400, 401, 403):
-            raise HTTPException(status_code=502, detail="O provedor de IA recusou a solicitação ou a configuração.")
+        # Try the alternate provider for invalid model, quota, or credential failures;
+        # never return the provider's raw error body to the consumer.
         raise RuntimeError(f"Gemini HTTP {response.status_code}")
     try:
         data = response.json()
@@ -150,8 +150,6 @@ async def _call_groq(message: str, images: list[tuple[str, str]]) -> tuple[str, 
     except httpx.HTTPError as exc:
         raise RuntimeError("Groq indisponível") from exc
     if response.status_code != 200:
-        if response.status_code in (400, 401, 403):
-            raise HTTPException(status_code=502, detail="O provedor de IA recusou a solicitação ou a configuração.")
         raise RuntimeError(f"Groq HTTP {response.status_code}")
     try:
         data = response.json()

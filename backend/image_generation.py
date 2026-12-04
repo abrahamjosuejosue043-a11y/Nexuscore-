@@ -303,6 +303,13 @@ async def _generate_gemini(prompt: str, aspect_ratio: str) -> dict[str, Any]:
     }
 
 
+def _cloudflare_is_configured() -> bool:
+    return bool(
+        os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+        and os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+    )
+
+
 async def generate_image(prompt: str, aspect_ratio: str = "16:9") -> dict[str, Any]:
     status = image_generation_status()
     if not status["feature_enabled"]:
@@ -318,5 +325,28 @@ async def generate_image(prompt: str, aspect_ratio: str = "16:9") -> dict[str, A
     if status["provider"] == "cloudflare":
         return await _generate_cloudflare(prompt)
     if status["provider"] == "openai":
-        return await _generate_openai(prompt, aspect_ratio)
+        try:
+            return await _generate_openai(prompt, aspect_ratio)
+        except ImageGenerationError as primary_error:
+            # A alternativa gratuita só é usada se estiver realmente configurada.
+            # Não redireciona erros de autenticação/permissão nem erros de validação.
+            if primary_error.status_code not in {429, 504} or not _cloudflare_is_configured():
+                if primary_error.status_code == 429 and not _cloudflare_is_configured():
+                    raise ImageGenerationError(
+                        "A cota de imagens da OpenAI foi atingida. Configure CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN para habilitar a alternativa gratuita, sujeita à cota da Cloudflare.",
+                        429,
+                    ) from primary_error
+                raise
+            try:
+                fallback = await _generate_cloudflare(prompt)
+            except ImageGenerationError as fallback_error:
+                raise ImageGenerationError(
+                    "A OpenAI atingiu seu limite e a alternativa Cloudflare também não concluiu a geração: "
+                    + fallback_error.message,
+                    fallback_error.status_code,
+                ) from fallback_error
+            fallback["model"] = f"Cloudflare fallback / {fallback['model']}"
+            fallback["provider"] = "cloudflare"
+            fallback["fallback_from"] = "openai"
+            return fallback
     return await _generate_gemini(prompt, aspect_ratio)

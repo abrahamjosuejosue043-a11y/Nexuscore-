@@ -223,7 +223,7 @@ class _ManagerAccessPageState extends State<_ManagerAccessPage> {
           _ModuleTile(Icons.account_balance_wallet_outlined, 'Financeiro', 'Receitas e despesas confirmadas.', onTap: () => _openModule(context, 'Financeiro', Icons.account_balance_wallet_outlined)),
           _ModuleTile(Icons.groups_2_outlined, 'Equipe e permissões', 'Gestão de acessos administrativos.', onTap: () => _openModule(context, 'Equipe e permissões', Icons.groups_2_outlined)),
           _ModuleTile(Icons.security_outlined, 'Auditoria e segurança', 'Histórico e controles de segurança.', onTap: () => _openModule(context, 'Auditoria e segurança', Icons.security_outlined)),
-          _ModuleTile(Icons.auto_awesome, 'JustPay Copilot', 'Assistente de gestão, estatísticas e crescimento.', featured: true, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _CopilotPage()))),
+          if (role == 'owner') _ModuleTile(Icons.auto_awesome, 'JustPay Copilot', 'Assistente de gestão, estatísticas e crescimento.', featured: true, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _CopilotPage()))),
           const SizedBox(height: 12),
           const Text('Os módulos exibem a estrutura inicial. Dados e operações serão liberados conforme a implementação e as permissões do banco.', style: TextStyle(color: Colors.black54, height: 1.4, fontSize: 12)),
         ]),

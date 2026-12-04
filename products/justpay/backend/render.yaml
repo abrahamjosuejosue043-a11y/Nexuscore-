@@ -28,20 +28,7 @@ services:
           name: Nexuscore--1
           type: web
           envVarKey: GROQ_API_KEY
-      - key: GEMINI_CHAT_MODEL
-        fromService:
-          name: Nexuscore--1
-          type: web
-          envVarKey: GEMINI_CHAT_MODEL
-      - key: GROQ_MODEL
-        fromService:
-          name: Nexuscore--1
-          type: web
-          envVarKey: GROQ_MODEL
-      - key: GROQ_VISION_MODEL
-        fromService:
-          name: Nexuscore--1
-          type: web
-          envVarKey: GROQ_VISION_MODEL
+      # Model names have safe defaults in ai_gateway.py, so they are not
+      # required as environment variables on the source Nexuscore service.
       - key: JUSTPAY_AI_PRIMARY
         value: gemini

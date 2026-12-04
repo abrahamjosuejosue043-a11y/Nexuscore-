@@ -1516,3 +1516,76 @@ def decide_engineering_proposal(proposal_id, decision, note="", actor="ceo"):
             (decision, str(note or "")[:2000], str(actor or "ceo")[:80], int(proposal_id)),
         )
         return cur.rowcount == 1
+
+
+def _ensure_ai_usage_table(db):
+    """Cria a tabela de telemetria de forma compatível com PostgreSQL e SQLite."""
+    if _database_url():
+        db.execute("""CREATE TABLE IF NOT EXISTS ai_usage_events (
+            id BIGSERIAL PRIMARY KEY, provider TEXT NOT NULL, model TEXT NOT NULL DEFAULT '',
+            department TEXT NOT NULL DEFAULT 'geral', conversation_id TEXT,
+            latency_ms INTEGER NOT NULL DEFAULT 0, input_chars INTEGER NOT NULL DEFAULT 0,
+            output_chars INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL,
+            error_type TEXT NOT NULL DEFAULT '',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+    else:
+        db.execute("""CREATE TABLE IF NOT EXISTS ai_usage_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT NOT NULL, model TEXT NOT NULL DEFAULT '',
+            department TEXT NOT NULL DEFAULT 'geral', conversation_id TEXT,
+            latency_ms INTEGER NOT NULL DEFAULT 0, input_chars INTEGER NOT NULL DEFAULT 0,
+            output_chars INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL,
+            error_type TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_ai_usage_created ON ai_usage_events(created_at)")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_ai_usage_provider ON ai_usage_events(provider, status)")
+
+
+def record_ai_usage(*, provider, model="", department="geral", conversation_id=None,
+                    latency_ms=0, input_chars=0, output_chars=0, status="success",
+                    error_type=""):
+    """Persiste métricas mínimas; nunca armazena conteúdo do usuário ou segredos."""
+    with connection() as db:
+        _ensure_ai_usage_table(db)
+        db.execute(
+            """INSERT INTO ai_usage_events
+               (provider,model,department,conversation_id,latency_ms,input_chars,
+                output_chars,status,error_type)
+               VALUES(?,?,?,?,?,?,?,?,?)""",
+            (str(provider or "unknown")[:40], str(model or "")[:160],
+             str(department or "geral")[:40],
+             str(conversation_id)[:80] if conversation_id else None,
+             max(0, int(latency_ms or 0)), max(0, int(input_chars or 0)),
+             max(0, int(output_chars or 0)), str(status or "success")[:20],
+             str(error_type or "")[:80]),
+        )
+
+
+def ai_usage_summary(limit=200):
+    """Resumo operacional agregado e eventos recentes; não estima tokens nem custos."""
+    bounded = max(1, min(int(limit), 1000))
+    with connection() as db:
+        _ensure_ai_usage_table(db)
+        rows = db.execute(
+            """SELECT provider,model,department,latency_ms,input_chars,output_chars,
+                      status,error_type,created_at
+               FROM ai_usage_events ORDER BY id DESC LIMIT ?""",
+            (bounded,),
+        ).fetchall()
+    events = [dict(row) for row in rows]
+    providers = {}
+    for event in events:
+        key = event["provider"]
+        item = providers.setdefault(key, {"requests": 0, "errors": 0, "latency_ms_total": 0,
+                                          "input_chars": 0, "output_chars": 0})
+        item["requests"] += 1
+        item["errors"] += int(event["status"] != "success")
+        item["latency_ms_total"] += int(event["latency_ms"] or 0)
+        item["input_chars"] += int(event["input_chars"] or 0)
+        item["output_chars"] += int(event["output_chars"] or 0)
+    for item in providers.values():
+        item["average_latency_ms"] = round(item["latency_ms_total"] / item["requests"])
+    return {
+        "tracked_events": len(events), "limit": bounded, "providers": providers,
+        "events": events,
+        "accounting_note": "Caracteres e latência são medidos. Tokens e custos não são estimados porque os adaptadores atuais não fornecem usage consistente.",
+    }

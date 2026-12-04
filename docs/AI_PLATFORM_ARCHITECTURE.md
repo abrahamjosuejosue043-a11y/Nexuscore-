@@ -30,9 +30,9 @@ O Nexuscore já possui:
 - memória compartilhada com categorias, departamento, escopo global/projeto e arquivamento;
 - tarefas, planos e artefatos persistidos.
 
-O histórico recente e o contexto do projeto são usados pelo orquestrador. A memória compartilhada também possui API e persistência. A recuperação semântica/embeddings e a injeção seletiva automática de memórias relevantes em cada prompt ainda precisam de uma etapa própria; não são declaradas como RAG completo nesta entrega.
+A memória compartilhada é recuperada automaticamente pelo orquestrador de todos os departamentos. A busca lexical agora consulta diretamente PostgreSQL ou SQLite, em vez de limitar candidatos aos 50 registros mais recentes. O ranqueador existente prioriza correspondências no título, aplica limite de contexto e respeita filtros de departamento e escopo global/projeto.
 
-Implementação gratuita recomendada para a próxima etapa: busca lexical PostgreSQL/SQLite com ranking simples (FTS5 no SQLite e full-text search no PostgreSQL), com filtros por departamento/projeto e limite de contexto. Isso evita serviço vetorial pago e pode evoluir depois para embeddings locais.
+Limite explícito: esta etapa é RAG lexical sobre a memória compartilhada, não busca semântica por embeddings. Conversas antigas, anexos e artefatos ainda não são indexados como fontes recuperáveis. A busca usa SQL `LIKE` portátil, sem FTS5, extensão vetorial ou serviço externo, para manter compatibilidade com os dois bancos atuais.
 
 ## 4. Guardrails e saídas estruturadas
 

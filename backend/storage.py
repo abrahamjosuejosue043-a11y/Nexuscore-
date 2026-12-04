@@ -1173,6 +1173,70 @@ def save_shared_memory(
         return cur.lastrowid
 
 
+def search_shared_memories(
+    query, department=None, project_id=None, prompt_context=True,
+    candidate_limit=500,
+):
+    """Busca lexical persistente com filtros de escopo compatíveis com SQLite/PostgreSQL.
+
+    Retorna candidatos para o ranqueador do orquestrador. Não usa embeddings,
+    serviços externos ou conteúdo de outros projetos/departamentos.
+    """
+    terms = []
+    seen = set()
+    for token in re.findall(r"[a-zA-ZÀ-ÿ0-9_]{3,}", str(query or "").casefold()):
+        if token not in seen and token not in {
+            "para", "com", "que", "uma", "uns", "umas", "dos", "das", "por",
+            "mais", "como", "sobre", "entre", "este", "esta", "isso", "essa",
+            "esse", "quando", "onde", "qual", "quais", "pelo", "pela", "ser",
+            "ter", "tem", "foi", "são", "the", "and", "for", "with", "from",
+            "that", "this", "are", "was",
+        }:
+            terms.append(token)
+            seen.add(token)
+        if len(terms) >= 12:
+            break
+    if not terms:
+        return []
+
+    conditions = ["status='active'"]
+    params = []
+    if department:
+        conditions.append("(department='todos' OR department=?)")
+        params.append(str(department))
+    if prompt_context:
+        if project_id is None:
+            conditions.append("scope IN ('global', 'legacy')")
+        else:
+            conditions.append("(scope='global' OR (scope='project' AND project_id=?))")
+            params.append(int(project_id))
+    elif project_id is not None:
+        conditions.append("project_id=?")
+        params.append(int(project_id))
+
+    term_conditions = []
+    for term in terms:
+        # LIKE funciona nos dois motores já suportados. As variantes cobrem
+        # diferenças de case-folding Unicode do SQLite sem extensões extras.
+        variants = {term, term.upper()}
+        for variant in variants:
+            pattern = f"%{variant}%"
+            term_conditions.append("(title LIKE ? OR content LIKE ?)")
+            params.extend((pattern, pattern))
+    conditions.append("(" + " OR ".join(term_conditions) + ")")
+    bounded = max(1, min(int(candidate_limit), 2000))
+    params.append(bounded)
+    query_sql = (
+        "SELECT id, title, content, category, department, source_agent, status, "
+        "project_id, scope, created_at, updated_at FROM shared_memory WHERE "
+        + " AND ".join(conditions)
+        + " ORDER BY updated_at DESC, id DESC LIMIT ?"
+    )
+    with connection() as db:
+        rows = db.execute(query_sql, tuple(params)).fetchall()
+    return [dict(row) for row in rows]
+
+
 def shared_memories(
     limit=100, department=None, include_archived=False,
     project_id=None, prompt_context=False

@@ -1962,13 +1962,16 @@ async def orquestrador(
                 session = storage.get_conversation(conversation_id)
         active_project_id = session.get("project_id") if session else None
     # O histórico e as tarefas permanecem vinculados à conversa atual.
-    available_memories = storage.shared_memories(
-        limit=50,
+    # Busca lexical diretamente na base persistente, sem limitar a recuperação
+    # aos 50 registros mais recentes. O storage aplica o isolamento de escopo.
+    available_memories = storage.search_shared_memories(
+        text,
         department=agent_type,
         project_id=active_project_id,
         prompt_context=True,
+        candidate_limit=500,
     )
-    selected_memories = select_shared_memories(text, available_memories, limit=6)
+    selected_memories = select_shared_memories(text, available_memories, limit=8)
     task_department = None if agent_type in {"geral", "diretoria"} else agent_type
     # Contexto de tarefas é isolado por conversa. Tarefas de outras conversas
     # ou projetos não podem ser injetadas no prompt atual.

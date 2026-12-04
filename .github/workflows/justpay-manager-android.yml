@@ -30,12 +30,14 @@ jobs:
         run: flutter pub get
       - name: Run tests
         run: flutter test
-      - name: Build Manager APKs
-        run: flutter build apk --release --split-per-abi
-      - name: Upload Manager APKs
+      - name: Build universal Manager APK
+        run: flutter build apk --release
+      - name: Report APK size
+        run: du -h build/app/outputs/flutter-apk/app-release.apk
+      - name: Upload universal Manager APK
         uses: actions/upload-artifact@v4
         with:
-          name: justpay-manager-android
-          path: products/justpay/manager-mobile/build/app/outputs/flutter-apk/*.apk
+          name: justpay-manager-universal
+          path: products/justpay/manager-mobile/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14

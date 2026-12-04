@@ -52,17 +52,16 @@ class ArtifactDocumentIndexTests(unittest.TestCase):
 
     def test_extracts_pdf_text(self):
         from io import BytesIO
-        from pypdf import PdfWriter
-        writer = PdfWriter()
-        page = writer.add_blank_page(width=300, height=300)
-        page.merge_page  # Ensure a valid one-page PDF is produced; blank PDFs are empty.
+        from reportlab.pdfgen import canvas
         buffer = BytesIO()
-        writer.write(buffer)
+        pdf = canvas.Canvas(buffer)
+        pdf.drawString(72, 720, "Relatorio financeiro Aurora")
+        pdf.save()
         text, status = extract_document_text(
-            "blank.pdf", "pdf", "application/pdf", buffer.getvalue(),
+            "relatorio.pdf", "pdf", "application/pdf", buffer.getvalue(),
         )
-        self.assertEqual(status, "empty")
-        self.assertEqual(text, "")
+        self.assertEqual(status, "indexed")
+        self.assertIn("Relatorio financeiro Aurora", text)
 
     def test_reindexes_legacy_artifact_without_index_row(self):
         with storage.connection() as db:

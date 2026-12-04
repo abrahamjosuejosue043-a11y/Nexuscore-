@@ -222,14 +222,9 @@ class _JustPayHomePageState extends State<JustPayHomePage> with TickerProviderSt
         const SizedBox(height: 5),
         const Text('Crie um limite para acompanhar seus gastos em tempo real.', style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.45)),
         const SizedBox(height: 19),
-        TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 900),
-          curve: Curves.easeOutCubic,
-          builder: (context, value, _) => ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: LinearProgressIndicator(value: value * 0, minHeight: 7, backgroundColor: Colors.white.withOpacity(.18), valueColor: const AlwaysStoppedAnimation(_mint)),
-          ),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: LinearProgressIndicator(value: 0, minHeight: 7, backgroundColor: Colors.white.withOpacity(.18), valueColor: const AlwaysStoppedAnimation(_mint)),
         ),
         const SizedBox(height: 17),
         SizedBox(

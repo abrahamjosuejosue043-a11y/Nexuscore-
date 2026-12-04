@@ -17,7 +17,8 @@ Future<void> main() async {
 }
 
 class JustPayManagerApp extends StatelessWidget {
-  const JustPayManagerApp({super.key});
+  final bool testMode;
+  const JustPayManagerApp({super.key, this.testMode = false});
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -29,9 +30,11 @@ class JustPayManagerApp extends StatelessWidget {
       scaffoldBackgroundColor: const Color(0xFFF3F6F8),
       appBarTheme: const AppBarTheme(backgroundColor: Color(0xFFF3F6F8), foregroundColor: _navy),
     ),
-    home: _url.isEmpty || _key.isEmpty
-      ? const _ConfigurationPage()
-      : const _SessionGate(),
+    home: testMode
+      ? const _LoginPage()
+      : (_url.isEmpty || _key.isEmpty
+          ? const _ConfigurationPage()
+          : const _SessionGate()),
   );
 }
 

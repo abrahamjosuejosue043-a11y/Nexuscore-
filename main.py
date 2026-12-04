@@ -2376,6 +2376,31 @@ async def authenticate_admin_cookie(request: Request, call_next):
 
 _project_cleanup_task = None
 _department_execution_task = None
+_artifact_reindex_task = None
+
+
+async def _artifact_reindex_loop():
+    """Indexa artefatos legados em lotes sem bloquear o início do servidor."""
+    processed_total = 0
+    try:
+        while processed_total < 2000:
+            result = await asyncio.to_thread(storage.reindex_artifacts, limit=50)
+            processed = int(result.get("processed") or 0)
+            if not processed:
+                break
+            processed_total += processed
+            logger.info(
+                "Artifact document indexing batch: processed=%s indexed=%s unsupported_or_empty=%s errors=%s total=%s",
+                processed, result.get("indexed"), result.get("unsupported_or_empty"),
+                result.get("errors"), processed_total,
+            )
+            await asyncio.sleep(0.25)
+        if processed_total >= 2000:
+            logger.info("Artifact document indexing paused at startup safety cap; remaining files can be indexed by admin endpoint.")
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        logger.exception("Falha na indexação documental em segundo plano.")
 
 
 async def _project_cleanup_loop():
@@ -2415,8 +2440,10 @@ async def _department_execution_loop():
 
 @app.on_event("startup")
 async def initialize_persistent_storage():
-    global _project_cleanup_task, _department_execution_task
+    global _project_cleanup_task, _department_execution_task, _artifact_reindex_task
     storage.initialize()
+    if _artifact_reindex_task is None or _artifact_reindex_task.done():
+        _artifact_reindex_task = asyncio.create_task(_artifact_reindex_loop())
     visual_status = image_generation_status()
     logger.info(
         "Provider readiness: image_provider=%s image_configured=%s image_feature_flag_enabled=%s image_enabled=%s image_available=%s openai_main_configured=%s openai_research_configured=%s groq_fallback_configured=%s gemini_simulation_configured=%s persistence=%s",
@@ -2440,8 +2467,8 @@ async def initialize_persistent_storage():
 
 @app.on_event("shutdown")
 async def stop_project_cleanup_loop():
-    global _project_cleanup_task, _department_execution_task
-    for task in (_project_cleanup_task, _department_execution_task):
+    global _project_cleanup_task, _department_execution_task, _artifact_reindex_task
+    for task in (_project_cleanup_task, _department_execution_task, _artifact_reindex_task):
         if task is not None:
             task.cancel()
             try:

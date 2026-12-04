@@ -1536,7 +1536,7 @@ def reindex_artifacts(limit=200):
         rows = db.execute(
             """SELECT a.id,a.filename,a.format,a.mime_type,a.content,a.project_id
                FROM artifacts a LEFT JOIN artifact_text_index i ON i.artifact_id=a.id
-               WHERE i.artifact_id IS NULL OR i.extraction_status='error'
+               WHERE i.artifact_id IS NULL
                ORDER BY a.id DESC LIMIT ?""",
             (bounded,),
         ).fetchall()

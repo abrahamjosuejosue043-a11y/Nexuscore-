@@ -3847,6 +3847,7 @@ async def chat(request: ChatRequest, http_request: Request):
                     image_artifact_id = storage.save_artifact(
                         f"Conceito visual · {prototype['nome']}", image_filename, extension,
                         generated_visual["mime_type"], generated_visual["content"],
+                        project_id=active_project_id,
                     )
                     prototype_images.append({
                         "artifact_id": image_artifact_id, "filename": image_filename,
@@ -3888,6 +3889,7 @@ async def chat(request: ChatRequest, http_request: Request):
                 f"Protótipo interativo — {prototype['nome']}", f"prototipo-{safe_name}.json",
                 "json", "application/json; charset=utf-8",
                 (json.dumps(artifact_payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+                project_id=active_project_id,
             )
             answer = (f"O **{SIMULATION_DEPARTMENT_NAME}** recebeu a solicitação da Nexuscore, analisou **{prototype['nome']}**, elaborou o plano e criou uma aplicação HTML interativa específica para a ideia. "
                 + ("Também gerou uma imagem ilustrativa e salvou os materiais nos Arquivos. " if prototype_images else "A aplicação foi criada, mas a imagem ilustrativa não ficou disponível nesta execução. ")
@@ -4014,7 +4016,8 @@ async def chat(request: ChatRequest, http_request: Request):
                     filename = f"{safe_title}-{uuid.uuid4().hex[:8]}.{extension}"
                     artifact_title = f"{DEPARTMENT_LABELS[visual_department]} · {concept[:100]}"
                     artifact_id = storage.save_artifact(
-                        artifact_title, filename, extension, generated["mime_type"], generated["content"]
+                        artifact_title, filename, extension, generated["mime_type"], generated["content"],
+                        project_id=active_project_id,
                     )
                     saved_images.append({
                         "artifact_id": artifact_id, "filename": filename,
@@ -4084,6 +4087,7 @@ async def chat(request: ChatRequest, http_request: Request):
             artifact_id = storage.save_artifact(
                 f"{DEPARTMENT_LABELS[visual_department]} · {visual_concept}", filename, extension,
                 generated["mime_type"], generated["content"],
+                project_id=active_project_id,
             )
             answer = (
                 format_marketing_campaign_response(visual_plan)

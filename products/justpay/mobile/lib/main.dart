@@ -278,10 +278,10 @@ class _JustPayHomePageState extends State<JustPayHomePage> {
     Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(gradient: const LinearGradient(colors: [_navy, _blue]), borderRadius: BorderRadius.circular(24)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('ORÇAMENTO DA COMPRA', style: TextStyle(color: Colors.white70, fontSize: 10, letterSpacing: 1.5, fontWeight: FontWeight.w800)),
       const SizedBox(height: 10),
-      Text(_budgetValue > 0 ? 'R$ ${_budgetValue.toStringAsFixed(2)}' : 'Ainda não definido', style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w800)),
-      Text('Estimativa da lista: R$ ${_total.toStringAsFixed(2)}', style: const TextStyle(color: Colors.white70)),
+      Text(_budgetValue > 0 ? 'R\$ ${_budgetValue.toStringAsFixed(2)}' : 'Ainda não definido', style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w800)),
+      Text('Estimativa da lista: R\$ ${_total.toStringAsFixed(2)}', style: const TextStyle(color: Colors.white70)),
       const SizedBox(height: 12),
-      TextField(controller: _budget, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(color: Colors.white), decoration: InputDecoration(hintText: 'Definir limite em R$', hintStyle: const TextStyle(color: Colors.white60), enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.white38), borderRadius: BorderRadius.circular(12)), focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: _mint), borderRadius: BorderRadius.circular(12)))),
+      TextField(controller: _budget, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(color: Colors.white), decoration: InputDecoration(hintText: 'Definir limite em R\$', hintStyle: const TextStyle(color: Colors.white60), enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.white38), borderRadius: BorderRadius.circular(12)), focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: _mint), borderRadius: BorderRadius.circular(12)))),
       const SizedBox(height: 10),
       FilledButton(onPressed: _setBudget, style: FilledButton.styleFrom(backgroundColor: _mint, foregroundColor: _navy), child: const Text('Salvar orçamento')),
     ])),

@@ -303,6 +303,8 @@ create policy "stores_manager_write" on public.stores
 
 create policy "price_observations_read_verified_or_own" on public.price_observations
   for select to authenticated using (status = 'verified' or observed_by = auth.uid());
+create policy "price_observations_manager_read" on public.price_observations
+  for select to authenticated using (public.is_manager());
 create policy "price_observations_insert_with_analytics_consent" on public.price_observations
   for insert to authenticated with check (
     observed_by = auth.uid()

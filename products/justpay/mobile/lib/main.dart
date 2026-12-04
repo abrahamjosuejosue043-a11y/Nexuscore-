@@ -220,7 +220,7 @@ class _JustPayHomePageState extends State<JustPayHomePage> {
       final response = await http.post(
         Uri.parse('$_apiUrl/api/ai/assistant'),
         headers: {'Authorization': 'Bearer ${_client.auth.currentSession!.accessToken}', 'Content-Type': 'application/json'},
-        body: jsonEncode({'message': 'Analise este cupom fiscal de compra. Extraia estabelecimento, itens, quantidades, preços e total. Aponte dúvidas sem inventar dados.', 'images': [base64Encode(bytes)], 'task': 'receipt_analysis'}),
+        body: jsonEncode({'message': 'Analise este cupom fiscal de compra. Extraia estabelecimento, itens, quantidades, preços e total. Aponte dúvidas sem inventar dados.', 'images': ['data:image/jpeg;base64,${base64Encode(bytes)}'], 'task': 'receipt_analysis'}),
       );
       final data = jsonDecode(response.body);
       if (response.statusCode >= 200 && response.statusCode < 300) {

@@ -8,6 +8,7 @@ import os
 import math
 import re
 import sqlite3
+from backend.artifact_index import extract_document_text
 from pathlib import Path
 from contextlib import contextmanager
 
@@ -165,6 +166,12 @@ def initialize():
                 id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, filename TEXT NOT NULL,
                 format TEXT NOT NULL, mime_type TEXT NOT NULL, content BYTEA NOT NULL,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
+            """CREATE TABLE IF NOT EXISTS artifact_text_index (
+                artifact_id BIGINT PRIMARY KEY, project_id BIGINT,
+                extracted_text TEXT NOT NULL DEFAULT '', extraction_status TEXT NOT NULL,
+                indexed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
+            "ALTER TABLE artifacts ADD COLUMN IF NOT EXISTS project_id BIGINT",
+            "CREATE INDEX IF NOT EXISTS idx_artifact_text_project ON artifact_text_index(project_id, artifact_id)",
             """CREATE TABLE IF NOT EXISTS email_log (
                 id BIGSERIAL PRIMARY KEY, direction TEXT NOT NULL, sender TEXT,
                 recipient TEXT, subject TEXT, body TEXT, status TEXT NOT NULL,
@@ -294,6 +301,16 @@ def initialize():
             id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
             filename TEXT NOT NULL, format TEXT NOT NULL, mime_type TEXT NOT NULL,
             content BLOB NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS artifact_text_index (
+            artifact_id INTEGER PRIMARY KEY, project_id INTEGER,
+            extracted_text TEXT NOT NULL DEFAULT '', extraction_status TEXT NOT NULL,
+            indexed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_artifact_text_project ON artifact_text_index(project_id, artifact_id)")
+        try:
+            db.execute("ALTER TABLE artifacts ADD COLUMN project_id INTEGER")
+        except Exception as exc:
+            if "duplicate column" not in str(exc).lower():
+                raise
         db.execute("""CREATE TABLE IF NOT EXISTS email_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT, direction TEXT NOT NULL,
             sender TEXT, recipient TEXT, subject TEXT, body TEXT,
@@ -1487,19 +1504,108 @@ def update_project(project_id, status):
         return cur.rowcount > 0
 
 
-def save_artifact(title, filename, fmt, mime_type, content):
+def save_artifact(title, filename, fmt, mime_type, content, project_id=None):
     value = bytes(content)
     with connection() as db:
-        cur = db.execute("INSERT INTO artifacts(title,filename,format,mime_type,content) VALUES(?,?,?,?,?)",
-                         (title, filename, fmt, mime_type,
-                          value if _database_url() else sqlite3.Binary(value)))
-        return cur.lastrowid
+        if project_id is not None:
+            exists = db.execute("SELECT id FROM projects WHERE id=?", (int(project_id),)).fetchone()
+            if not exists:
+                raise ValueError("Projeto não encontrado para vincular o artefato.")
+        cur = db.execute(
+            "INSERT INTO artifacts(title,filename,format,mime_type,content,project_id) VALUES(?,?,?,?,?,?)",
+            (title, filename, fmt, mime_type,
+             value if _database_url() else sqlite3.Binary(value),
+             int(project_id) if project_id is not None else None),
+        )
+        artifact_id = cur.lastrowid
+    extracted, status = extract_document_text(filename, fmt, mime_type, value)
+    with connection() as db:
+        db.execute(
+            """INSERT INTO artifact_text_index(artifact_id,project_id,extracted_text,extraction_status)
+               VALUES(?,?,?,?) ON CONFLICT(artifact_id) DO UPDATE SET
+               project_id=excluded.project_id, extracted_text=excluded.extracted_text,
+               extraction_status=excluded.extraction_status, indexed_at=CURRENT_TIMESTAMP""",
+            (artifact_id, int(project_id) if project_id is not None else None, extracted, status),
+        )
+    return artifact_id
+
+
+def reindex_artifacts(limit=200):
+    bounded = max(1, min(int(limit), 500))
+    with connection() as db:
+        rows = db.execute(
+            """SELECT a.id,a.filename,a.format,a.mime_type,a.content,a.project_id
+               FROM artifacts a LEFT JOIN artifact_text_index i ON i.artifact_id=a.id
+               WHERE i.artifact_id IS NULL OR i.extraction_status='error'
+               ORDER BY a.id DESC LIMIT ?""",
+            (bounded,),
+        ).fetchall()
+    indexed = 0
+    unsupported = 0
+    errors = 0
+    for row in rows:
+        extracted, status = extract_document_text(
+            row["filename"], row["format"], row["mime_type"], row["content"]
+        )
+        with connection() as db:
+            db.execute(
+                """INSERT INTO artifact_text_index(artifact_id,project_id,extracted_text,extraction_status)
+                   VALUES(?,?,?,?) ON CONFLICT(artifact_id) DO UPDATE SET
+                   project_id=excluded.project_id, extracted_text=excluded.extracted_text,
+                   extraction_status=excluded.extraction_status, indexed_at=CURRENT_TIMESTAMP""",
+                (row["id"], row["project_id"], extracted, status),
+            )
+        indexed += status == "indexed"
+        unsupported += status in {"unsupported", "empty"}
+        errors += status == "error"
+    return {"processed": len(rows), "indexed": indexed, "unsupported_or_empty": unsupported, "errors": errors}
+
+
+def search_artifact_text(query, project_id=None, candidate_limit=100):
+    terms = []
+    for token in re.findall(r"[a-zA-ZÀ-ÿ0-9_]{3,}", str(query or "").casefold()):
+        if token not in terms and token not in {"para","com","que","uma","dos","das","por","mais","como","sobre","entre","the","and","for","with","from","that","this"}:
+            terms.append(token)
+        if len(terms) >= 10:
+            break
+    if not terms:
+        return []
+    clauses = []
+    params = []
+    if project_id is None:
+        clauses.append("i.project_id IS NULL")
+    else:
+        clauses.append("(i.project_id IS NULL OR i.project_id=?)")
+        params.append(int(project_id))
+    term_clauses = []
+    for term in terms:
+        term_clauses.append("(a.title LIKE ? OR a.filename LIKE ? OR i.extracted_text LIKE ?)")
+        pattern = f"%{term}%"
+        params.extend((pattern, pattern, pattern))
+    clauses.append("(" + " OR ".join(term_clauses) + ")")
+    params.append(max(1, min(int(candidate_limit), 500)))
+    with connection() as db:
+        rows = db.execute(
+            """SELECT a.id,a.title,a.filename,a.format,a.project_id,i.extracted_text,
+                      i.extraction_status,i.indexed_at
+               FROM artifact_text_index i JOIN artifacts a ON a.id=i.artifact_id
+               WHERE """ + " AND ".join(clauses) +
+            " AND i.extraction_status='indexed' ORDER BY i.indexed_at DESC,a.id DESC LIMIT ?",
+            tuple(params),
+        ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def artifacts(limit=50):
     with connection() as db:
-        rows = db.execute("SELECT id,title,filename,format,mime_type,length(content) AS size,created_at FROM artifacts ORDER BY id DESC LIMIT ?",
-                          (max(1, min(int(limit), 200)),)).fetchall()
+        rows = db.execute(
+            """SELECT a.id,a.title,a.filename,a.format,a.mime_type,
+                      length(a.content) AS size,a.project_id,a.created_at,
+                      i.extraction_status,i.indexed_at
+               FROM artifacts a LEFT JOIN artifact_text_index i ON i.artifact_id=a.id
+               ORDER BY a.id DESC LIMIT ?""",
+            (max(1, min(int(limit), 200)),),
+        ).fetchall()
     return [dict(row) for row in rows]
 
 
@@ -1510,8 +1616,9 @@ def artifact(artifact_id):
 
 
 def delete_artifact(artifact_id):
-    """Remove permanentemente um arquivo armazenado e retorna se havia registro."""
+    """Remove arquivo e índice documental correspondente."""
     with connection() as db:
+        db.execute("DELETE FROM artifact_text_index WHERE artifact_id=?", (int(artifact_id),))
         cur = db.execute("DELETE FROM artifacts WHERE id=?", (int(artifact_id),))
         return cur.rowcount > 0
 

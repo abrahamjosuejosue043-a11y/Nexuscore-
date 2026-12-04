@@ -32,7 +32,9 @@ O Nexuscore já possui:
 
 A memória compartilhada é recuperada automaticamente pelo orquestrador de todos os departamentos. A busca lexical agora consulta diretamente PostgreSQL ou SQLite, em vez de limitar candidatos aos 50 registros mais recentes. O ranqueador existente prioriza correspondências no título, aplica limite de contexto e respeita filtros de departamento e escopo global/projeto.
 
-Limite explícito: esta etapa é RAG lexical sobre a memória compartilhada, não busca semântica por embeddings. Conversas antigas, anexos e artefatos ainda não são indexados como fontes recuperáveis. A busca usa SQL `LIKE` portátil, sem FTS5, extensão vetorial ou serviço externo, para manter compatibilidade com os dois bancos atuais.
+Limite explícito: a memória compartilhada usa RAG lexical, não embeddings. Nesta etapa, os artefatos salvos no banco também são indexados localmente: TXT, Markdown, JSON, CSV, DOCX e PDF. O texto extraído é limitado a 300 mil caracteres por arquivo; PDFs digitalizados sem camada de texto ficam vazios e exigem OCR, que não foi ativado nesta versão. Conversas antigas e anexos ainda não salvos como artefatos não são indexados. A busca usa SQL `LIKE` portátil, sem FTS5, extensão vetorial ou serviço externo.
+
+Os documentos são recuperados automaticamente no chat central e nos departamentos, com limite de quatro trechos por pergunta. Artefatos vinculados a um projeto só aparecem no próprio projeto; artefatos sem vínculo são tratados como globais. A rota administrativa `POST /api/arquivos/indexar` permite indexar arquivos legados, e `GET /api/arquivos/buscar?q=...` permite verificar a recuperação. Os arquivos originais permanecem intactos e baixáveis, mesmo quando a extração não é suportada.
 
 ## 4. Guardrails e saídas estruturadas
 

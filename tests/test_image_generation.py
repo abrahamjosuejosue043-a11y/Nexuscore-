@@ -4,7 +4,7 @@ import unittest
 from io import BytesIO
 
 from PIL import Image
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from main import (is_explicit_image_generation_request, is_marketing_campaign_image_request,
                   is_engineering_visual_request, requested_visual_batch_count)
@@ -342,6 +342,56 @@ class ImageGenerationTests(unittest.TestCase):
             with self.assertRaises(ImageGenerationError):
                 import asyncio
                 asyncio.run(generate_image("A detailed futuristic smart home concept."))
+
+    def test_openai_quota_automatically_falls_back_to_configured_free_cloudflare(self):
+        import asyncio
+
+        env = {
+            "NEXUSCORE_IMAGE_GENERATION_ENABLED": "true",
+            "NEXUSCORE_IMAGE_PROVIDER": "openai",
+            "OPENAI_API_KEY": "test-openai-key",
+            "CLOUDFLARE_ACCOUNT_ID": "test-account",
+            "CLOUDFLARE_API_TOKEN": "test-token",
+        }
+        fallback_result = {
+            "content": b"generated-image",
+            "mime_type": "image/jpeg",
+            "model": "@cf/black-forest-labs/flux-1-schnell",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            with patch("backend.image_generation._generate_openai", new=AsyncMock(
+                side_effect=ImageGenerationError("OpenAI quota exhausted", 429)
+            )):
+                with patch("backend.image_generation._generate_cloudflare", new=AsyncMock(
+                    return_value=fallback_result.copy()
+                )) as cloudflare:
+                    result = asyncio.run(generate_image(
+                        "A detailed premium graphic illustration of the Nexuscore AI platform."
+                    ))
+        cloudflare.assert_awaited_once()
+        self.assertEqual(result["provider"], "cloudflare")
+        self.assertEqual(result["fallback_from"], "openai")
+        self.assertIn("Cloudflare fallback", result["model"])
+        self.assertEqual(result["content"], b"generated-image")
+
+    def test_openai_quota_without_cloudflare_credentials_returns_actionable_error(self):
+        import asyncio
+
+        env = {
+            "NEXUSCORE_IMAGE_GENERATION_ENABLED": "true",
+            "NEXUSCORE_IMAGE_PROVIDER": "openai",
+            "OPENAI_API_KEY": "test-openai-key",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            with patch("backend.image_generation._generate_openai", new=AsyncMock(
+                side_effect=ImageGenerationError("OpenAI quota exhausted", 429)
+            )):
+                with self.assertRaises(ImageGenerationError) as raised:
+                    asyncio.run(generate_image(
+                        "A detailed premium graphic illustration of the Nexuscore AI platform."
+                    ))
+        self.assertEqual(raised.exception.status_code, 429)
+        self.assertIn("CLOUDFLARE_ACCOUNT_ID", str(raised.exception))
 
     def test_batch_planner_is_limited_to_marketing_and_engineering(self):
         marketing = build_visual_batch_planning_prompt("publicidade", "Crie campanha para Instagram", 4)

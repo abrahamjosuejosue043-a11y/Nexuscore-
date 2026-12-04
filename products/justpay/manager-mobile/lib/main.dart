@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _navy = Color(0xFF102B43);
@@ -7,6 +9,7 @@ const _mint = Color(0xFF8FE0C4);
 const _url = 'https://arqkeckbndgtjuzsdbyd.supabase.co';
 // Publishable client key: safe for mobile apps when Supabase RLS is correctly configured.
 const _key = 'sb_publishable_l0npkov-5vBmGEwMx5DTag_mpbTg5yM';
+const _apiBaseUrl = String.fromEnvironment('JUSTPAY_API_BASE_URL', defaultValue: 'https://justpay-ai-api-cs2f.onrender.com');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -304,21 +307,41 @@ class _CopilotPage extends StatefulWidget {
 
 class _CopilotPageState extends State<_CopilotPage> {
   final _prompt = TextEditingController();
-  final List<String> _messages = [
-    'Sou o JustPay Copilot. Posso ajudar com gestão, operações, estatísticas, relatórios e planos de crescimento. Nesta etapa, a conexão ao serviço de IA ainda precisa ser configurada e testada.'
+  final List<Map<String, String>> _messages = [
+    {'role': 'assistant', 'text': 'Sou o JustPay Copilot, seu assistente administrativo. Posso ajudar com gestão, operações, estatísticas, relatórios e planos de crescimento. Ainda estou em pré-lançamento e não inventarei indicadores que não estejam conectados.'}
   ];
+  bool _busy = false;
 
   @override
   void dispose() { _prompt.dispose(); super.dispose(); }
 
-  void _send() {
+  Future<void> _send() async {
     final value = _prompt.text.trim();
-    if (value.isEmpty) return;
-    setState(() {
-      _messages.add('Você: $value');
-      _messages.add('Solicitação registrada na interface. A integração segura com o backend do Copilot será ativada após configurar a URL do serviço e validar a chamada autenticada.');
-      _prompt.clear();
-    });
+    if (value.isEmpty || _busy) return;
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) {
+      setState(() => _messages.add({'role': 'error', 'text': 'Sua sessão expirou. Entre novamente no Manager.'}));
+      return;
+    }
+    setState(() { _messages.add({'role': 'user', 'text': value}); _prompt.clear(); _busy = true; });
+    try {
+      final response = await http.post(
+        Uri.parse('$_apiBaseUrl/api/manager/copilot'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ${session.accessToken}'},
+        body: jsonEncode({'message': value}),
+      ).timeout(const Duration(seconds: 60));
+      final data = jsonDecode(response.body);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final detail = data is Map ? (data['detail'] ?? 'Falha ao consultar o Copilot.') : 'Falha ao consultar o Copilot.';
+        throw Exception(detail.toString());
+      }
+      if (data is! Map || data['answer'] is! String) throw Exception('Resposta inválida do serviço.');
+      if (mounted) setState(() => _messages.add({'role': 'assistant', 'text': data['answer'] as String}));
+    } catch (e) {
+      if (mounted) setState(() => _messages.add({'role': 'error', 'text': 'Não consegui consultar o Copilot: ${e.toString().replaceFirst('Exception: ', '')}'}));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -337,18 +360,22 @@ class _CopilotPageState extends State<_CopilotPage> {
             ])),
           ]),
         ),
-        Expanded(child: ListView(padding: const EdgeInsets.all(16), children: _messages.map((m) => Container(
-          margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(15),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFE5ECEF))),
-          child: Text(m, style: const TextStyle(height: 1.45)),
-        )).toList())),
+        Expanded(child: ListView(padding: const EdgeInsets.all(16), children: _messages.map((m) {
+          final isUser = m['role'] == 'user';
+          final isError = m['role'] == 'error';
+          return Align(alignment: isUser ? Alignment.centerRight : Alignment.centerLeft, child: Container(
+            constraints: const BoxConstraints(maxWidth: 620), margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(color: isUser ? const Color(0xFFE5F3F0) : (isError ? const Color(0xFFFFEEEE) : Colors.white), borderRadius: BorderRadius.circular(16), border: Border.all(color: isError ? const Color(0xFFFFCCCC) : const Color(0xFFE5ECEF))),
+            child: Text(m['text'] ?? '', style: const TextStyle(height: 1.45)),
+          ));
+        }).toList())),
+        if (_busy) const Padding(padding: EdgeInsets.only(bottom: 8), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)), SizedBox(width: 10), Text('Analisando sua solicitação...', style: TextStyle(color: Colors.black54, fontSize: 12)),
+        ])),
         Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: Row(children: [
-          Expanded(child: TextField(controller: _prompt, minLines: 1, maxLines: 4, decoration: InputDecoration(
-            hintText: 'Pergunte sobre o JustPay...', filled: true, fillColor: Colors.white,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-          ), onSubmitted: (_) => _send())),
+          Expanded(child: TextField(controller: _prompt, minLines: 1, maxLines: 4, enabled: !_busy, decoration: InputDecoration(hintText: 'Pergunte sobre o JustPay...', filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)), onSubmitted: (_) => _send())),
           const SizedBox(width: 8),
-          IconButton.filled(onPressed: _send, icon: const Icon(Icons.send_rounded), style: IconButton.styleFrom(backgroundColor: _navy, foregroundColor: Colors.white)),
+          IconButton.filled(onPressed: _busy ? null : _send, icon: const Icon(Icons.send_rounded), style: IconButton.styleFrom(backgroundColor: _navy, foregroundColor: Colors.white)),
         ])),
       ]),
     ))),

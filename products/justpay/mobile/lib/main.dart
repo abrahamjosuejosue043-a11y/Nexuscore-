@@ -32,7 +32,7 @@ class JustPayApp extends StatelessWidget {
       colorScheme: ColorScheme.fromSeed(seedColor: _blue),
       appBarTheme: const AppBarTheme(backgroundColor: _canvas, foregroundColor: _navy, elevation: 0),
     ),
-    home: const _AuthGate(),
+    home: testMode ? const _LoginPage() : const _AuthGate(),
   );
 }
 

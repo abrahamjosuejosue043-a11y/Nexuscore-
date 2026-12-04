@@ -236,7 +236,7 @@ class _JustPayHomePageState extends State<JustPayHomePage> {
     ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 5)));
   }
 
-  double get _budgetValue => (_lists.where((e) => e['id'] == _listId).firstOrNull?['target_budget'] as num?)?.toDouble() ?? 0;
+  double get _budgetValue {\n    for (final row in _lists) {\n      if (row['id'] == _listId) return (row['target_budget'] as num?)?.toDouble() ?? 0;\n    }\n    return 0;\n  }
   double get _total => _items.fold(0, (sum, e) => sum + ((e['expected_unit_price'] as num?)?.toDouble() ?? 0) * ((e['quantity'] as num?)?.toDouble() ?? 1));
   int get _pending => _items.where((e) => e['collected'] != true).length;
 

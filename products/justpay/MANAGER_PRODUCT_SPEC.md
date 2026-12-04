@@ -29,6 +29,18 @@ Commercial reports must:
 - Record who generated, viewed, and exported each report, when, and for which commercial purpose.
 - Never sell or export identifiable individual-level purchase histories.
 
+
+## Copilot privacy boundary for purchase analytics
+The Copilot may read and interpret approved summaries, aggregate dashboards, and previously generated commercial reports. For purchase-behavior analysis, its default and permitted analytical scope is population-level/general behavior only, not an individual consumer, household, or identifiable account.
+
+It may describe category and product trends, aggregate purchase frequency, broad basket affinities, seasonality, regional patterns at sufficiently broad geography, and changes over time, only when the underlying dataset passes the report privacy controls. It may compare approved aggregate reports and explain their methodology, sample coverage, limitations, and freshness.
+
+It must not retrieve, infer, summarize, or answer questions about a named or otherwise identifiable consumer's purchases; expose account-level or receipt-level records; reconstruct an individual basket or household routine; or combine filters and time windows to isolate a person or a very small group. If asked for such information, it must explain that the Manager provides only privacy-protected aggregate analysis and offer a general alternative.
+
+The Copilot must use privacy-safe database views or report artifacts, not unrestricted raw purchase tables. Its retrieval layer must enforce the same cohort thresholds, small-cell suppression, purpose restrictions, and access controls as the report exporter. A minimum cohort threshold is a technical safeguard, not proof of LGPD compliance; privacy/legal review must validate thresholds and re-identification risk before commercial use. It must not claim anonymization where data is merely pseudonymized or could reasonably be re-identified.
+
+When reading a report, the Copilot must preserve its scope and caveats: distinguish observed results from projections, show the reporting period and data freshness, identify sample limitations, and never generalize beyond what the aggregate data supports.
+
 ## PDF and report requirements
 - User-configurable date range, region, store, category, brand, and product filters, subject to privacy thresholds.
 - Table builder with selected dimensions and metrics.

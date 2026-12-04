@@ -307,13 +307,13 @@ async def manager_copilot_reply(message: str, authorization: Optional[str]):
     started = time.perf_counter()
     for name, call in configured:
         try:
-            answer, model = await call(prompt, [], max_output_tokens=650)
+            answer, model = await call(prompt, [], max_output_tokens=500)
             return {
                 "answer": _clean_manager_answer(answer),
                 "provider": name,
                 "model": model,
                 "latency_ms": int((time.perf_counter() - started) * 1000),
-                "metrics_count": len(rows) if "rows" in locals() and isinstance(rows, list) else 0,
+                "metrics_count": len(rows),
             }
         except Exception as exc:
             logger.warning("Falha no copiloto administrativo via %s (%s).", name, type(exc).__name__)

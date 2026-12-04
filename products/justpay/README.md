@@ -53,3 +53,16 @@ Review and apply `backend/schema.sql` only to a new, dedicated Supabase developm
 ## Branch
 
 Initial foundation branch: `feature/justpay-foundation`.
+
+## First owner bootstrap
+
+1. Create the owner's individual account in Supabase Auth.
+2. Copy that account's Auth user UUID from the Supabase dashboard.
+3. After applying `backend/schema.sql` to the dedicated development project, run this once in the Supabase SQL Editor, replacing the placeholder with the owner's UUID:
+
+```sql
+insert into public.manager_memberships (auth_user_id, role, active)
+values ('<OWNER_AUTH_USER_UUID>'::uuid, 'owner', true);
+```
+
+The client cannot create an owner membership. The owner can then manage non-owner team memberships. Ownership transfer requires a separate audited operator procedure.

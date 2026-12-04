@@ -280,6 +280,8 @@ create policy "profiles_select_own" on public.profiles
   for select to authenticated using (id = auth.uid());
 create policy "profiles_update_own" on public.profiles
   for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
+revoke update on public.profiles from authenticated;
+grant update (display_name, locale) on public.profiles to authenticated;
 
 create policy "consents_select_own" on public.user_consents
   for select to authenticated using (user_id = auth.uid());
@@ -294,20 +296,26 @@ create policy "manager_membership_owner_manage" on public.manager_memberships
 create policy "products_read_authenticated" on public.products
   for select to authenticated using (true);
 create policy "products_manager_write" on public.products
-  for all to authenticated using (public.is_manager()) with check (public.is_manager());
+  for all to authenticated
+  using (public.current_manager_role() in ('owner', 'admin', 'analyst'))
+  with check (public.current_manager_role() in ('owner', 'admin', 'analyst'));
 
 create policy "stores_read_authenticated" on public.stores
   for select to authenticated using (true);
 create policy "stores_manager_write" on public.stores
-  for all to authenticated using (public.is_manager()) with check (public.is_manager());
+  for all to authenticated
+  using (public.current_manager_role() in ('owner', 'admin', 'analyst'))
+  with check (public.current_manager_role() in ('owner', 'admin', 'analyst'));
 
 create policy "price_observations_read_verified_or_own" on public.price_observations
   for select to authenticated using (status = 'verified' or observed_by = auth.uid());
 create policy "price_observations_manager_read" on public.price_observations
-  for select to authenticated using (public.is_manager());
+  for select to authenticated
+  using (public.current_manager_role() in ('owner', 'admin', 'analyst'));
 create policy "price_observations_insert_with_analytics_consent" on public.price_observations
   for insert to authenticated with check (
     observed_by = auth.uid()
+    and status = 'pending'
     and exists (
       select 1 from public.user_consents c
       where c.user_id = auth.uid()
@@ -323,7 +331,9 @@ create policy "price_observations_insert_with_analytics_consent" on public.price
     )
   );
 create policy "price_observations_manager_review" on public.price_observations
-  for update to authenticated using (public.is_manager()) with check (public.is_manager());
+  for update to authenticated
+  using (public.current_manager_role() in ('owner', 'admin', 'analyst'))
+  with check (public.current_manager_role() in ('owner', 'admin', 'analyst'));
 
 create policy "shopping_lists_own" on public.shopping_lists
   for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
@@ -336,19 +346,28 @@ create policy "shopping_items_own" on public.shopping_items
 create policy "shopping_sessions_own" on public.shopping_sessions
   for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 
-create policy "receipts_own" on public.receipts
-  for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
-create policy "receipt_items_own" on public.receipt_items
-  for all to authenticated using (
-    exists (select 1 from public.receipts r where r.id = receipt_id and r.user_id = auth.uid())
-  ) with check (
+create policy "receipts_select_own" on public.receipts
+  for select to authenticated using (user_id = auth.uid());
+create policy "receipts_insert_pending_own" on public.receipts
+  for insert to authenticated
+  with check (user_id = auth.uid() and processing_status = 'pending');
+-- Receipt OCR lines and processing state are written by the trusted backend.
+create policy "receipt_items_select_own" on public.receipt_items
+  for select to authenticated using (
     exists (select 1 from public.receipts r where r.id = receipt_id and r.user_id = auth.uid())
   );
-create policy "price_discrepancies_own" on public.price_discrepancies
-  for all to authenticated using (
+create policy "price_discrepancies_select_own" on public.price_discrepancies
+  for select to authenticated using (
     exists (select 1 from public.receipts r where r.id = receipt_id and r.user_id = auth.uid())
-  ) with check (
+  );
+create policy "price_discrepancies_review_own" on public.price_discrepancies
+  for update to authenticated
+  using (
     exists (select 1 from public.receipts r where r.id = receipt_id and r.user_id = auth.uid())
+  )
+  with check (
+    review_status in ('confirmed_by_user', 'dismissed')
+    and exists (select 1 from public.receipts r where r.id = receipt_id and r.user_id = auth.uid())
   );
 
 create policy "contributions_read_own" on public.voluntary_contributions
@@ -367,3 +386,20 @@ create policy "manager_audit_read_owner_admin" on public.manager_audit_logs
 -- No client policy allows changing contribution status, writing ledger entries as a
 -- consumer, or reading another consumer's receipt/profile. Service-role operations
 -- must run only in a trusted backend and must never ship to client apps.
+
+-- Explicit client grants. RLS policies above remain the authorization boundary.
+grant select on public.profiles to authenticated;
+grant select, insert on public.user_consents to authenticated;
+grant select, insert, update, delete on public.manager_memberships to authenticated;
+grant select, insert, update, delete on public.products, public.stores to authenticated;
+grant select, insert, update on public.price_observations to authenticated;
+grant select, insert, update, delete on public.shopping_lists, public.shopping_items, public.shopping_sessions to authenticated;
+grant select, insert on public.receipts to authenticated;
+grant select on public.receipt_items to authenticated;
+grant select, update (review_status) on public.price_discrepancies to authenticated;
+grant select, insert on public.voluntary_contributions to authenticated;
+grant select, insert, update, delete on public.financial_ledger to authenticated;
+grant select on public.manager_audit_logs to authenticated;
+
+-- The app clients must never receive service_role. Trusted backend jobs use it
+-- only for OCR results, payment-provider webhooks and audit/ledger writes.

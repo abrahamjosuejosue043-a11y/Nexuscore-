@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import os
@@ -30,7 +30,7 @@ async def health():
     return {"status": "ok", "service": "justpay-ai", "version": app.version}
 
 @app.post("/api/ai/assistant")
-async def ai_assistant(payload: AssistantRequest, authorization: str | None = None):
+async def ai_assistant(payload: AssistantRequest, authorization: str | None = Header(default=None)):
     return await assistant_reply(
         message=payload.message,
         images=payload.images,

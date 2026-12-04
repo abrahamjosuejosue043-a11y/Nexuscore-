@@ -112,7 +112,7 @@ class _JustPayHomePageState extends State<JustPayHomePage> with TickerProviderSt
           setState(() => _tab = value);
         },
         backgroundColor: Colors.white,
-        indicatorColor: _mint.withValues(alpha: .42),
+        indicatorColor: _mint.withOpacity(.42),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Início'),
           NavigationDestination(icon: Icon(Icons.checklist_outlined), selectedIcon: Icon(Icons.checklist_rounded), label: 'Lista'),
@@ -139,7 +139,7 @@ class _JustPayHomePageState extends State<JustPayHomePage> with TickerProviderSt
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(colors: [_navy, _blue]),
                       borderRadius: BorderRadius.circular(15),
-                      boxShadow: [BoxShadow(color: _blue.withValues(alpha: .20), blurRadius: 16, offset: const Offset(0, 7))],
+                      boxShadow: [BoxShadow(color: _blue.withOpacity(.20), blurRadius: 16, offset: const Offset(0, 7))],
                     ),
                     child: const Icon(Icons.shopping_basket_rounded, color: Colors.white, size: 24),
                   ),
@@ -160,14 +160,14 @@ class _JustPayHomePageState extends State<JustPayHomePage> with TickerProviderSt
               const SizedBox(height: 30),
               const Text('Olá! Vamos comprar\ncom inteligência?', style: TextStyle(fontSize: 29, height: 1.13, fontWeight: FontWeight.w800, letterSpacing: -.8, color: _navy)),
               const SizedBox(height: 9),
-              Text('Planeje antes de comprar. Acompanhe cada escolha.', style: TextStyle(fontSize: 14, height: 1.45, color: _navy.withValues(alpha: .62))),
+              Text('Planeje antes de comprar. Acompanhe cada escolha.', style: TextStyle(fontSize: 14, height: 1.45, color: _navy.withOpacity(.62))),
               const SizedBox(height: 23),
               _budgetCard(),
               const SizedBox(height: 22),
               Row(
                 children: [
                   const Expanded(child: Text('Acesso rápido', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: _navy))),
-                  Text('Tudo em um lugar', style: TextStyle(fontSize: 11, color: _navy.withValues(alpha: .52))),
+                  Text('Tudo em um lugar', style: TextStyle(fontSize: 11, color: _navy.withOpacity(.52))),
                 ],
               ),
               const SizedBox(height: 13),
@@ -187,7 +187,7 @@ class _JustPayHomePageState extends State<JustPayHomePage> with TickerProviderSt
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0xFFE6ECEF))),
                 child: Row(children: [
-                  Container(width: 42, height: 42, decoration: BoxDecoration(color: _mint.withValues(alpha: .35), borderRadius: BorderRadius.circular(14)), child: const Icon(Icons.lightbulb_outline_rounded, color: _blue)),
+                  Container(width: 42, height: 42, decoration: BoxDecoration(color: _mint.withOpacity(.35), borderRadius: BorderRadius.circular(14)), child: const Icon(Icons.lightbulb_outline_rounded, color: _blue)),
                   const SizedBox(width: 13),
                   const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('Uma compra mais consciente', style: TextStyle(fontWeight: FontWeight.w800, color: _navy, fontSize: 14)),
@@ -210,12 +210,12 @@ class _JustPayHomePageState extends State<JustPayHomePage> with TickerProviderSt
       decoration: BoxDecoration(
         gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [_navy, _blue]),
         borderRadius: BorderRadius.circular(25),
-        boxShadow: [BoxShadow(color: _navy.withValues(alpha: .18), blurRadius: 22, offset: const Offset(0, 12))],
+        boxShadow: [BoxShadow(color: _navy.withOpacity(.18), blurRadius: 22, offset: const Offset(0, 12))],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           const Expanded(child: Text('ORÇAMENTO DA COMPRA', style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.5))),
-          Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: Colors.white.withValues(alpha: .12), borderRadius: BorderRadius.circular(20)), child: const Text('AO SEU CONTROLE', style: TextStyle(color: _mint, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: .7))),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: Colors.white.withOpacity(.12), borderRadius: BorderRadius.circular(20)), child: const Text('AO SEU CONTROLE', style: TextStyle(color: _mint, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: .7))),
         ]),
         const SizedBox(height: 16),
         const Text('Ainda não definido', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -.5)),
@@ -228,7 +228,7 @@ class _JustPayHomePageState extends State<JustPayHomePage> with TickerProviderSt
           curve: Curves.easeOutCubic,
           builder: (context, value, _) => ClipRRect(
             borderRadius: BorderRadius.circular(20),
-            child: LinearProgressIndicator(value: value * 0, minHeight: 7, backgroundColor: Colors.white.withValues(alpha: .18), valueColor: const AlwaysStoppedAnimation(_mint)),
+            child: LinearProgressIndicator(value: value * 0, minHeight: 7, backgroundColor: Colors.white.withOpacity(.18), valueColor: const AlwaysStoppedAnimation(_mint)),
           ),
         ),
         const SizedBox(height: 17),
@@ -260,7 +260,7 @@ class _JustPayHomePageState extends State<JustPayHomePage> with TickerProviderSt
             const SizedBox(height: 11),
             Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: _navy, fontSize: 13)),
             const SizedBox(height: 3),
-            Text(subtitle, style: TextStyle(color: _navy.withValues(alpha: .55), fontSize: 10)),
+            Text(subtitle, style: TextStyle(color: _navy.withOpacity(.55), fontSize: 10)),
           ]),
         ),
       ),
@@ -278,7 +278,7 @@ class _JustPayHomePageState extends State<JustPayHomePage> with TickerProviderSt
         const SizedBox(height: 8),
         Text(description, style: const TextStyle(color: Colors.black54, height: 1.5)),
         const Spacer(),
-        Center(child: Container(width: 116, height: 116, decoration: BoxDecoration(color: _mint.withValues(alpha: .35), borderRadius: BorderRadius.circular(34)), child: Icon(icon, size: 52, color: _blue))),
+        Center(child: Container(width: 116, height: 116, decoration: BoxDecoration(color: _mint.withOpacity(.35), borderRadius: BorderRadius.circular(34)), child: Icon(icon, size: 52, color: _blue))),
         const SizedBox(height: 20),
         const Center(child: Text('Estamos preparando esta experiência.', style: TextStyle(color: _navy, fontWeight: FontWeight.w700))),
         const SizedBox(height: 8),

@@ -4,8 +4,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 const _navy = Color(0xFF102B43);
 const _blue = Color(0xFF1D5872);
 const _mint = Color(0xFF8FE0C4);
-const _url = String.fromEnvironment('SUPABASE_URL');
-const _key = String.fromEnvironment('SUPABASE_ANON_KEY');
+const _url = 'https://arqkeckbndgtjuzsdbyd.supabase.co';
+// Publishable client key: safe for mobile apps when Supabase RLS is correctly configured.
+const _key = 'sb_publishable_l0npkov-5vBmGEwMx5DTag_mpbTg5yM';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

@@ -290,8 +290,19 @@ create policy "consents_insert_own" on public.user_consents
 
 create policy "manager_membership_select_self_or_owner" on public.manager_memberships
   for select to authenticated using (auth_user_id = auth.uid() or public.is_owner());
-create policy "manager_membership_owner_manage" on public.manager_memberships
-  for all to authenticated using (public.is_owner()) with check (public.is_owner());
+-- The owner can manage team accounts but cannot accidentally revoke or demote
+-- the sole owner account from the client. Ownership transfer is an audited
+-- operator-only procedure to be designed separately.
+create policy "manager_membership_owner_insert" on public.manager_memberships
+  for insert to authenticated
+  with check (public.is_owner() and auth_user_id <> auth.uid() and role <> 'owner');
+create policy "manager_membership_owner_update" on public.manager_memberships
+  for update to authenticated
+  using (public.is_owner() and auth_user_id <> auth.uid() and role <> 'owner')
+  with check (public.is_owner() and auth_user_id <> auth.uid() and role <> 'owner');
+create policy "manager_membership_owner_delete" on public.manager_memberships
+  for delete to authenticated
+  using (public.is_owner() and auth_user_id <> auth.uid() and role <> 'owner');
 
 create policy "products_read_authenticated" on public.products
   for select to authenticated using (true);

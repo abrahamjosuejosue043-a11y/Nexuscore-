@@ -228,6 +228,37 @@ async def _verify_manager_owner(authorization: Optional[str]) -> str:
     return user_id
 
 
+async def manager_metrics_reply(authorization: Optional[str]):
+    """Return only owner-authorized administrative KPI snapshots."""
+    await _verify_manager_owner(authorization)
+    token = authorization.split(" ", 1)[1].strip()
+    base = _secret("SUPABASE_URL").rstrip("/")
+    anon = _secret("SUPABASE_ANON_KEY")
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            response = await client.get(
+                f"{base}/rest/v1/manager_metric_snapshots",
+                params={
+                    "select": "id,metric_key,metric_label,metric_value,unit,period_start,period_end,source,status,notes,recorded_at",
+                    "order": "recorded_at.desc",
+                    "limit": "100",
+                },
+                headers={"apikey": anon, "Authorization": f"Bearer {token}"},
+            )
+    except httpx.HTTPError as exc:
+        logger.warning("Consulta de indicadores indisponível (%s).", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Indicadores temporariamente indisponíveis.") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=503, detail="Não foi possível consultar os indicadores.")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Resposta inválida ao consultar indicadores.") from exc
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Formato inválido dos indicadores.")
+    return {"metrics": rows, "count": len(rows), "data_status": "available" if rows else "empty"}
+
+
 def _clean_manager_answer(answer: str) -> str:
     """Render model output as readable plain text for the native Flutter chat."""
     cleaned = []

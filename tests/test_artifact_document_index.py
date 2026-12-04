@@ -94,6 +94,36 @@ class ArtifactDocumentIndexTests(unittest.TestCase):
         results = storage.search_artifact_text("receita operacional fluxo de caixa")
         self.assertIn(artifact_id, {item["id"] for item in results})
 
+    def test_relevance_ranking_prefers_title_and_phrase_matches(self):
+        from main import select_relevant_artifacts
+
+        artifacts = [
+            {
+                "id": 1, "title": "Arquivo genérico", "filename": "notas.txt",
+                "extracted_text": "O documento registra vários dados operacionais e algumas observações.",
+                "indexed_at": "2026-12-01",
+            },
+            {
+                "id": 2, "title": "Fluxo de caixa mensal", "filename": "fluxo-caixa.md",
+                "extracted_text": "Fluxo de caixa mensal: receita operacional, despesas e saldo projetado.",
+                "indexed_at": "2026-11-30",
+            },
+        ]
+        ranked = select_relevant_artifacts("fluxo de caixa mensal", artifacts, limit=2)
+        self.assertEqual(ranked[0]["id"], 2)
+        self.assertIn("Fluxo de caixa mensal", ranked[0]["excerpt"])
+
+    def test_relevance_ranking_normalizes_accents(self):
+        from main import select_relevant_artifacts
+
+        artifacts = [{
+            "id": 7, "title": "Relatório financeiro", "filename": "relatorio.md",
+            "extracted_text": "Análise de receitas, despesas e patrimônio líquido.",
+            "indexed_at": "2026-12-01",
+        }]
+        ranked = select_relevant_artifacts("analise de receitas", artifacts, limit=1)
+        self.assertEqual(ranked[0]["id"], 7)
+
     def test_project_artifact_is_not_visible_from_another_project(self):
         project_a = storage.save_project("Projeto A", "Documento interno A.")
         project_b = storage.save_project("Projeto B", "Documento interno B.")

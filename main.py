@@ -25,11 +25,12 @@ import secrets
 import uuid
 import logging
 import json
+import math
 import unicodedata
 from pathlib import Path
 from io import BytesIO
 from html import escape as html_escape
-from collections import OrderedDict, deque
+from collections import Counter, OrderedDict, deque
 from threading import Lock
 from typing import Any, Optional
 
@@ -1396,32 +1397,78 @@ def select_shared_memories(text: str, memories: list[dict], limit: int = 6) -> l
 
 
 def select_relevant_artifacts(query: str, artifacts: list[dict], limit: int = 4) -> list[dict]:
-    """Ranqueia documentos por correspondência lexical e retorna trechos curtos."""
-    stopwords = {"para","com","que","uma","uns","umas","dos","das","por","mais","como","sobre","entre","este","esta","isso","essa","esse","quando","onde","qual","quais","the","and","for","with","from","that","this"}
-    terms = {
-        word.casefold() for word in re.findall(r"[a-zA-ZÀ-ÿ0-9_]{3,}", str(query or ""))
-        if word.casefold() not in stopwords
+    """Ranqueia documentos localmente por relevância lexical ponderada, sem embeddings externos."""
+    stopwords = {
+        "para","com","que","uma","uns","umas","dos","das","por","mais","como",
+        "sobre","entre","este","esta","isso","essa","esse","quando","onde",
+        "qual","quais","the","and","for","with","from","that","this","you",
+        "your","are","was","were","have","has","not","but","can","will",
     }
-    if not terms:
+
+    def tokens(value: str) -> list[str]:
+        normalized = unicodedata.normalize("NFKD", str(value or "").casefold())
+        normalized = "".join(char for char in normalized if not unicodedata.combining(char))
+        return [
+            word for word in re.findall(r"[a-z0-9_]{3,}", normalized)
+            if word not in stopwords
+        ]
+
+    query_tokens = tokens(query)
+    query_terms = list(dict.fromkeys(query_tokens))[:18]
+    if not query_terms:
         return []
-    ranked = []
+
+    prepared = []
+    document_frequency = {term: 0 for term in query_terms}
     for item in artifacts:
         title = str(item.get("title") or "")
         filename = str(item.get("filename") or "")
         content = str(item.get("extracted_text") or "")
-        title_terms = {w.casefold() for w in re.findall(r"[a-zA-ZÀ-ÿ0-9_]{3,}", title + " " + filename)}
-        content_terms = {w.casefold() for w in re.findall(r"[a-zA-ZÀ-ÿ0-9_]{3,}", content)}
-        score = len(terms & title_terms) * 4 + len(terms & content_terms)
-        if score:
-            lowered = content.casefold()
-            positions = [lowered.find(term) for term in terms if lowered.find(term) >= 0]
-            start = max(0, min(positions) - 500) if positions else 0
-            excerpt = content[start:start + 2600]
-            ranked.append((score, str(item.get("indexed_at") or ""), {
-                "id": item.get("id"), "title": title, "filename": filename, "excerpt": excerpt,
-            }))
-    ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
-    return [row[2] for row in ranked[:max(1, min(int(limit), 6))]]
+        title_tokens = tokens(title + " " + filename)
+        body_tokens = tokens(content)
+        body_counts = Counter(body_tokens)
+        for term in query_terms:
+            if body_counts[term] or term in title_tokens:
+                document_frequency[term] += 1
+        prepared.append((item, title, filename, content, title_tokens, body_tokens, body_counts))
+
+    total_docs = max(1, len(prepared))
+    ranked = []
+    normalized_query = " ".join(query_tokens)
+    for item, title, filename, content, title_tokens, body_tokens, counts in prepared:
+        score = 0.0
+        matched = 0
+        for term in query_terms:
+            tf = counts[term]
+            in_title = term in title_tokens
+            if tf or in_title:
+                matched += 1
+                idf = 1.0 + math.log(1.0 + (total_docs - document_frequency[term] + 0.5) / (document_frequency[term] + 0.5))
+                # Saturação de frequência evita que documentos longos dominem a busca.
+                score += idf * ((tf * 2.2) / (tf + 1.2) if tf else 0.0)
+                if in_title:
+                    score += idf * 2.8
+        if matched == 0:
+            continue
+        coverage = matched / max(1, len(query_terms))
+        score += coverage * 2.0
+        normalized_content = " ".join(tokens(content))
+        if normalized_query and normalized_query in normalized_content:
+            score += 5.0
+        if len(query_terms) > 1 and all(term in title_tokens for term in query_terms):
+            score += 3.0
+
+        # Escolhe uma janela que concentre os termos, em vez de sempre devolver o início.
+        lowered = content.casefold()
+        positions = [lowered.find(term) for term in query_terms if lowered.find(term) >= 0]
+        start = max(0, min(positions) - 500) if positions else 0
+        excerpt = content[start:start + 2600]
+        ranked.append((score, matched, str(item.get("indexed_at") or ""), {
+            "id": item.get("id"), "title": title, "filename": filename, "excerpt": excerpt,
+        }))
+
+    ranked.sort(key=lambda row: (row[0], row[1], row[2]), reverse=True)
+    return [row[3] for row in ranked[:max(1, min(int(limit), 6))]]
 
 
 def normalize_project_reference(value: str) -> str:
@@ -4330,7 +4377,7 @@ async def pwa_icon():
 @app.get("/service-worker.js")
 async def service_worker():
     script = """
-    const CACHE = "nexuscore-shell-v3";
+    const CACHE = "nexuscore-shell-v4";
     self.addEventListener("install", event => {
       event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(["/", "/manifest.webmanifest", "/assets/nexuscore-app-icon.svg?v=2"])));
       self.skipWaiting();

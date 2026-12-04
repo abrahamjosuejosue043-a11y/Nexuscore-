@@ -43,6 +43,13 @@ class ManagerCopilotRequest(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
 
 
+@app.get("/api/manager/metrics")
+async def manager_metrics(authorization: str | None = Header(default=None)):
+    """Owner-only read access to aggregate Manager KPI snapshots."""
+    from ai_gateway import manager_metrics_reply
+    return await manager_metrics_reply(authorization=authorization)
+
+
 @app.post("/api/manager/copilot")
 async def manager_copilot(payload: ManagerCopilotRequest, authorization: str | None = Header(default=None)):
     """Private administrative copilot; backend verifies owner membership."""

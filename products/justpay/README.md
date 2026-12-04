@@ -1,0 +1,55 @@
+# JustPay.AI
+
+JustPay is a free consumer shopping assistant supported by a separate, restricted Manager console. This product is intentionally isolated under `products/justpay/` so it can be developed without changing the existing Nexuscore application.
+
+## Applications
+
+- **JustPay consumer app:** shopping lists, budget tracking, product/price capture, receipt review and price intelligence.
+- **JustPay Manager:** administrative and commercial console for an authorized team. The owner controls invitations, roles and revocation. Every team member uses an individual account.
+
+## Foundation status
+
+This branch establishes the product boundary, initial database schema and application shells. It does not connect to a live Supabase project, process real receipts, transfer tax credits, or deploy either app.
+
+## Technology direction
+
+- Consumer: Flutter.
+- Manager: React + Vite.
+- Identity and database: Supabase Auth + PostgreSQL with Row Level Security.
+- Geographic data: PostgreSQL initially; PostGIS can be enabled when a live project is provisioned.
+- Maps: OpenStreetMap-based rendering, subject to tile/provider terms.
+- AI/OCR: provider adapter to be selected after the first capture workflow is tested. Prefer on-device/free options where practical.
+
+## Local development
+
+### Manager
+```bash
+cd products/justpay/manager
+cp .env.example .env.local
+npm install
+npm run dev
+```
+
+### Consumer
+Install Flutter, then:
+```bash
+cd products/justpay/mobile
+flutter pub get
+flutter run
+```
+
+### Database
+Review and apply `backend/schema.sql` only to a new, dedicated Supabase development project after creating the project and reviewing the migration. Do not run it against the Nexuscore database.
+
+## Important product and compliance boundaries
+
+1. Tax-program credits remain under the consumer's control. The app must not claim, redirect or automatically transfer Nota Fiscal Paulista credits.
+2. Any voluntary contribution is a separate, user-initiated payment after the consumer has independently redeemed eligible credits, and only after legal/payment-provider validation.
+3. Terms acceptance, privacy notice and optional data purposes must be recorded separately. Optional analytics/commercial consent must not be a condition for using core shopping features.
+4. Raw receipts and identifiable purchase histories are private to the consumer. Manager reporting must use aggregated/anonymized datasets with minimum cohort thresholds.
+5. No report may identify a consumer or expose their raw receipt without a separately validated legal basis and explicit, purpose-specific authorization.
+6. Prices must carry source, observation time, package/unit details, confidence and verification state. Expired or unverified prices must not be presented as current verified prices.
+
+## Branch
+
+Initial foundation branch: `feature/justpay-foundation`.

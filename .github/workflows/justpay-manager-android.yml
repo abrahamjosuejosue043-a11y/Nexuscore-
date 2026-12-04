@@ -26,6 +26,17 @@ jobs:
           cache: true
       - name: Generate Android project
         run: flutter create --platforms=android --org com.justpay --project-name justpay_manager .
+      - name: Ensure Android network permission
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('android/app/src/main/AndroidManifest.xml')
+          text = path.read_text()
+          permission = '    <uses-permission android:name="android.permission.INTERNET" />\n'
+          if 'android.permission.INTERNET' not in text:
+              text = text.replace('    <application', permission + '    <application', 1)
+              path.write_text(text)
+          PY
       - name: Resolve dependencies
         run: flutter pub get
       - name: Run tests

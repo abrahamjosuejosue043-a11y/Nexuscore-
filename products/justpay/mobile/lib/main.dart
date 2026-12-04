@@ -224,7 +224,7 @@ class _JustPayHomePageState extends State<JustPayHomePage> {
       );
       final data = jsonDecode(response.body);
       if (response.statusCode >= 200 && response.statusCode < 300) {
-        _show((data['reply'] ?? data['response'] ?? data.toString()).toString());
+        _show((data['answer'] ?? data.toString()).toString());
       } else {
         _show('A análise não foi concluída (HTTP ${response.statusCode}).');
       }

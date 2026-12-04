@@ -1579,7 +1579,7 @@ def search_artifact_text(query, project_id=None, candidate_limit=100):
         params.append(int(project_id))
     term_clauses = []
     for term in terms:
-        term_clauses.append("(a.title LIKE ? OR a.filename LIKE ? OR i.extracted_text LIKE ?)")
+        term_clauses.append("(LOWER(a.title) LIKE LOWER(?) OR LOWER(a.filename) LIKE LOWER(?) OR LOWER(i.extracted_text) LIKE LOWER(?))")
         pattern = f"%{term}%"
         params.extend((pattern, pattern, pattern))
     clauses.append("(" + " OR ".join(term_clauses) + ")")

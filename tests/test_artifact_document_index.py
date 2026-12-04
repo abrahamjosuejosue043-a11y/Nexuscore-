@@ -86,6 +86,14 @@ class ArtifactDocumentIndexTests(unittest.TestCase):
         self.assertIn(artifact_id, {item["id"] for item in results})
         self.assertEqual(results[0]["extraction_status"], "indexed")
 
+    def test_search_is_case_insensitive_for_document_text(self):
+        artifact_id = storage.save_artifact(
+            "Relatório de CAIXA", "caixa.txt", "txt", "text/plain",
+            "RECEITA OPERACIONAL E FLUXO DE CAIXA".encode("utf-8"),
+        )
+        results = storage.search_artifact_text("receita operacional fluxo de caixa")
+        self.assertIn(artifact_id, {item["id"] for item in results})
+
     def test_project_artifact_is_not_visible_from_another_project(self):
         project_a = storage.save_project("Projeto A", "Documento interno A.")
         project_b = storage.save_project("Projeto B", "Documento interno B.")

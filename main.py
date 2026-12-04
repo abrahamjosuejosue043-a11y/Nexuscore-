@@ -4376,7 +4376,7 @@ async def pwa_icon():
 @app.get("/service-worker.js")
 async def service_worker():
     script = """
-    const CACHE = "nexuscore-shell-v3";
+    const CACHE = "nexuscore-shell-v4";
     self.addEventListener("install", event => {
       event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(["/", "/manifest.webmanifest", "/assets/nexuscore-app-icon.svg?v=2"])));
       self.skipWaiting();

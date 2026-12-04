@@ -82,7 +82,7 @@ def _decode_images(images: list[str]) -> list[tuple[str, str]]:
         raise HTTPException(status_code=413, detail="O conjunto de imagens excede 6 MB.")
     return decoded
 
-async def _call_gemini(message: str, images: list[tuple[str, str]], max_output_tokens: int = 2048) -> tuple[str, str]:
+async def _call_gemini(message: str, images: list[tuple[str, str]], max_output_tokens: int = 2048, timeout_seconds: float = 45.0) -> tuple[str, str]:
     key = _secret("GEMINI_API_KEY")
     if not key:
         raise RuntimeError("Gemini indisponível")
@@ -95,7 +95,7 @@ async def _call_gemini(message: str, images: list[tuple[str, str]], max_output_t
         "generationConfig": {"maxOutputTokens": max_output_tokens, "temperature": 0.35},
     }
     try:
-        async with httpx.AsyncClient(timeout=45.0) as client:
+        async with httpx.AsyncClient(timeout=timeout_seconds) as client:
             response = await client.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 headers={"x-goog-api-key": key, "Content-Type": "application/json"},
@@ -121,7 +121,7 @@ async def _call_gemini(message: str, images: list[tuple[str, str]], max_output_t
         raise RuntimeError("Resposta Gemini vazia")
     return answer, str(data.get("modelVersion") or model)
 
-async def _call_groq(message: str, images: list[tuple[str, str]], max_output_tokens: int = 2048) -> tuple[str, str]:
+async def _call_groq(message: str, images: list[tuple[str, str]], max_output_tokens: int = 2048, timeout_seconds: float = 45.0) -> tuple[str, str]:
     key = _secret("GROQ_API_KEY")
     if not key:
         raise RuntimeError("Groq indisponível")
@@ -307,7 +307,7 @@ async def manager_copilot_reply(message: str, authorization: Optional[str]):
     started = time.perf_counter()
     for name, call in configured:
         try:
-            answer, model = await call(prompt, [], max_output_tokens=500)
+            answer, model = await call(prompt, [], max_output_tokens=500, timeout_seconds=20.0)
             return {
                 "answer": _clean_manager_answer(answer),
                 "provider": name,

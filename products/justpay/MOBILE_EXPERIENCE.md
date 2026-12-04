@@ -30,3 +30,17 @@ Size controls:
 ## Google Play readiness
 
 Before publication: privacy policy URL, Data safety declaration, account deletion workflow, permission rationale, app signing, target API compliance, content rating, store listing, screenshots, testing track and review. All claims about receipt processing and tax-credit handling must match implemented behavior and legal review.
+
+## Release commands
+
+From `products/justpay/mobile` after installing the Flutter stable SDK:
+
+```bash
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --release --split-per-abi
+flutter build appbundle --release
+```
+
+The split APKs are for direct device testing. The AAB is the preferred Google Play upload artifact. Record the actual artifact sizes from the release build before claiming the 64 MB target has been met.

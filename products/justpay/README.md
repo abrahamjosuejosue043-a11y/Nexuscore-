@@ -66,3 +66,11 @@ values ('<OWNER_AUTH_USER_UUID>'::uuid, 'owner', true);
 ```
 
 The client cannot create an owner membership. The owner can then manage non-owner team memberships. Ownership transfer requires a separate audited operator procedure.
+
+## AI service
+
+The dedicated FastAPI service in `backend/` authenticates each request against the JustPay Supabase Auth project before using Gemini or Groq. Gemini is the preferred provider; Groq is the fallback. Prompts and receipt images are not persisted or written to logs by this gateway. The endpoint enforces per-user request limits and payload bounds.
+
+The Render Blueprint in `backend/render.yaml` references `GEMINI_API_KEY`, `GROQ_API_KEY`, and model settings from the existing Render web service `Nexuscore--1` using Render service references. Secret values are not copied into Git or printed. The JustPay service still needs its own dedicated `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
+
+Blueprint planning is separate from applying/deploying it. Review the Render sync plan before approving the new free service. The existing Nexuscore services are not modified by the JustPay Blueprint.

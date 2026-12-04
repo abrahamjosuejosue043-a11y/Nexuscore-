@@ -25,11 +25,12 @@ import secrets
 import uuid
 import logging
 import json
+import math
 import unicodedata
 from pathlib import Path
 from io import BytesIO
 from html import escape as html_escape
-from collections import OrderedDict, deque
+from collections import Counter, OrderedDict, deque
 from threading import Lock
 from typing import Any, Optional
 
@@ -1425,7 +1426,7 @@ def select_relevant_artifacts(query: str, artifacts: list[dict], limit: int = 4)
         content = str(item.get("extracted_text") or "")
         title_tokens = tokens(title + " " + filename)
         body_tokens = tokens(content)
-        body_counts = {term: body_tokens.count(term) for term in query_terms}
+        body_counts = Counter(body_tokens)
         for term in query_terms:
             if body_counts[term] or term in title_tokens:
                 document_frequency[term] += 1
@@ -1442,7 +1443,7 @@ def select_relevant_artifacts(query: str, artifacts: list[dict], limit: int = 4)
             in_title = term in title_tokens
             if tf or in_title:
                 matched += 1
-                idf = 1.0 + __import__("math").log(1.0 + (total_docs - document_frequency[term] + 0.5) / (document_frequency[term] + 0.5))
+                idf = 1.0 + math.log(1.0 + (total_docs - document_frequency[term] + 0.5) / (document_frequency[term] + 0.5))
                 # Saturação de frequência evita que documentos longos dominem a busca.
                 score += idf * ((tf * 2.2) / (tf + 1.2) if tf else 0.0)
                 if in_title:

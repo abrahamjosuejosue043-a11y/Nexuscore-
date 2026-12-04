@@ -213,13 +213,14 @@ class _ManagerAccessPageState extends State<_ManagerAccessPage> {
           const SizedBox(height: 20),
           const Text('Módulos administrativos', style: TextStyle(fontSize: 19, color: _navy, fontWeight: FontWeight.w800)),
           const SizedBox(height: 12),
-          const _ModuleTile(Icons.insights_rounded, 'Visão geral', 'Indicadores agregados, sem dados pessoais de compras.'),
-          const _ModuleTile(Icons.people_alt_outlined, 'Usuários', 'Gestão de contas e permissões de acesso.'),
-          const _ModuleTile(Icons.price_check_rounded, 'Catálogo e preços', 'Revisão de produtos e observações de preços.'),
-          const _ModuleTile(Icons.assessment_outlined, 'Relatórios', 'Relatórios coletivos e estatísticas verificadas.'),
-          const _ModuleTile(Icons.account_balance_wallet_outlined, 'Financeiro', 'Receitas, despesas e contribuições confirmadas.'),
-          const _ModuleTile(Icons.groups_2_outlined, 'Equipe e permissões', 'Acesso individual por função.'),
-          const _ModuleTile(Icons.security_outlined, 'Auditoria e segurança', 'Histórico de ações administrativas.'),
+          _ModuleTile(Icons.insights_rounded, 'Visão geral', 'Indicadores operacionais e preparação para lançamento.', onTap: () => _openModule(context, 'Visão geral', Icons.insights_rounded)),
+          _ModuleTile(Icons.people_alt_outlined, 'Usuários', 'Contas consumidoras após o lançamento.', onTap: () => _openModule(context, 'Usuários', Icons.people_alt_outlined)),
+          _ModuleTile(Icons.price_check_rounded, 'Catálogo e preços', 'Produtos, lojas e observações de preços.', onTap: () => _openModule(context, 'Catálogo e preços', Icons.price_check_rounded)),
+          _ModuleTile(Icons.assessment_outlined, 'Relatórios', 'Estatísticas coletivas, análises e PDF.', onTap: () => _openModule(context, 'Relatórios', Icons.assessment_outlined)),
+          _ModuleTile(Icons.account_balance_wallet_outlined, 'Financeiro', 'Receitas e despesas confirmadas.', onTap: () => _openModule(context, 'Financeiro', Icons.account_balance_wallet_outlined)),
+          _ModuleTile(Icons.groups_2_outlined, 'Equipe e permissões', 'Gestão de acessos administrativos.', onTap: () => _openModule(context, 'Equipe e permissões', Icons.groups_2_outlined)),
+          _ModuleTile(Icons.security_outlined, 'Auditoria e segurança', 'Histórico e controles de segurança.', onTap: () => _openModule(context, 'Auditoria e segurança', Icons.security_outlined)),
+          _ModuleTile(Icons.auto_awesome, 'JustPay Copilot', 'Assistente de gestão, estatísticas e crescimento.', featured: true, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _CopilotPage()))),
           const SizedBox(height: 12),
           const Text('Os módulos exibem a estrutura inicial. Dados e operações serão liberados conforme a implementação e as permissões do banco.', style: TextStyle(color: Colors.black54, height: 1.4, fontSize: 12)),
         ]),
@@ -228,16 +229,128 @@ class _ManagerAccessPageState extends State<_ManagerAccessPage> {
   );
 }
 
+void _openModule(BuildContext context, String title, IconData icon) {
+  Navigator.push(context, MaterialPageRoute(builder: (_) => _ModulePage(title: title, icon: icon)));
+}
+
 class _ModuleTile extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
-  const _ModuleTile(this.icon, this.title, this.subtitle);
+  final VoidCallback onTap;
+  final bool featured;
+  const _ModuleTile(this.icon, this.title, this.subtitle, {required this.onTap, this.featured = false});
 
   @override
   Widget build(BuildContext context) => Card(
     elevation: 0, color: Colors.white, margin: const EdgeInsets.only(bottom: 10),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17), side: const BorderSide(color: Color(0xFFE5ECEF))),
-    child: ListTile(leading: CircleAvatar(backgroundColor: const Color(0xFFE4F5EF), child: Icon(icon, color: _blue)), title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: _navy)), subtitle: Text(subtitle, style: const TextStyle(fontSize: 11))),
+    child: ListTile(
+      onTap: onTap,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+      leading: CircleAvatar(backgroundColor: featured ? _navy : const Color(0xFFE4F5EF), child: Icon(icon, color: featured ? _mint : _blue)),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: _navy)),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 11)),
+      trailing: const Icon(Icons.chevron_right_rounded, color: Colors.black38),
+    ),
+  );
+}
+
+
+class _ModulePage extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  const _ModulePage({required this.title, required this.icon});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800))),
+    body: Center(child: SingleChildScrollView(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 680),
+      child: Padding(padding: const EdgeInsets.all(24), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(padding: const EdgeInsets.all(24), decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [_navy, _blue]),
+            borderRadius: BorderRadius.circular(22),
+          ), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(icon, color: _mint, size: 34),
+            const SizedBox(height: 16),
+            Text(title, style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            const Text('Módulo do ambiente administrativo JustPay.', style: TextStyle(color: Colors.white70)),
+          ])),
+          const SizedBox(height: 20),
+          const Card(elevation: 0, child: Padding(padding: EdgeInsets.all(18), child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [Icon(Icons.info_outline, color: _blue), SizedBox(width: 8), Text('Estado do módulo', style: TextStyle(fontWeight: FontWeight.w800))]),
+              SizedBox(height: 10),
+              Text('Estrutura de navegação ativa. A integração com dados reais será habilitada nesta etapa de desenvolvimento. Nenhum número de usuários, compras ou receitas será inventado.'),
+            ],
+          ))),
+          const SizedBox(height: 12),
+          const Text('Quando houver dados e fontes conectadas, esta área apresentará informações verificadas, data da última atualização e origem dos indicadores.', style: TextStyle(color: Colors.black54, height: 1.5)),
+        ],
+      )),
+    ))),
+  );
+}
+
+class _CopilotPage extends StatefulWidget {
+  const _CopilotPage();
+  @override
+  State<_CopilotPage> createState() => _CopilotPageState();
+}
+
+class _CopilotPageState extends State<_CopilotPage> {
+  final _prompt = TextEditingController();
+  final List<String> _messages = [
+    'Sou o JustPay Copilot. Posso ajudar com gestão, operações, estatísticas, relatórios e planos de crescimento. Nesta etapa, a conexão ao serviço de IA ainda precisa ser configurada e testada.'
+  ];
+
+  @override
+  void dispose() { _prompt.dispose(); super.dispose(); }
+
+  void _send() {
+    final value = _prompt.text.trim();
+    if (value.isEmpty) return;
+    setState(() {
+      _messages.add('Você: $value');
+      _messages.add('Solicitação registrada na interface. A integração segura com o backend do Copilot será ativada após configurar a URL do serviço e validar a chamada autenticada.');
+      _prompt.clear();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('JustPay Copilot', style: TextStyle(fontWeight: FontWeight.w800))),
+    body: SafeArea(child: Center(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 760),
+      child: Column(children: [
+        Container(width: double.infinity, margin: const EdgeInsets.fromLTRB(16, 12, 16, 8), padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(gradient: const LinearGradient(colors: [_navy, _blue]), borderRadius: BorderRadius.circular(20)),
+          child: const Row(children: [
+            CircleAvatar(backgroundColor: Color(0xFF285B70), child: Icon(Icons.auto_awesome, color: _mint)),
+            SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Copiloto administrativo', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17)),
+              SizedBox(height: 3), Text('Análise, estratégia e inteligência coletiva', style: TextStyle(color: Colors.white70, fontSize: 12)),
+            ])),
+          ]),
+        ),
+        Expanded(child: ListView(padding: const EdgeInsets.all(16), children: _messages.map((m) => Container(
+          margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFE5ECEF))),
+          child: Text(m, style: const TextStyle(height: 1.45)),
+        )).toList())),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: Row(children: [
+          Expanded(child: TextField(controller: _prompt, minLines: 1, maxLines: 4, decoration: InputDecoration(
+            hintText: 'Pergunte sobre o JustPay...', filled: true, fillColor: Colors.white,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+          ), onSubmitted: (_) => _send())),
+          const SizedBox(width: 8),
+          IconButton.filled(onPressed: _send, icon: const Icon(Icons.send_rounded), style: IconButton.styleFrom(backgroundColor: _navy, foregroundColor: Colors.white)),
+        ])),
+      ]),
+    ))),
   );
 }

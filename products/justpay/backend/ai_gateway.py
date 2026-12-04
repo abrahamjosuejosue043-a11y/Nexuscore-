@@ -82,7 +82,7 @@ def _decode_images(images: list[str]) -> list[tuple[str, str]]:
         raise HTTPException(status_code=413, detail="O conjunto de imagens excede 6 MB.")
     return decoded
 
-async def _call_gemini(message: str, images: list[tuple[str, str]]) -> tuple[str, str]:
+async def _call_gemini(message: str, images: list[tuple[str, str]], max_output_tokens: int = 2048) -> tuple[str, str]:
     key = _secret("GEMINI_API_KEY")
     if not key:
         raise RuntimeError("Gemini indisponível")
@@ -92,7 +92,7 @@ async def _call_gemini(message: str, images: list[tuple[str, str]]) -> tuple[str
         parts.append({"inline_data": {"mime_type": mime, "data": encoded}})
     body = {
         "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {"maxOutputTokens": 2048, "temperature": 0.35},
+        "generationConfig": {"maxOutputTokens": max_output_tokens, "temperature": 0.35},
     }
     try:
         async with httpx.AsyncClient(timeout=45.0) as client:
@@ -121,7 +121,7 @@ async def _call_gemini(message: str, images: list[tuple[str, str]]) -> tuple[str
         raise RuntimeError("Resposta Gemini vazia")
     return answer, str(data.get("modelVersion") or model)
 
-async def _call_groq(message: str, images: list[tuple[str, str]]) -> tuple[str, str]:
+async def _call_groq(message: str, images: list[tuple[str, str]], max_output_tokens: int = 2048) -> tuple[str, str]:
     key = _secret("GROQ_API_KEY")
     if not key:
         raise RuntimeError("Groq indisponível")
@@ -137,7 +137,7 @@ async def _call_groq(message: str, images: list[tuple[str, str]]) -> tuple[str, 
     body = {
         "model": model,
         "messages": [{"role": "user", "content": content}],
-        "max_completion_tokens": 2048,
+        "max_completion_tokens": max_output_tokens,
         "temperature": 0.35,
     }
     try:
@@ -228,27 +228,75 @@ async def _verify_manager_owner(authorization: Optional[str]) -> str:
     return user_id
 
 
+def _clean_manager_answer(answer: str) -> str:
+    """Render model output as readable plain text for the native Flutter chat."""
+    cleaned = []
+    for raw_line in answer.splitlines():
+        line = raw_line.strip()
+        if not line or re.fullmatch(r"[-*_]{3,}", line):
+            if not line and cleaned and cleaned[-1] != "":
+                cleaned.append("")
+            continue
+        if re.fullmatch(r"\|?\s*[-:| ]{3,}\|?\s*", line):
+            continue
+        line = re.sub(r"^#{1,6}\s*", "", line)
+        line = line.replace("**", "").replace("__", "").replace("`", "")
+        if line.startswith("|") and "|" in line[1:]:
+            line = " • " + " — ".join(part.strip() for part in line.strip("|").split("|") if part.strip())
+        else:
+            line = line.replace("|", " — ")
+        cleaned.append(line)
+    return "\n".join(cleaned).strip()
+
+
 async def manager_copilot_reply(message: str, authorization: Optional[str]):
-    """Owner-only administrative copilot. It can advise but cannot execute mutations."""
+    """Owner-only administrative copilot with read-only access to verified aggregate KPIs."""
     user_id = await _verify_manager_owner(authorization)
     _enforce_rate_limit(f"manager:{user_id}")
+    token = authorization.split(" ", 1)[1].strip()
+    base = _secret("SUPABASE_URL").rstrip("/")
+    anon = _secret("SUPABASE_ANON_KEY")
+    metrics_context = "Nenhum indicador foi registrado ainda. Não invente valores."
+    try:
+        async with httpx.AsyncClient(timeout=6.0) as client:
+            response = await client.get(
+                f"{base}/rest/v1/manager_metric_snapshots",
+                params={
+                    "select": "metric_key,metric_label,metric_value,unit,period_start,period_end,source,status,notes,recorded_at",
+                    "order": "recorded_at.desc",
+                    "limit": "50",
+                },
+                headers={"apikey": anon, "Authorization": f"Bearer {token}"},
+            )
+        if response.status_code == 200:
+            rows = response.json()
+            if isinstance(rows, list) and rows:
+                metrics_context = "INDICADORES AGREGADOS VERIFICADOS DO BANCO (mais recentes primeiro):\n" + str(rows)
+            elif response.status_code == 200:
+                metrics_context = "O banco está conectado, mas ainda não há indicadores registrados."
+        else:
+            metrics_context = "Não foi possível consultar os indicadores agora; não apresente números."
+    except (httpx.HTTPError, ValueError, TypeError):
+        metrics_context = "A consulta aos indicadores está temporariamente indisponível; não apresente números."
+
     system_prompt = (
-        "Você é o JustPay Manager Copilot, um diretor de operações e consultor "
-        "administrativo de uma plataforma brasileira de tecnologia financeira e compras. "
-        "Responda em português brasileiro, com precisão, linguagem executiva e foco em "
-        "administração, produto, operações, segurança, orçamento, métricas e preparação "
-        "para lançamento. O JustPay ainda está em pré-lançamento: não invente usuários, "
-        "transações, receitas, preços, métricas ou eventos. Diferencie sempre dados reais, "
-        "estimativas, hipóteses e recomendações. Se não tiver acesso a um dado em tempo "
-        "real, diga isso claramente e indique a fonte que precisa ser conectada. "
-        "Você não executa alterações, pagamentos, deploys, concessões de acesso ou "
-        "operações destrutivas; apenas analisa e propõe um plano para aprovação humana. "
-        "Nunca solicite senhas, tokens, chaves privadas ou segredos. Para decisões de "
-        "investimento, deixe claro que não é consultor financeiro. "
-        "PRIVACIDADE: analise comportamento de compra somente como inteligência coletiva e estatística geral. Nunca solicite, consulte, infira, resuma ou revele compras de pessoa, conta ou família identificável; não reconstrua carrinhos, recibos ou rotinas individuais. Não use registros brutos de compra ou dados pessoais como contexto. Somente análises agregadas e protegidas poderão ser usadas quando uma camada estatística segura for conectada. Não contorne supressão de grupos pequenos por cruzamento de filtros. Se perguntarem sobre indivíduo, recuse e ofereça análise geral. "
-        "ESTADO DOS DADOS: esta chamada ainda não consulta tabelas, relatórios, métricas ou históricos do Supabase. Portanto, não afirme que leu dados reais ou estatísticas em tempo real. Explique que pode orientar e planejar com o contexto fornecido, mas a integração de dados administrativos ainda será implementada. Nunca invente números nem apresente projeções como resultados observados."
+        "Você é o JustPay Copilot, assessor administrativo experiente e parceiro de gestão do proprietário. "
+        "Fale em português brasileiro natural, simples, humano e profissional, como numa conversa objetiva. "
+        "Evite jargões; quando um termo técnico for necessário, explique em poucas palavras. "
+        "Comece respondendo diretamente ao que foi perguntado. Seja realista, prático e específico. "
+        "Use no máximo 5 tópicos curtos e, quando útil, termine com uma próxima ação clara. "
+        "Prefira 80 a 160 palavras; nunca ultrapasse 220 palavras, salvo pedido explícito de relatório. "
+        "Não use tabelas, títulos Markdown, negrito, cercas de código nem introduções longas. "
+        "Não repita a pergunta. Não faça listas enormes. "
+        "O JustPay está em pré-lançamento: nunca invente usuários, transações, receitas, custos ou resultados. "
+        "Diferencie dado observado, estimativa, meta e recomendação. Use apenas os indicadores fornecidos no contexto. "
+        "Se não houver indicadores, diga claramente que ainda não há registros e explique o próximo passo. "
+        "Você não executa alterações, pagamentos, deploys ou concessões de acesso; apenas analisa e recomenda. "
+        "Nunca solicite senhas, tokens ou chaves. Para decisões de investimento, diga que não é consultor financeiro. "
+        "PRIVACIDADE: use somente indicadores agregados. Nunca revele, infira ou reconstrua compras, cestas, recibos ou rotinas de pessoa, conta ou família identificável. "
+        "Não tente contornar a proteção de grupos pequenos por cruzamento de filtros."
     )
-    prompt = f"{system_prompt}\n\nSolicitação administrativa:\n{message}"
+    prompt = f"{system_prompt}\n\nCONTEXTO DE INDICADORES:\n{metrics_context}\n\nPERGUNTA DO PROPRIETÁRIO:\n{message.strip()}"
     primary = (_secret("JUSTPAY_AI_PRIMARY") or "gemini").lower()
     providers = [("gemini", _call_gemini), ("groq", _call_groq)]
     if primary == "groq":
@@ -259,10 +307,13 @@ async def manager_copilot_reply(message: str, authorization: Optional[str]):
     started = time.perf_counter()
     for name, call in configured:
         try:
-            answer, model = await call(prompt, [])
+            answer, model = await call(prompt, [], max_output_tokens=650)
             return {
-                "answer": answer, "provider": name, "model": model,
+                "answer": _clean_manager_answer(answer),
+                "provider": name,
+                "model": model,
                 "latency_ms": int((time.perf_counter() - started) * 1000),
+                "metrics_count": len(rows) if "rows" in locals() and isinstance(rows, list) else 0,
             }
         except Exception as exc:
             logger.warning("Falha no copiloto administrativo via %s (%s).", name, type(exc).__name__)

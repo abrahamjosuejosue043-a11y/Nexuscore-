@@ -40,6 +40,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from backend import storage
+from backend.ai_gateway import complete as gateway_complete
 from backend.image_generation import (
     ImageGenerationError, generate_image, image_generation_status,
 )
@@ -2161,7 +2162,11 @@ async def orquestrador(
                 )
         if imagens:
             prompt = build_visual_analysis_prompt(prompt, text)
-        answer, actual_model = await chamar_ia_principal(prompt, imagens)
+        gateway_result = await gateway_complete(
+            chamar_ia_principal, prompt, images=imagens, department=agent_type,
+            conversation_id=conversation_id,
+        )
+        answer, actual_model = gateway_result.answer, gateway_result.model
         provider_name, provider_origin, provider_fallback = classify_chat_provider(actual_model)
     except ProviderError as exc:
         logger.warning("%s indisponível: %s", exc.provider, exc.message)
@@ -2216,6 +2221,16 @@ def require_admin_token(token: Optional[str]) -> None:
         )
     if not token or not hmac.compare_digest(token, expected):
         raise HTTPException(status_code=401, detail="Acesso administrativo não autorizado.")
+
+
+@app.get("/api/admin/ai-usage")
+async def admin_ai_usage(
+    limit: int = 200,
+    x_admin_token: Optional[str] = Header(default=None),
+):
+    """Métricas operacionais do gateway, sem prompts, respostas ou segredos."""
+    require_admin_token(x_admin_token)
+    return storage.ai_usage_summary(limit=limit)
 
 
 # Sessões administrativas: o token original nunca é armazenado no navegador.

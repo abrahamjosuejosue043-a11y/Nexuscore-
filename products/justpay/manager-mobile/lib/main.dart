@@ -297,7 +297,7 @@ class _MetricsPageState extends State<_MetricsPage> {
     final formatted = number == number.roundToDouble()
         ? number.toStringAsFixed(0)
         : number.toStringAsFixed(2);
-    if (unit == 'brl') return 'R$ $formatted';
+    if (unit == 'brl') return 'R\$ $formatted';
     if (unit == 'percent') return '$formatted%';
     return unit == 'count' ? formatted : '$formatted $unit';
   }

@@ -15,15 +15,33 @@ services:
         sync: false
       - key: SUPABASE_ANON_KEY
         sync: false
+      # Reuse the existing Nexuscore-managed provider secrets without exposing
+      # or copying their values into GitHub. The source service is already in
+      # this Render workspace and is intentionally not modified by this Blueprint.
       - key: GEMINI_API_KEY
-        sync: false
+        fromService:
+          name: Nexuscore--1
+          type: web
+          envVarKey: GEMINI_API_KEY
       - key: GROQ_API_KEY
-        sync: false
+        fromService:
+          name: Nexuscore--1
+          type: web
+          envVarKey: GROQ_API_KEY
+      - key: GEMINI_CHAT_MODEL
+        fromService:
+          name: Nexuscore--1
+          type: web
+          envVarKey: GEMINI_CHAT_MODEL
+      - key: GROQ_MODEL
+        fromService:
+          name: Nexuscore--1
+          type: web
+          envVarKey: GROQ_MODEL
+      - key: GROQ_VISION_MODEL
+        fromService:
+          name: Nexuscore--1
+          type: web
+          envVarKey: GROQ_VISION_MODEL
       - key: JUSTPAY_AI_PRIMARY
         value: gemini
-      - key: GEMINI_CHAT_MODEL
-        value: gemini-2.5-flash
-      - key: GROQ_MODEL
-        value: openai/gpt-oss-120b
-      - key: GROQ_VISION_MODEL
-        value: qwen/qwen3.8-27b

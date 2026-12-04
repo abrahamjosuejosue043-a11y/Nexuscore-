@@ -165,8 +165,36 @@ class _ManagerAccessPageState extends State<_ManagerAccessPage> {
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) return const Scaffold(body: Center(child: CircularProgressIndicator()));
       if (snapshot.hasError || snapshot.data == null) {
-        Supabase.instance.client.auth.signOut();
-        return const _LoginPage();
+        final message = snapshot.hasError
+          ? 'O login foi aceito, mas não foi possível consultar as permissões no banco. Verifique a conexão e as políticas RLS.'
+          : 'O login foi aceito, mas esta conta ainda não possui uma autorização ativa no JustPay Manager. O proprietário precisa ser cadastrado em manager_memberships.';
+        return Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 430),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.admin_panel_settings_outlined, size: 54, color: _blue),
+                      const SizedBox(height: 18),
+                      const Text('Acesso não autorizado', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: _navy)),
+                      const SizedBox(height: 12),
+                      Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54, height: 1.4)),
+                      const SizedBox(height: 22),
+                      FilledButton(
+                        onPressed: () async { await Supabase.instance.client.auth.signOut(); },
+                        child: const Text('Voltar ao login'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
       }
       final role = snapshot.data!['role'] as String;
       return Scaffold(

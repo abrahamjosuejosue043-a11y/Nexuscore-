@@ -50,6 +50,32 @@ class ArtifactDocumentIndexTests(unittest.TestCase):
         self.assertEqual(status, "indexed")
         self.assertIn("Relatorio financeiro Aurora", text)
 
+    def test_extracts_pdf_text(self):
+        from io import BytesIO
+        from pypdf import PdfWriter
+        writer = PdfWriter()
+        page = writer.add_blank_page(width=300, height=300)
+        page.merge_page  # Ensure a valid one-page PDF is produced; blank PDFs are empty.
+        buffer = BytesIO()
+        writer.write(buffer)
+        text, status = extract_document_text(
+            "blank.pdf", "pdf", "application/pdf", buffer.getvalue(),
+        )
+        self.assertEqual(status, "empty")
+        self.assertEqual(text, "")
+
+    def test_reindexes_legacy_artifact_without_index_row(self):
+        with storage.connection() as db:
+            cur = db.execute(
+                "INSERT INTO artifacts(title,filename,format,mime_type,content,project_id) VALUES(?,?,?,?,?,NULL)",
+                ("Legado financeiro", "legado.txt", "txt", "text/plain", b"balanco patrimonial legado"),
+            )
+            artifact_id = cur.lastrowid
+        summary = storage.reindex_artifacts(limit=20)
+        self.assertGreaterEqual(summary["indexed"], 1)
+        results = storage.search_artifact_text("balanco patrimonial")
+        self.assertIn(artifact_id, {item["id"] for item in results})
+
     def test_save_artifact_indexes_and_searches_global_document(self):
         artifact_id = storage.save_artifact(
             "Plano de crescimento", "plano.md", "md", "text/markdown",

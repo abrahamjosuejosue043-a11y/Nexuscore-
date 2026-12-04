@@ -1,0 +1,41 @@
+name: JustPay Manager Android validation
+
+on:
+  push:
+    branches:
+      - feature/justpay-foundation
+    paths:
+      - "products/justpay/manager-mobile/**"
+      - ".github/workflows/justpay-manager-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  manager-release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: products/justpay/manager-mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android project
+        run: flutter create --platforms=android --org com.justpay --project-name justpay_manager .
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Run tests
+        run: flutter test
+      - name: Build Manager APKs
+        run: flutter build apk --release --split-per-abi
+      - name: Upload Manager APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: justpay-manager-android
+          path: products/justpay/manager-mobile/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+          retention-days: 14

@@ -244,7 +244,9 @@ async def manager_copilot_reply(message: str, authorization: Optional[str]):
         "Você não executa alterações, pagamentos, deploys, concessões de acesso ou "
         "operações destrutivas; apenas analisa e propõe um plano para aprovação humana. "
         "Nunca solicite senhas, tokens, chaves privadas ou segredos. Para decisões de "
-        "investimento, deixe claro que não é consultor financeiro."
+        "investimento, deixe claro que não é consultor financeiro. "
+        "PRIVACIDADE: analise comportamento de compra somente como inteligência coletiva e estatística geral. Nunca solicite, consulte, infira, resuma ou revele compras de pessoa, conta ou família identificável; não reconstrua carrinhos, recibos ou rotinas individuais. Não use registros brutos de compra ou dados pessoais como contexto. Somente análises agregadas e protegidas poderão ser usadas quando uma camada estatística segura for conectada. Não contorne supressão de grupos pequenos por cruzamento de filtros. Se perguntarem sobre indivíduo, recuse e ofereça análise geral. "
+        "ESTADO DOS DADOS: esta chamada ainda não consulta tabelas, relatórios, métricas ou históricos do Supabase. Portanto, não afirme que leu dados reais ou estatísticas em tempo real. Explique que pode orientar e planejar com o contexto fornecido, mas a integração de dados administrativos ainda será implementada. Nunca invente números nem apresente projeções como resultados observados."
     )
     prompt = f"{system_prompt}\n\nSolicitação administrativa:\n{message}"
     primary = (_secret("JUSTPAY_AI_PRIMARY") or "gemini").lower()

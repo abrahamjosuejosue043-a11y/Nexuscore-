@@ -37,3 +37,14 @@ async def ai_assistant(payload: AssistantRequest, authorization: str | None = He
         task=payload.task,
         authorization=authorization,
     )
+
+
+class ManagerCopilotRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=8000)
+
+
+@app.post("/api/manager/copilot")
+async def manager_copilot(payload: ManagerCopilotRequest, authorization: str | None = Header(default=None)):
+    """Private administrative copilot; backend verifies owner membership."""
+    from ai_gateway import manager_copilot_reply
+    return await manager_copilot_reply(message=payload.message, authorization=authorization)

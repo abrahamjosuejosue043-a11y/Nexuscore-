@@ -32,7 +32,7 @@ class AdminDiagnosticTests(unittest.IsolatedAsyncioTestCase):
     async def test_service_worker_uses_new_shell_cache_epoch(self):
         response = await main.service_worker()
         script = response.body.decode("utf-8")
-        self.assertIn("nexuscore-shell-v3", script)
+        self.assertIn("nexuscore-shell-v4", script)
         self.assertIn('cache: "reload"', script)
 
 

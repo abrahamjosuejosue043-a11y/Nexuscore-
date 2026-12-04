@@ -3361,6 +3361,6 @@ $("refresh-dashboard").addEventListener("click",loadDashboard);
 let installPrompt=null;
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPrompt=event;$("install-banner").classList.add("show");});
 $("install-app").addEventListener("click",async()=>{if(!installPrompt){alert("No Chrome, abra o menu ⋮ e escolha Instalar aplicativo ou Adicionar à tela inicial.");return;}installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;$("install-banner").classList.remove("show");});
-if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(()=>{}));}
+if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js?v=4").catch(()=>{}));}
 </script>
 </body></html>

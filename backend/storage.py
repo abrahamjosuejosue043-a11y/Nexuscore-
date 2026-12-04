@@ -1598,8 +1598,14 @@ def search_artifact_text(query, project_id=None, candidate_limit=100):
 
 def artifacts(limit=50):
     with connection() as db:
-        rows = db.execute("SELECT id,title,filename,format,mime_type,length(content) AS size,created_at FROM artifacts ORDER BY id DESC LIMIT ?",
-                          (max(1, min(int(limit), 200)),)).fetchall()
+        rows = db.execute(
+            """SELECT a.id,a.title,a.filename,a.format,a.mime_type,
+                      length(a.content) AS size,a.project_id,a.created_at,
+                      i.extraction_status,i.indexed_at
+               FROM artifacts a LEFT JOIN artifact_text_index i ON i.artifact_id=a.id
+               ORDER BY a.id DESC LIMIT ?""",
+            (max(1, min(int(limit), 200)),),
+        ).fetchall()
     return [dict(row) for row in rows]
 
 

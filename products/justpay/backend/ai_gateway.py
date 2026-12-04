@@ -198,3 +198,70 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
             logger.warning("Falha no provedor %s (%s); avaliando fallback.", name, type(exc).__name__)
     logger.error("Todos os provedores de IA falharam (%s).", type(last_error).__name__ if last_error else "unknown")
     raise HTTPException(status_code=503, detail="A IA está temporariamente indisponível. Tente novamente.")
+
+
+async def _verify_manager_owner(authorization: Optional[str]) -> str:
+    """Validate the Supabase session and active Manager membership via RLS."""
+    user_id = await _verify_supabase_user(authorization)
+    token = authorization.split(" ", 1)[1].strip()  # validated above
+    base = _secret("SUPABASE_URL").rstrip("/")
+    anon = _secret("SUPABASE_ANON_KEY")
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            response = await client.get(
+                f"{base}/rest/v1/manager_memberships",
+                params={"select": "role,active", "auth_user_id": f"eq.{user_id}", "active": "eq.true"},
+                headers={"apikey": anon, "Authorization": f"Bearer {token}"},
+            )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Não foi possível validar as permissões administrativas.") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=503, detail="Falha ao consultar a autorização administrativa.")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="Resposta inválida ao validar permissões.") from exc
+    if not isinstance(rows, list) or not any(
+        row.get("active") is True and row.get("role") == "owner" for row in rows
+    ):
+        raise HTTPException(status_code=403, detail="Acesso restrito a proprietários ativos do JustPay Manager.")
+    return user_id
+
+
+async def manager_copilot_reply(message: str, authorization: Optional[str]):
+    """Owner-only administrative copilot. It can advise but cannot execute mutations."""
+    user_id = await _verify_manager_owner(authorization)
+    _enforce_rate_limit(f"manager:{user_id}")
+    system_prompt = (
+        "Você é o JustPay Manager Copilot, um diretor de operações e consultor "
+        "administrativo de uma plataforma brasileira de tecnologia financeira e compras. "
+        "Responda em português brasileiro, com precisão, linguagem executiva e foco em "
+        "administração, produto, operações, segurança, orçamento, métricas e preparação "
+        "para lançamento. O JustPay ainda está em pré-lançamento: não invente usuários, "
+        "transações, receitas, preços, métricas ou eventos. Diferencie sempre dados reais, "
+        "estimativas, hipóteses e recomendações. Se não tiver acesso a um dado em tempo "
+        "real, diga isso claramente e indique a fonte que precisa ser conectada. "
+        "Você não executa alterações, pagamentos, deploys, concessões de acesso ou "
+        "operações destrutivas; apenas analisa e propõe um plano para aprovação humana. "
+        "Nunca solicite senhas, tokens, chaves privadas ou segredos. Para decisões de "
+        "investimento, deixe claro que não é consultor financeiro."
+    )
+    prompt = f"{system_prompt}\n\nSolicitação administrativa:\n{message}"
+    primary = (_secret("JUSTPAY_AI_PRIMARY") or "gemini").lower()
+    providers = [("gemini", _call_gemini), ("groq", _call_groq)]
+    if primary == "groq":
+        providers.reverse()
+    configured = [(name, fn) for name, fn in providers if _secret("GROQ_API_KEY" if name == "groq" else "GEMINI_API_KEY")]
+    if not configured:
+        raise HTTPException(status_code=503, detail="Configure Gemini ou Groq nas variáveis privadas do Render.")
+    started = time.perf_counter()
+    for name, call in configured:
+        try:
+            answer, model = await call(prompt, [])
+            return {
+                "answer": answer, "provider": name, "model": model,
+                "latency_ms": int((time.perf_counter() - started) * 1000),
+            }
+        except Exception as exc:
+            logger.warning("Falha no copiloto administrativo via %s (%s).", name, type(exc).__name__)
+    raise HTTPException(status_code=503, detail="Copiloto temporariamente indisponível. Tente novamente.")

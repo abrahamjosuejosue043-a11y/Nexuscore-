@@ -216,7 +216,7 @@ class _ManagerAccessPageState extends State<_ManagerAccessPage> {
           const SizedBox(height: 20),
           const Text('Módulos administrativos', style: TextStyle(fontSize: 19, color: _navy, fontWeight: FontWeight.w800)),
           const SizedBox(height: 12),
-          _ModuleTile(Icons.insights_rounded, 'Visão geral', 'Indicadores operacionais e preparação para lançamento.', onTap: () => _openModule(context, 'Visão geral', Icons.insights_rounded)),
+          _ModuleTile(Icons.insights_rounded, 'Visão geral', 'Indicadores operacionais e preparação para lançamento.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _MetricsPage()))),
           _ModuleTile(Icons.people_alt_outlined, 'Usuários', 'Contas consumidoras após o lançamento.', onTap: () => _openModule(context, 'Usuários', Icons.people_alt_outlined)),
           _ModuleTile(Icons.price_check_rounded, 'Catálogo e preços', 'Produtos, lojas e observações de preços.', onTap: () => _openModule(context, 'Catálogo e preços', Icons.price_check_rounded)),
           _ModuleTile(Icons.assessment_outlined, 'Relatórios', 'Estatísticas coletivas, análises e PDF.', onTap: () => _openModule(context, 'Relatórios', Icons.assessment_outlined)),
@@ -259,6 +259,119 @@ class _ModuleTile extends StatelessWidget {
   );
 }
 
+
+class _MetricsPage extends StatefulWidget {
+  const _MetricsPage({super.key});
+  @override
+  State<_MetricsPage> createState() => _MetricsPageState();
+}
+
+class _MetricsPageState extends State<_MetricsPage> {
+  late Future<List<dynamic>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _loadMetrics();
+  }
+
+  Future<List<dynamic>> _loadMetrics() async {
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) throw Exception('Sua sessão expirou. Entre novamente.');
+    final response = await http.get(
+      Uri.parse('$_apiBaseUrl/api/manager/metrics'),
+      headers: {'Authorization': 'Bearer ${session.accessToken}'},
+    ).timeout(const Duration(seconds: 15));
+    final data = jsonDecode(response.body);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final detail = data is Map ? (data['detail'] ?? 'Não foi possível carregar os indicadores.') : 'Não foi possível carregar os indicadores.';
+      throw Exception(detail.toString());
+    }
+    if (data is! Map || data['metrics'] is! List) throw Exception('Resposta inválida dos indicadores.');
+    return data['metrics'] as List<dynamic>;
+  }
+
+  String _formatValue(dynamic value, String unit) {
+    final number = double.tryParse(value.toString());
+    if (number == null) return value.toString();
+    final formatted = number == number.roundToDouble()
+        ? number.toStringAsFixed(0)
+        : number.toStringAsFixed(2);
+    if (unit == 'brl') return 'R$ $formatted';
+    if (unit == 'percent') return '$formatted%';
+    return unit == 'count' ? formatted : '$formatted $unit';
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Visão geral', style: TextStyle(fontWeight: FontWeight.w800)),
+      actions: [IconButton(
+        tooltip: 'Atualizar indicadores',
+        onPressed: () => setState(() => _future = _loadMetrics()),
+        icon: const Icon(Icons.refresh_rounded),
+      )],
+    ),
+    body: FutureBuilder<List<dynamic>>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return Center(child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.cloud_off_rounded, size: 42, color: _blue),
+              const SizedBox(height: 12),
+              const Text('Não foi possível carregar os indicadores.', style: TextStyle(fontWeight: FontWeight.w800, color: _navy)),
+              const SizedBox(height: 8),
+              Text(snapshot.error.toString(), textAlign: TextAlign.center),
+              const SizedBox(height: 14),
+              FilledButton(onPressed: () => setState(() => _future = _loadMetrics()), child: const Text('Tentar novamente')),
+            ]),
+          ));
+        }
+        final metrics = snapshot.data ?? [];
+        if (metrics.isEmpty) {
+          return ListView(padding: const EdgeInsets.all(22), children: const [
+            Card(elevation: 0, child: Padding(
+              padding: EdgeInsets.all(22),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(Icons.insights_rounded, size: 38, color: _blue),
+                SizedBox(height: 14),
+                Text('Painel conectado', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: _navy)),
+                SizedBox(height: 8),
+                Text('Ainda não há indicadores registrados. Como o JustPay está em pré-lançamento, vamos começar acompanhando infraestrutura, segurança, custos e testes. Nenhum número comercial será estimado como se fosse resultado real.'),
+              ]),
+            )),
+          ]);
+        }
+        return ListView(padding: const EdgeInsets.all(16), children: [
+          const Text('Indicadores registrados', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _navy)),
+          const SizedBox(height: 5),
+          Text('${metrics.length} registros · dados protegidos do Manager', style: const TextStyle(color: Colors.black54)),
+          const SizedBox(height: 12),
+          ...metrics.map((item) {
+            final metric = item as Map;
+            final status = (metric['status'] ?? 'observed').toString();
+            final statusLabel = status == 'observed' ? 'Observado' : status == 'estimated' ? 'Estimativa' : 'Meta';
+            return Card(
+              elevation: 0,
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                title: Text((metric['metric_label'] ?? metric['metric_key'] ?? 'Indicador').toString(), style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Text('${metric['period_start'] ?? 'Sem início'} a ${metric['period_end'] ?? 'Sem fim'} · $statusLabel\nFonte: ${metric['source'] ?? 'Não informada'}'),
+                isThreeLine: true,
+                trailing: Text(_formatValue(metric['metric_value'], (metric['unit'] ?? 'count').toString()), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _blue)),
+              ),
+            );
+          }),
+        ]);
+      },
+    ),
+  );
+}
 
 class _ModulePage extends StatelessWidget {
   final String title;

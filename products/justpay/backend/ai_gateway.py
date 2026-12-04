@@ -257,6 +257,7 @@ async def manager_copilot_reply(message: str, authorization: Optional[str]):
     base = _secret("SUPABASE_URL").rstrip("/")
     anon = _secret("SUPABASE_ANON_KEY")
     metrics_context = "Nenhum indicador foi registrado ainda. Não invente valores."
+    rows = []
     try:
         async with httpx.AsyncClient(timeout=6.0) as client:
             response = await client.get(
@@ -272,7 +273,7 @@ async def manager_copilot_reply(message: str, authorization: Optional[str]):
             rows = response.json()
             if isinstance(rows, list) and rows:
                 metrics_context = "INDICADORES AGREGADOS VERIFICADOS DO BANCO (mais recentes primeiro):\n" + str(rows)
-            elif response.status_code == 200:
+            else:
                 metrics_context = "O banco está conectado, mas ainda não há indicadores registrados."
         else:
             metrics_context = "Não foi possível consultar os indicadores agora; não apresente números."

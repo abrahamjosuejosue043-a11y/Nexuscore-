@@ -91,7 +91,7 @@ class ArtifactDocumentIndexTests(unittest.TestCase):
         project_b = storage.save_project("Projeto B", "Documento interno B.")
         artifact_id = storage.save_artifact(
             "Estratégia confidencial Aurora", "estrategia.md", "md", "text/markdown",
-            b"Estratégia Aurora reservada ao Projeto A.",
+            "Estratégia Aurora reservada ao Projeto A.".encode("utf-8"),
             project_id=project_a,
         )
         a_results = storage.search_artifact_text(

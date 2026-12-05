@@ -315,6 +315,12 @@ async def manager_copilot_reply(message: str, authorization: Optional[str]):
     """Owner-only administrative copilot with read-only access to verified aggregate KPIs."""
     user_id = await _verify_manager_owner(authorization)
     _enforce_rate_limit(f"manager:{user_id}")
+    normalized_message = re.sub(r"[^a-zà-ÿ0-9 ]", " ", message.lower()).strip()
+    if normalized_message in {"oi", "ola", "olá", "bom dia", "boa tarde", "boa noite", "tudo bem", "ola tudo bem", "olá tudo bem"}:
+        return {
+            "answer": "Olá! Estou aqui. Pode me dizer o que você quer analisar ou organizar no JustPay.",
+            "provider": "local", "model": "greeting", "latency_ms": 0, "metrics_count": 0,
+        }
     token = authorization.split(" ", 1)[1].strip()
     base = _secret("SUPABASE_URL").rstrip("/")
     anon = _secret("SUPABASE_ANON_KEY")
@@ -346,11 +352,11 @@ async def manager_copilot_reply(message: str, authorization: Optional[str]):
         "Você é o JustPay Copilot, assessor administrativo experiente e parceiro de gestão do proprietário. "
         "Fale em português brasileiro natural, simples, humano e profissional, como numa conversa objetiva. "
         "Evite jargões; quando um termo técnico for necessário, explique em poucas palavras. "
-        "Comece respondendo diretamente ao que foi perguntado. Seja realista, prático e específico. "
+        "Comece respondendo diretamente. Em perguntas simples, use uma ou duas frases. Só detalhe quando a pergunta exigir. Seja realista, prático e específico. "
         "Use no máximo 5 tópicos curtos e, quando útil, termine com uma próxima ação clara. "
-        "Prefira 80 a 160 palavras; nunca ultrapasse 220 palavras, salvo pedido explícito de relatório. "
+        "Prefira 40 a 90 palavras; nunca ultrapasse 140 palavras, salvo pedido explícito de relatório. "
         "Não use tabelas, títulos Markdown, negrito, cercas de código nem introduções longas. "
-        "Não repita a pergunta. Não faça listas enormes. "
+        "Não transforme cumprimentos ou perguntas simples em relatórios. Não ofereça funcionalidades inexistentes. Não repita a pergunta. Não faça listas enormes. "
         "O JustPay está em pré-lançamento: nunca invente usuários, transações, receitas, custos ou resultados. "
         "Diferencie dado observado, estimativa, meta e recomendação. Use apenas os indicadores fornecidos no contexto. "
         "Se não houver indicadores, diga claramente que ainda não há registros e explique o próximo passo. "
@@ -371,7 +377,7 @@ async def manager_copilot_reply(message: str, authorization: Optional[str]):
     started = time.perf_counter()
     for name, call in configured:
         try:
-            answer, model = await call(prompt, [], max_output_tokens=500, timeout_seconds=20.0)
+            answer, model = await call(prompt, [], max_output_tokens=320, timeout_seconds=12.0)
             return {
                 "answer": _clean_manager_answer(answer),
                 "provider": name,

@@ -221,6 +221,7 @@ class _ManagerAccessPageState extends State<_ManagerAccessPage> {
           _ModuleTile(Icons.insights_rounded, 'Visão geral', 'Indicadores operacionais e preparação para lançamento.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _MetricsPage()))),
           _ModuleTile(Icons.people_alt_outlined, 'Usuários', 'Contas consumidoras após o lançamento.', onTap: () => _openModule(context, 'Usuários', Icons.people_alt_outlined)),
           _ModuleTile(Icons.price_check_rounded, 'Catálogo e preços', 'Produtos, lojas e observações de preços.', onTap: () => _openModule(context, 'Catálogo e preços', Icons.price_check_rounded)),
+          if (role == 'owner') _ModuleTile(Icons.store_mall_directory_outlined, 'Supermercados e cobertura', 'Cadastro, localização e verificação das lojas participantes.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _StoresPage()))),
           _ModuleTile(Icons.assessment_outlined, 'Relatórios', 'Indicadores financeiros e inteligência comercial em PDF.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _ReportsPage()))),
           _ModuleTile(Icons.account_balance_wallet_outlined, 'Financeiro', 'Receitas e despesas confirmadas.', onTap: () => _openModule(context, 'Financeiro', Icons.account_balance_wallet_outlined)),
           _ModuleTile(Icons.storefront_outlined, 'Parceiros comerciais', 'Prospecção, contatos e relacionamento comercial.', onTap: () => _openModule(context, 'Parceiros comerciais', Icons.storefront_outlined)),
@@ -847,6 +848,152 @@ class _ReportsPageState extends State<_ReportsPage> {
             ),
           const SizedBox(height: 20),
           const Text('Metodologia: somente compras validadas e consentimentos vigentes. Grupos com menos de 10 consumidores distintos são ocultados. Os preços refletem registros recebidos e não garantem cotação em tempo real.', style: TextStyle(fontSize: 11, color: Colors.black54)),
+        ]),
+  );
+}
+
+
+
+class _StoresPage extends StatefulWidget {
+  const _StoresPage({super.key});
+  @override
+  State<_StoresPage> createState() => _StoresPageState();
+}
+
+class _StoresPageState extends State<_StoresPage> {
+  bool _loading = true;
+  String? _error;
+  List<Map<String, dynamic>> _stores = [];
+
+  @override
+  void initState() { super.initState(); _load(); }
+
+  Future<void> _load() async {
+    setState(() { _loading = true; _error = null; });
+    try {
+      final rows = await Supabase.instance.client.from('justpay_stores')
+        .select('id,name,brand,address,city,state,latitude,longitude,verification_status,active,created_at')
+        .order('created_at', ascending: false).limit(500);
+      if (mounted) setState(() => _stores = (rows as List).map((e) => Map<String, dynamic>.from(e as Map)).toList());
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _addStore() async {
+    final keys = ['name','brand','address','city','state','latitude','longitude'];
+    final controllers = {for (final key in keys) key: TextEditingController()};
+    final labels = ['Nome do supermercado','Bandeira / marca','Endereço','Cidade','Estado (UF)','Latitude (opcional)','Longitude (opcional)'];
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Cadastrar supermercado'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 0; i < keys.length; i++)
+          Padding(padding: const EdgeInsets.only(bottom: 8), child: TextField(
+            controller: controllers[keys[i]],
+            keyboardType: i >= 5 ? const TextInputType.numberWithOptions(decimal: true, signed: true) : TextInputType.text,
+            decoration: InputDecoration(labelText: labels[i]),
+          )),
+        const Text('A loja será cadastrada como pendente e não aparecerá no mapa dos consumidores até ser verificada.', style: TextStyle(fontSize: 12, color: Colors.black54)),
+      ])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Salvar')),
+      ],
+    ));
+    if (ok != true) { for (final c in controllers.values) { c.dispose(); } return; }
+    final name = controllers['name']!.text.trim();
+    if (name.length < 2) {
+      for (final c in controllers.values) { c.dispose(); }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Informe o nome do supermercado.')));
+      return;
+    }
+    final payload = <String, dynamic>{
+      'name': name, 'brand': controllers['brand']!.text.trim(),
+      'address': controllers['address']!.text.trim(), 'city': controllers['city']!.text.trim(),
+      'state': controllers['state']!.text.trim().toUpperCase(), 'verification_status': 'pending',
+      'created_by': Supabase.instance.client.auth.currentUser!.id,
+    };
+    for (final key in ['latitude','longitude']) {
+      final value = controllers[key]!.text.trim();
+      if (value.isNotEmpty) {
+        final parsed = double.tryParse(value.replaceAll(',', '.'));
+        if (parsed == null || (key == 'latitude' && (parsed < -90 || parsed > 90)) || (key == 'longitude' && (parsed < -180 || parsed > 180))) {
+          for (final c in controllers.values) { c.dispose(); }
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$key inválida.')));
+          return;
+        }
+        payload[key] = parsed;
+      }
+    }
+    try {
+      final inserted = await Supabase.instance.client.from('justpay_stores').insert(payload).select('id').single();
+      final user = Supabase.instance.client.auth.currentUser!;
+      await Supabase.instance.client.from('manager_audit_logs').insert({
+        'actor_id': user.id, 'action': 'create', 'module': 'Supermercados',
+        'record_id': inserted['id'].toString(), 'summary': 'Supermercado cadastrado como pendente: $name',
+      });
+      await _load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao cadastrar: $e')));
+    } finally {
+      for (final c in controllers.values) { c.dispose(); }
+    }
+  }
+
+  Future<void> _verify(Map<String, dynamic> store, String status) async {
+    try {
+      final id = store['id'].toString();
+      await Supabase.instance.client.from('justpay_stores').update({
+        'verification_status': status, 'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', id);
+      final user = Supabase.instance.client.auth.currentUser!;
+      await Supabase.instance.client.from('manager_audit_logs').insert({
+        'actor_id': user.id, 'action': 'store_$status', 'module': 'Supermercados',
+        'record_id': id, 'summary': 'Status da loja  alterado para $status.',
+      });
+      await _load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao atualizar a loja: $e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Supermercados e cobertura', style: TextStyle(fontWeight: FontWeight.w800)),
+      actions: [IconButton(onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh_rounded))]),
+    floatingActionButton: FloatingActionButton.extended(onPressed: _loading ? null : _addStore,
+      icon: const Icon(Icons.add_business_rounded), label: const Text('Cadastrar loja')),
+    body: _loading ? const Center(child: CircularProgressIndicator())
+      : _error != null ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            const Text('Não foi possível carregar os supermercados.'),
+            Text(_error!, textAlign: TextAlign.center),
+            FilledButton(onPressed: _load, child: const Text('Tentar novamente')),
+          ],
+        )))
+      : _stores.isEmpty ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Nenhum supermercado cadastrado. Adicione uma loja para começar a construir a cobertura do mapa.', textAlign: TextAlign.center)))
+      : ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 90), children: [
+          Card(elevation: 0, child: Padding(padding: const EdgeInsets.all(15), child: Text(
+            '${_stores.length} lojas cadastradas · ${_stores.where((s) => s['verification_status'] == 'verified' && s['active'] == true).length} verificadas e ativas',
+            style: const TextStyle(fontWeight: FontWeight.w700, color: _navy),
+          ))),
+          for (final store in _stores)
+            Card(elevation: 0, child: Padding(padding: const EdgeInsets.all(13), child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text((store['name'] ?? '').toString(), style: const TextStyle(fontWeight: FontWeight.w800, color: _navy)),
+                Text('${store['brand'] ?? ''} · ${store['city'] ?? ''}/${store['state'] ?? ''}'),
+                Text((store['address'] ?? 'Endereço não informado').toString(), style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                Text('GPS: ${store['latitude'] ?? '—'}, ${store['longitude'] ?? '—'} · Status: ${store['verification_status'] ?? 'pending'}',
+                  style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                if (store['verification_status'] != 'verified')
+                  Align(alignment: Alignment.centerRight, child: TextButton.icon(
+                    onPressed: () => _verify(store, 'verified'),
+                    icon: const Icon(Icons.verified_outlined), label: const Text('Verificar loja'),
+                  )),
+              ],
+            ))),
         ]),
   );
 }

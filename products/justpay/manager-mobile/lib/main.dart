@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _navy = Color(0xFF102B43);
@@ -219,7 +221,7 @@ class _ManagerAccessPageState extends State<_ManagerAccessPage> {
           _ModuleTile(Icons.insights_rounded, 'Visão geral', 'Indicadores operacionais e preparação para lançamento.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _MetricsPage()))),
           _ModuleTile(Icons.people_alt_outlined, 'Usuários', 'Contas consumidoras após o lançamento.', onTap: () => _openModule(context, 'Usuários', Icons.people_alt_outlined)),
           _ModuleTile(Icons.price_check_rounded, 'Catálogo e preços', 'Produtos, lojas e observações de preços.', onTap: () => _openModule(context, 'Catálogo e preços', Icons.price_check_rounded)),
-          _ModuleTile(Icons.assessment_outlined, 'Relatórios', 'Estatísticas coletivas, análises e PDF.', onTap: () => _openModule(context, 'Relatórios', Icons.assessment_outlined)),
+          _ModuleTile(Icons.assessment_outlined, 'Relatórios', 'Indicadores financeiros e inteligência comercial em PDF.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _ReportsPage()))),
           _ModuleTile(Icons.account_balance_wallet_outlined, 'Financeiro', 'Receitas e despesas confirmadas.', onTap: () => _openModule(context, 'Financeiro', Icons.account_balance_wallet_outlined)),
           _ModuleTile(Icons.storefront_outlined, 'Parceiros comerciais', 'Prospecção, contatos e relacionamento comercial.', onTap: () => _openModule(context, 'Parceiros comerciais', Icons.storefront_outlined)),
           if (role == 'owner') _ModuleTile(Icons.groups_2_outlined, 'Equipe e permissões', 'Convites e gestão de acessos administrativos.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _TeamPage()))),
@@ -676,3 +678,176 @@ class _CopilotPageState extends State<_CopilotPage> {
     ))),
   );
 }
+
+
+class _ReportsPage extends StatefulWidget {
+  const _ReportsPage({super.key});
+  @override
+  State<_ReportsPage> createState() => _ReportsPageState();
+}
+
+class _ReportsPageState extends State<_ReportsPage> {
+  bool _loading = true;
+  bool _exporting = false;
+  String? _error;
+  Map<String, dynamic> _intelligence = {};
+  List<Map<String, dynamic>> _financial = [];
+
+  @override
+  void initState() { super.initState(); _load(); }
+
+  Future<void> _load() async {
+    setState(() { _loading = true; _error = null; });
+    try {
+      final session = Supabase.instance.client.auth.currentSession;
+      if (session == null) throw Exception('Sua sessão expirou. Entre novamente.');
+      final response = await http.get(
+        Uri.parse('$_apiBaseUrl/api/manager/intelligence'),
+        headers: {'Authorization': 'Bearer ${session.accessToken}'},
+      ).timeout(const Duration(seconds: 25));
+      final data = jsonDecode(response.body);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(data is Map ? (data['detail'] ?? 'Falha ao carregar inteligência comercial.') : 'Falha ao carregar inteligência comercial.');
+      }
+      if (data is! Map) throw Exception('Resposta inválida do painel comercial.');
+      final finance = await Supabase.instance.client.from('manager_financial_entries')
+        .select('entry_type,amount,category,description,occurred_on')
+        .order('occurred_on', ascending: false).limit(500);
+      if (mounted) setState(() {
+        _intelligence = Map<String, dynamic>.from(data);
+        _financial = (finance as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  double _sum(String kind) => _financial.where((r) => r['entry_type'] == kind)
+    .fold<double>(0, (total, row) => total + ((row['amount'] as num?)?.toDouble() ?? 0));
+
+  String _money(dynamic value) => 'R$ ${(value is num ? value.toDouble() : double.tryParse(value.toString()) ?? 0).toStringAsFixed(2)}';
+
+  Future<void> _exportPdf() async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      final doc = pw.Document();
+      final stores = (_intelligence['stores'] as List? ?? []).whereType<Map>().toList();
+      final products = (_intelligence['products'] as List? ?? []).whereType<Map>().toList();
+      final generatedAt = DateTime.now().toLocal();
+      doc.addPage(pw.MultiPage(
+        build: (context) => [
+          pw.Text('JustPay Manager', style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 4),
+          pw.Text('Relatório financeiro e inteligência comercial'),
+          pw.Text('Gerado em: ${generatedAt.day.toString().padLeft(2, '0')}/${generatedAt.month.toString().padLeft(2, '0')}/${generatedAt.year}'),
+          pw.SizedBox(height: 18),
+          pw.Header(level: 1, child: pw.Text('Resumo financeiro')),
+          pw.Text('Receitas registradas: ${_money(_sum('income'))}'),
+          pw.Text('Despesas registradas: ${_money(_sum('expense'))}'),
+          pw.Text('Saldo dos registros: ${_money(_sum('income') - _sum('expense'))}'),
+          pw.Text('Lançamentos considerados: ${_financial.length}. Base limitada aos últimos 500 registros disponíveis.'),
+          pw.SizedBox(height: 14),
+          pw.Header(level: 1, child: pw.Text('Inteligência comercial por supermercado')),
+          pw.Text('Eventos validados analisados: ${_intelligence['events_analyzed'] ?? 0}'),
+          pw.Text('Mínimo de consumidores distintos por agrupamento: ${_intelligence['minimum_distinct_users'] ?? 10}'),
+          if (stores.isEmpty) pw.Text('Ainda não há grupos de supermercados com volume suficiente para divulgação agregada.'),
+          ...stores.map((store) => pw.Container(
+            margin: const pw.EdgeInsets.only(top: 8),
+            child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+              pw.Text((store['store_name'] ?? 'Supermercado').toString(), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+              pw.Text('${store['city'] ?? ''} / ${store['state'] ?? ''} · consumidores: ${store['distinct_users'] ?? 0} · compras validadas: ${store['validated_purchase_events'] ?? 0}'),
+              pw.Text('Volume agregado registrado: ${_money(store['aggregate_sales_total_brl'])}'),
+            ]),
+          )),
+          pw.SizedBox(height: 14),
+          pw.Header(level: 1, child: pw.Text('Produtos e preços médios')),
+          if (products.isEmpty) pw.Text('Não há produtos que atinjam o limite mínimo de consumidores distintos.'),
+          ...products.map((product) => pw.Text(
+            '${product['store_name'] ?? 'Loja'} · ${product['product_name'] ?? 'Produto'} · preço médio: ${_money(product['average_unit_price_brl'])} · consumidores: ${product['distinct_users'] ?? 0}',
+          )),
+          pw.SizedBox(height: 18),
+          pw.Text('Metodologia e limitações', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+          pw.Text('Os indicadores comerciais consideram somente compras validadas e consumidores com autorização agregada vigente. Grupos com menos de 10 consumidores distintos são suprimidos. Os valores financeiros são lançamentos internos e não representam faturamento conciliado. Os preços médios são derivados dos registros recebidos, não constituem cotação garantida em tempo real.'),
+        ],
+      ));
+      await Printing.sharePdf(bytes: await doc.save(), filename: 'justpay-relatorio-${generatedAt.year}${generatedAt.month.toString().padLeft(2, '0')}${generatedAt.day.toString().padLeft(2, '0')}.pdf');
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível gerar o PDF: ${e.toString()}')));
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Widget _metric(String title, String value, {String? subtitle}) => Card(
+    elevation: 0, child: Padding(padding: const EdgeInsets.all(15), child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(color: Colors.black54, fontSize: 12)),
+        const SizedBox(height: 5),
+        Text(value, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: _navy)),
+        if (subtitle != null) Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.black54)),
+      ],
+    )),
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Relatórios', style: TextStyle(fontWeight: FontWeight.w800)),
+      actions: [IconButton(onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh_rounded))]),
+    floatingActionButton: FloatingActionButton.extended(
+      onPressed: (_loading || _exporting) ? null : _exportPdf,
+      icon: const Icon(Icons.picture_as_pdf_rounded),
+      label: Text(_exporting ? 'Preparando PDF...' : 'Exportar e compartilhar PDF'),
+    ),
+    body: _loading ? const Center(child: CircularProgressIndicator())
+      : _error != null ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.cloud_off_rounded, size: 42, color: _blue),
+            const SizedBox(height: 12),
+            const Text('Não foi possível carregar os relatórios.', style: TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8), Text(_error!, textAlign: TextAlign.center),
+            const SizedBox(height: 14), FilledButton(onPressed: _load, child: const Text('Tentar novamente')),
+          ],
+        )))
+      : ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 100), children: [
+          const Text('Resumo financeiro', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _navy)),
+          _metric('Receitas registradas', _money(_sum('income'))),
+          _metric('Despesas registradas', _money(_sum('expense'))),
+          _metric('Saldo dos registros', _money(_sum('income') - _sum('expense')),
+            subtitle: '${_financial.length} lançamentos considerados · até 500 registros'),
+          const SizedBox(height: 16),
+          const Text('Inteligência comercial', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _navy)),
+          _metric('Compras validadas analisadas', '${_intelligence['events_analyzed'] ?? 0}',
+            subtitle: 'Amostra de até 1.000 eventos'),
+          _metric('Supermercados com dados agregados', '${(_intelligence['stores'] as List? ?? []).length}'),
+          _metric('Produtos com dados agregados', '${(_intelligence['products'] as List? ?? []).length}',
+            subtitle: 'Mínimo de ${_intelligence['minimum_distinct_users'] ?? 10} consumidores por agrupamento'),
+          if ((_intelligence['stores'] as List? ?? []).isEmpty)
+            const Card(elevation: 0, child: Padding(padding: EdgeInsets.all(16), child: Text('Ainda não há dados comerciais validados em volume suficiente. O painel será preenchido conforme os consumidores autorizarem o compartilhamento e os registros forem validados.'))),
+          for (final store in (_intelligence['stores'] as List? ?? []).whereType<Map>())
+            Card(elevation: 0, child: Padding(padding: const EdgeInsets.all(15), child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text((store['store_name'] ?? 'Supermercado').toString(), style: const TextStyle(fontWeight: FontWeight.w800, color: _navy)),
+                Text('${store['city'] ?? ''} / ${store['state'] ?? ''}'),
+                const SizedBox(height: 5),
+                Text('${store['distinct_users'] ?? 0} consumidores · ${store['validated_purchase_events'] ?? 0} compras validadas'),
+                Text('Volume agregado: ${_money(store['aggregate_sales_total_brl'])}'),
+              ],
+            ))),
+          const SizedBox(height: 12),
+          const Text('Produtos e preços médios', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: _navy)),
+          for (final product in (_intelligence['products'] as List? ?? []).whereType<Map>())
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text((product['product_name'] ?? 'Produto').toString()),
+              subtitle: Text('${product['store_name'] ?? 'Loja'} · ${product['category'] ?? 'Geral'} · ${product['distinct_users'] ?? 0} consumidores'),
+              trailing: Text(_money(product['average_unit_price_brl']), style: const TextStyle(fontWeight: FontWeight.w800, color: _blue)),
+            ),
+          const SizedBox(height: 20),
+          const Text('Metodologia: somente compras validadas e consentimentos vigentes. Grupos com menos de 10 consumidores distintos são ocultados. Os preços refletem registros recebidos e não garantem cotação em tempo real.', style: TextStyle(fontSize: 11, color: Colors.black54)),
+        ]),
+  );
+}
+

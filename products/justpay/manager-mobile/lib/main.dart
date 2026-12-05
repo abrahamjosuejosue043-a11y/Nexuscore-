@@ -399,7 +399,7 @@ class _ModulePageState extends State<_ModulePage> {
     final keys=finance?['entry_type','category','description','amount','occurred_on']:['name','category','unit','reference_price','sku','notes'];
     final ctrls={for(final k in keys) k:TextEditingController()};
     if(finance){ctrls['entry_type']!.text='expense';ctrls['category']!.text='Operacional';ctrls['occurred_on']!.text=DateTime.now().toIso8601String().substring(0,10);} else {ctrls['unit']!.text='un';ctrls['category']!.text='Geral';}
-    final labels=finance?['Tipo income/expense','Categoria','Descrição','Valor R$','Data AAAA-MM-DD']:['Nome','Categoria','Unidade','Preço R$','SKU','Observações'];
+    final labels=finance?['Tipo income/expense','Categoria','Descrição','Valor R\$','Data AAAA-MM-DD']:['Nome','Categoria','Unidade','Preço R\$','SKU','Observações'];
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:Text(finance?'Novo lançamento':'Novo produto'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[for(var i=0;i<keys.length;i++) Padding(padding:const EdgeInsets.only(bottom:8),child:TextField(controller:ctrls[keys[i]],decoration:InputDecoration(labelText:labels[i])))])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Salvar'))]));
     if(ok!=true){for(final x in ctrls.values){x.dispose();}return;}
     final user=Supabase.instance.client.auth.currentUser; if(user==null)return;

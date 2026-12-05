@@ -189,3 +189,229 @@ async def manager_update_member(user_id: str, payload: ManagerMemberUpdate, auth
     await _write_manager_audit(actor_id, "activate" if payload.active else "deactivate", user_id,
                                "Acesso de membro da equipe ativado." if payload.active else "Acesso de membro da equipe desativado.")
     return {"status": "updated", "user_id": user_id, "active": payload.active, "role": "team"}
+
+
+# Consumer data ingestion and privacy-aware commercial intelligence.
+from datetime import datetime, timezone
+from typing import Literal
+from ai_gateway import _verify_supabase_user
+
+
+class ConsumerConsentRequest(BaseModel):
+    consent_version: str = Field(min_length=1, max_length=40)
+    aggregate_analytics: bool = False
+    detailed_analytics: bool = False
+    location_while_using: bool = False
+
+
+class PurchaseItemInput(BaseModel):
+    product_id: str | None = Field(default=None, max_length=36)
+    product_name: str = Field(min_length=1, max_length=160)
+    category: str = Field(default="Geral", max_length=80)
+    quantity: float = Field(gt=0, le=100000)
+    unit: str = Field(default="un", max_length=20)
+    unit_price: float = Field(ge=0, le=100000000)
+    line_total: float = Field(ge=0, le=100000000)
+
+
+class ConsumerPurchaseRequest(BaseModel):
+    store_id: str | None = Field(default=None, max_length=36)
+    occurred_at: datetime
+    source: Literal["receipt", "manual", "barcode"]
+    total_amount: float | None = Field(default=None, ge=0, le=100000000)
+    receipt_fingerprint: str | None = Field(default=None, max_length=128)
+    items: list[PurchaseItemInput] = Field(min_length=1, max_length=100)
+
+
+async def _consumer_consent(user_id: str):
+    rows = await _admin_request(
+        "GET", "/rest/v1/justpay_user_consents",
+        params={"select": "consent_version,aggregate_analytics,detailed_analytics,location_while_using,granted_at,revoked_at",
+                "user_id": f"eq.{user_id}", "limit": "1"},
+    )
+    return rows[0] if isinstance(rows, list) and rows else None
+
+
+@app.get("/api/consumer/consent")
+async def consumer_get_consent(authorization: str | None = Header(default=None)):
+    user_id = await _verify_supabase_user(authorization)
+    consent = await _consumer_consent(user_id)
+    if not consent:
+        return {"consent": None}
+    return {"consent": consent}
+
+
+@app.put("/api/consumer/consent")
+async def consumer_set_consent(payload: ConsumerConsentRequest, authorization: str | None = Header(default=None)):
+    user_id = await _verify_supabase_user(authorization)
+    if payload.detailed_analytics and not payload.aggregate_analytics:
+        raise HTTPException(status_code=422, detail="O compartilhamento detalhado exige também autorização para análise agregada.")
+    granted = payload.aggregate_analytics or payload.detailed_analytics or payload.location_while_using
+    now = datetime.now(timezone.utc).isoformat()
+    body = {
+        "user_id": user_id,
+        "consent_version": payload.consent_version,
+        "aggregate_analytics": payload.aggregate_analytics,
+        "detailed_analytics": payload.detailed_analytics,
+        "location_while_using": payload.location_while_using,
+        "granted_at": now if granted else None,
+        "revoked_at": None if granted else now,
+        "updated_at": now,
+    }
+    rows = await _admin_request(
+        "POST", "/rest/v1/justpay_user_consents",
+        params={"on_conflict": "user_id"},
+        body=body,
+    )
+    # PostgREST upsert is explicit; preserve the caller's own consent only.
+    return {"status": "saved", "consent": rows[0] if isinstance(rows, list) and rows else body}
+
+
+@app.get("/api/consumer/stores")
+async def consumer_list_stores(authorization: str | None = Header(default=None), city: str | None = None, state: str | None = None):
+    await _verify_supabase_user(authorization)
+    params = {"select": "id,name,brand,address,city,state,latitude,longitude,verification_status,updated_at",
+              "active": "eq.true", "verification_status": "eq.verified", "order": "name.asc", "limit": "500"}
+    if city:
+        params["city"] = f"ilike.*{city[:80]}*"
+    if state:
+        params["state"] = f"ilike.*{state[:2]}*"
+    rows = await _admin_request("GET", "/rest/v1/justpay_stores", params=params)
+    return {"stores": rows if isinstance(rows, list) else [], "count": len(rows) if isinstance(rows, list) else 0}
+
+
+@app.post("/api/consumer/purchases")
+async def consumer_record_purchase(payload: ConsumerPurchaseRequest, authorization: str | None = Header(default=None)):
+    user_id = await _verify_supabase_user(authorization)
+    consent = await _consumer_consent(user_id)
+    if not consent or consent.get("revoked_at") or not consent.get("aggregate_analytics"):
+        raise HTTPException(status_code=403, detail="Autorize a análise agregada antes de compartilhar registros de compra.")
+    sharing_scope = "detailed" if consent.get("detailed_analytics") else "aggregate"
+    store_id = payload.store_id
+    if store_id:
+        stores = await _admin_request(
+            "GET", "/rest/v1/justpay_stores",
+            params={"select": "id", "id": f"eq.{store_id}", "active": "eq.true",
+                    "verification_status": "eq.verified", "limit": "1"},
+        )
+        if not stores:
+            raise HTTPException(status_code=422, detail="Supermercado não encontrado ou ainda não verificado.")
+    occurred = payload.occurred_at
+    if occurred.tzinfo is None:
+        raise HTTPException(status_code=422, detail="Informe a data da compra com fuso horário.")
+    event_body = {
+        "user_id": user_id, "store_id": store_id, "occurred_at": occurred.astimezone(timezone.utc).isoformat(),
+        "source": payload.source, "currency": "BRL", "total_amount": payload.total_amount,
+        "receipt_fingerprint": payload.receipt_fingerprint, "sharing_scope": sharing_scope,
+        "consent_version": consent["consent_version"], "validation_status": "pending",
+    }
+    created = await _admin_request("POST", "/rest/v1/justpay_purchase_events", body=event_body)
+    if not isinstance(created, list) or not created or not created[0].get("id"):
+        raise HTTPException(status_code=502, detail="Não foi possível confirmar o registro da compra.")
+    event_id = created[0]["id"]
+    item_rows = [{
+        "event_id": event_id, "product_id": item.product_id, "product_name_snapshot": item.product_name.strip(),
+        "category_snapshot": item.category.strip() or "Geral", "quantity": item.quantity, "unit": item.unit.strip() or "un",
+        "unit_price": item.unit_price, "line_total": item.line_total,
+    } for item in payload.items]
+    try:
+        await _admin_request("POST", "/rest/v1/justpay_purchase_items", body=item_rows)
+    except HTTPException:
+        # Avoid leaving a purchase header without its item details.
+        try:
+            await _admin_request("DELETE", "/rest/v1/justpay_purchase_events", params={"id": f"eq.{event_id}"})
+        except HTTPException:
+            pass
+        raise
+    return {"status": "received", "event_id": event_id, "validation_status": "pending",
+            "sharing_scope": sharing_scope, "items_received": len(item_rows)}
+
+
+@app.get("/api/manager/intelligence")
+async def manager_commercial_intelligence(authorization: str | None = Header(default=None)):
+    await _verify_manager_owner(authorization)
+    events = await _admin_request(
+        "GET", "/rest/v1/justpay_purchase_events",
+        params={"select": "id,user_id,store_id,occurred_at,total_amount", "validation_status": "eq.validated",
+                "order": "occurred_at.desc", "limit": "1000"},
+    )
+    events = events if isinstance(events, list) else []
+    if not events:
+        return {"stores": [], "products": [], "events_analyzed": 0, "minimum_distinct_users": 10,
+                "data_status": "empty", "message": "Ainda não existem compras validadas suficientes."}
+    event_by_id = {str(row["id"]): row for row in events if row.get("id")}
+    item_rows = []
+    event_ids = list(event_by_id)
+    for start in range(0, len(event_ids), 100):
+        chunk = event_ids[start:start + 100]
+        encoded_ids = ",".join(chunk)
+        batch = await _admin_request(
+            "GET", "/rest/v1/justpay_purchase_items",
+            params={"select": "event_id,product_name_snapshot,category_snapshot,quantity,unit_price,line_total",
+                    "event_id": f"in.({encoded_ids})", "limit": "5000"},
+        )
+        if isinstance(batch, list):
+            item_rows.extend(batch)
+    store_ids = sorted({str(row["store_id"]) for row in events if row.get("store_id")})
+    store_map = {}
+    if store_ids:
+        store_rows = await _admin_request(
+            "GET", "/rest/v1/justpay_stores",
+            params={"select": "id,name,city,state,latitude,longitude", "id": f"in.({','.join(store_ids)})",
+                    "verification_status": "eq.verified", "active": "eq.true", "limit": "500"},
+        )
+        store_map = {str(row["id"]): row for row in store_rows if isinstance(row, dict)} if isinstance(store_rows, list) else {}
+    store_groups = {}
+    product_groups = {}
+    for event in events:
+        sid = str(event.get("store_id") or "")
+        if sid not in store_map:
+            continue
+        group = store_groups.setdefault(sid, {"users": set(), "events": 0, "sales_total": 0.0, "last_seen": None})
+        group["users"].add(event["user_id"])
+        group["events"] += 1
+        group["sales_total"] += float(event.get("total_amount") or 0)
+        stamp = event.get("occurred_at")
+        if stamp and (group["last_seen"] is None or stamp > group["last_seen"]):
+            group["last_seen"] = stamp
+    for item in item_rows:
+        event = event_by_id.get(str(item.get("event_id")))
+        if not event:
+            continue
+        key = (str(event.get("store_id") or ""), str(item.get("product_name_snapshot") or "").strip().lower())
+        if key[0] not in store_map or not key[1]:
+            continue
+        group = product_groups.setdefault(key, {"name": item.get("product_name_snapshot"), "category": item.get("category_snapshot"),
+                                                "users": set(), "quantity": 0.0, "price_sum": 0.0, "price_count": 0})
+        group["users"].add(event["user_id"])
+        group["quantity"] += float(item.get("quantity") or 0)
+        group["price_sum"] += float(item.get("unit_price") or 0)
+        group["price_count"] += 1
+    minimum_users = 10
+    public_stores = []
+    for sid, group in store_groups.items():
+        if len(group["users"]) < minimum_users:
+            continue
+        store = store_map[sid]
+        public_stores.append({
+            "store_id": sid, "store_name": store.get("name"), "city": store.get("city"), "state": store.get("state"),
+            "latitude": store.get("latitude"), "longitude": store.get("longitude"),
+            "distinct_users": len(group["users"]), "validated_purchase_events": group["events"],
+            "aggregate_sales_total_brl": round(group["sales_total"], 2), "last_purchase_at": group["last_seen"],
+        })
+    public_products = []
+    for (sid, _), group in product_groups.items():
+        if len(group["users"]) < minimum_users:
+            continue
+        store = store_map[sid]
+        public_products.append({
+            "store_id": sid, "store_name": store.get("name"), "product_name": group["name"],
+            "category": group["category"], "distinct_users": len(group["users"]),
+            "quantity_total": round(group["quantity"], 3),
+            "average_unit_price_brl": round(group["price_sum"] / group["price_count"], 2) if group["price_count"] else None,
+        })
+    public_stores.sort(key=lambda row: row["validated_purchase_events"], reverse=True)
+    public_products.sort(key=lambda row: row["distinct_users"], reverse=True)
+    return {"stores": public_stores, "products": public_products, "events_analyzed": len(events),
+            "minimum_distinct_users": minimum_users, "data_status": "available" if public_stores or public_products else "suppressed",
+            "message": "Resultados ocultados quando não atingem o mínimo de 10 consumidores distintos."}

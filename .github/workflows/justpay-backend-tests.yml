@@ -1,0 +1,32 @@
+name: JustPay backend validation
+
+on:
+  push:
+    branches:
+      - feature/justpay-foundation
+    paths:
+      - "products/justpay/backend/**"
+      - ".github/workflows/justpay-backend-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: products/justpay/backend/requirements.txt
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r products/justpay/backend/requirements.txt pytest
+      - name: Run backend tests
+        env:
+          PYTHONPATH: products/justpay/backend
+        run: pytest -q products/justpay/backend/test_ai_gateway.py

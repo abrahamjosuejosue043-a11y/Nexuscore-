@@ -373,45 +373,44 @@ class _MetricsPageState extends State<_MetricsPage> {
   );
 }
 
-class _ModulePage extends StatelessWidget {
-  final String title;
-  final IconData icon;
+class _ModulePage extends StatefulWidget {
+  final String title; final IconData icon;
   const _ModulePage({required this.title, required this.icon});
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800))),
-    body: Center(child: SingleChildScrollView(child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 680),
-      child: Padding(padding: const EdgeInsets.all(24), child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(padding: const EdgeInsets.all(24), decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [_navy, _blue]),
-            borderRadius: BorderRadius.circular(22),
-          ), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, color: _mint, size: 34),
-            const SizedBox(height: 16),
-            Text(title, style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
-            const Text('Módulo do ambiente administrativo JustPay.', style: TextStyle(color: Colors.white70)),
-          ])),
-          const SizedBox(height: 20),
-          const Card(elevation: 0, child: Padding(padding: EdgeInsets.all(18), child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [Icon(Icons.info_outline, color: _blue), SizedBox(width: 8), Text('Estado do módulo', style: TextStyle(fontWeight: FontWeight.w800))]),
-              SizedBox(height: 10),
-              Text('Estrutura de navegação ativa. A integração com dados reais será habilitada nesta etapa de desenvolvimento. Nenhum número de usuários, compras ou receitas será inventado.'),
-            ],
-          ))),
-          const SizedBox(height: 12),
-          const Text('Quando houver dados e fontes conectadas, esta área apresentará informações verificadas, data da última atualização e origem dos indicadores.', style: TextStyle(color: Colors.black54, height: 1.5)),
-        ],
-      )),
-    ))),
-  );
+  @override State<_ModulePage> createState() => _ModulePageState();
 }
 
+class _ModulePageState extends State<_ModulePage> {
+  bool loading = true; String? error; List<Map<String,dynamic>> rows = [];
+  String get table => widget.title == 'Financeiro' ? 'manager_financial_entries' : widget.title == 'Catálogo e preços' ? 'manager_catalog_items' : widget.title == 'Relatórios' ? 'manager_financial_entries' : widget.title == 'Auditoria e segurança' ? 'manager_audit_logs' : 'manager_store_partners';
+  bool get finance => widget.title == 'Financeiro';
+  bool get reports => widget.title == 'Relatórios';
+  bool get audit => widget.title == 'Auditoria e segurança';
+  @override void initState(){ super.initState(); load(); }
+  Future<void> load() async {
+    setState((){loading=true;error=null;});
+    try { final data=await Supabase.instance.client.from(table).select().order('created_at',ascending:false).limit(100);
+      if(mounted) setState(()=>rows=(data as List).map((e)=>Map<String,dynamic>.from(e as Map)).toList());
+    } catch(e){ if(mounted) setState(()=>error=e.toString()); }
+    finally { if(mounted) setState(()=>loading=false); }
+  }
+  double sum(String kind)=>rows.where((r)=>r['entry_type']==kind).fold<double>(0,(v,r)=>v+((r['amount'] as num?)?.toDouble()??0));
+  Future<void> addRecord() async {
+    final keys=finance?['entry_type','category','description','amount','occurred_on']:['name','category','unit','reference_price','sku','notes'];
+    final ctrls={for(final k in keys) k:TextEditingController()};
+    if(finance){ctrls['entry_type']!.text='expense';ctrls['occurred_on']!.text=DateTime.now().toIso8601String().substring(0,10);} else {ctrls['unit']!.text='un';}
+    final labels=finance?['Tipo income/expense','Categoria','Descrição','Valor R$','Data AAAA-MM-DD']:['Nome','Categoria','Unidade','Preço R$','SKU','Observações'];
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:Text(finance?'Novo lançamento':'Novo produto'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[for(var i=0;i<keys.length;i++) Padding(padding:const EdgeInsets.only(bottom:8),child:TextField(controller:ctrls[keys[i]],decoration:InputDecoration(labelText:labels[i])))])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Salvar'))]));
+    if(ok!=true){for(final x in ctrls.values){x.dispose();}return;}
+    final user=Supabase.instance.client.auth.currentUser; if(user==null)return;
+    final payload=<String,dynamic>{'created_by':user.id};
+    for(final k in keys){final v=ctrls[k]!.text.trim();if(v.isEmpty)continue;if(k=='amount'||k=='reference_price'){final n=double.tryParse(v.replaceAll(',','.'));if(n==null||n<0||(k=='amount'&&n==0)){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Valor inválido.')));for(final x in ctrls.values){x.dispose();}return;}payload[k]=n;}else{payload[k]=v;}}
+    if(!finance)payload['status']='active';
+    try{final inserted=await Supabase.instance.client.from(table).insert(payload).select('id').single();await Supabase.instance.client.from('manager_audit_logs').insert({'actor_id':user.id,'action':'create','module':widget.title,'record_id':inserted['id'].toString(),'summary':finance?'Lançamento financeiro criado':'Produto cadastrado'});await load();}
+    catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Falha ao salvar: '+e.toString())));} finally{for(final x in ctrls.values){x.dispose();}}
+  }
+  Widget summary(String label,double value)=>Card(elevation:0,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(label,style:const TextStyle(fontSize:12,color:Colors.black54)),const SizedBox(height:5),Text('R$ '+value.toStringAsFixed(2),style:const TextStyle(fontSize:17,fontWeight:FontWeight.w800,color:_navy))])));
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(widget.title),actions:[IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),floatingActionButton:(finance||widget.title=='Catálogo e preços')?FloatingActionButton.extended(onPressed:addRecord,icon:const Icon(Icons.add),label:const Text('Adicionar')):null,body:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Padding(padding:const EdgeInsets.all(22),child:Column(mainAxisSize:MainAxisSize.min,children:[const Text('Não foi possível carregar. Verifique a migração e as permissões.'),Text(error!,style:const TextStyle(fontSize:10)),FilledButton(onPressed:load,child:const Text('Tentar novamente'))]))):audit?(rows.isEmpty?const Center(child:Text('Nenhuma ação registrada.')):ListView(children:[for(final r in rows)ListTile(leading:const Icon(Icons.history),title:Text((r['action']??'').toString()+' · '+(r['module']??'').toString()),subtitle:Text((r['summary']??'').toString()+'\n'+(r['created_at']??'').toString()))])):reports?ListView(padding:const EdgeInsets.all(16),children:[const Text('Resumo financeiro registrado',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)),summary('Receitas registradas',sum('income')),summary('Despesas registradas',sum('expense')),summary('Saldo dos registros carregados',sum('income')-sum('expense')),Text(rows.length.toString()+' lançamentos. Valores calculados sobre até 100 registros; não representam faturamento conciliado.')]):rows.isEmpty?Center(child:Text(finance?'Nenhum lançamento. Use Adicionar.':'Catálogo vazio. Use Adicionar para cadastrar produtos.')):ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[if(finance)Row(children:[Expanded(child:summary('Receitas',sum('income'))),Expanded(child:summary('Despesas',sum('expense')))]),for(final r in rows)Card(elevation:0,child:ListTile(leading:Icon(finance?Icons.account_balance_wallet:Icons.inventory_2,color:_blue),title:Text(finance?(r['description']??r['category']).toString():(r['name']??'').toString()),subtitle:Text(finance?(r['category']??'').toString()+' · '+(r['occurred_on']??'').toString():(r['category']??'').toString()+' · '+(r['unit']??'').toString()),trailing:Text(finance?'R$ '+(r['amount'] as num).toStringAsFixed(2):(r['reference_price']==null?'—':'R$ '+(r['reference_price'] as num).toStringAsFixed(2)))))]));
+}
 class _CopilotPage extends StatefulWidget {
   const _CopilotPage();
   @override

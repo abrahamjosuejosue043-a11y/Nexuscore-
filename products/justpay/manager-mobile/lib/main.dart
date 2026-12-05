@@ -222,7 +222,7 @@ class _ManagerAccessPageState extends State<_ManagerAccessPage> {
           _ModuleTile(Icons.assessment_outlined, 'Relatórios', 'Estatísticas coletivas, análises e PDF.', onTap: () => _openModule(context, 'Relatórios', Icons.assessment_outlined)),
           _ModuleTile(Icons.account_balance_wallet_outlined, 'Financeiro', 'Receitas e despesas confirmadas.', onTap: () => _openModule(context, 'Financeiro', Icons.account_balance_wallet_outlined)),
           _ModuleTile(Icons.storefront_outlined, 'Parceiros comerciais', 'Prospecção, contatos e relacionamento comercial.', onTap: () => _openModule(context, 'Parceiros comerciais', Icons.storefront_outlined)),
-          _ModuleTile(Icons.groups_2_outlined, 'Equipe e permissões', 'Gestão de acessos administrativos.', onTap: () => _openModule(context, 'Equipe e permissões', Icons.groups_2_outlined)),
+          if (role == 'owner') _ModuleTile(Icons.groups_2_outlined, 'Equipe e permissões', 'Convites e gestão de acessos administrativos.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _TeamPage()))),
           _ModuleTile(Icons.security_outlined, 'Auditoria e segurança', 'Histórico e controles de segurança.', onTap: () => _openModule(context, 'Auditoria e segurança', Icons.security_outlined)),
           if (role == 'owner') _ModuleTile(Icons.auto_awesome, 'JustPay Copilot', 'Assistente de gestão, estatísticas e crescimento.', featured: true, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _CopilotPage()))),
           const SizedBox(height: 12),
@@ -414,6 +414,163 @@ class _ModulePageState extends State<_ModulePage> {
   Widget summary(String label,double value)=>Card(elevation:0,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(label,style:const TextStyle(fontSize:12,color:Colors.black54)),const SizedBox(height:5),Text('R\$ '+value.toStringAsFixed(2),style:const TextStyle(fontSize:17,fontWeight:FontWeight.w800,color:_navy))])));
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(widget.title),actions:[IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),floatingActionButton:(finance||widget.title=='Catálogo e preços'||partners)?FloatingActionButton.extended(onPressed:addRecord,icon:const Icon(Icons.add),label:Text(partners?'Novo parceiro':'Adicionar')):null,body:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Padding(padding:const EdgeInsets.all(22),child:Column(mainAxisSize:MainAxisSize.min,children:[const Text('Não foi possível carregar. Verifique a migração e as permissões.'),Text(error!,style:const TextStyle(fontSize:10)),FilledButton(onPressed:load,child:const Text('Tentar novamente'))]))):unsupported?const Center(child:Padding(padding:EdgeInsets.all(24),child:Text('A gestão de usuários e permissões será ativada numa etapa própria, com convites e controles de acesso seguros.',textAlign:TextAlign.center))):audit?(rows.isEmpty?const Center(child:Text('Nenhuma ação registrada.')):ListView(children:[for(final r in rows)ListTile(leading:const Icon(Icons.history),title:Text((r['action']??'').toString()+' · '+(r['module']??'').toString()),subtitle:Text((r['summary']??'').toString()+'\n'+(r['created_at']??'').toString()))])):reports?ListView(padding:const EdgeInsets.all(16),children:[const Text('Resumo financeiro registrado',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)),summary('Receitas registradas',sum('income')),summary('Despesas registradas',sum('expense')),summary('Saldo dos registros carregados',sum('income')-sum('expense')),Text(rows.length.toString()+' lançamentos. Valores calculados sobre até 100 registros; não representam faturamento conciliado.')]):rows.isEmpty?Center(child:Text(finance?'Nenhum lançamento. Use Adicionar.':partners?'Nenhum parceiro cadastrado. Use Novo parceiro.':'Catálogo vazio. Use Adicionar para cadastrar produtos.')):ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[if(finance)Row(children:[Expanded(child:summary('Receitas',sum('income'))),Expanded(child:summary('Despesas',sum('expense')))]),for(final r in rows)Card(elevation:0,child:ListTile(leading:Icon(finance?Icons.account_balance_wallet:Icons.inventory_2,color:_blue),title:Text(finance?(r['description']??r['category']).toString():(r['name']??'').toString()),subtitle:Text(finance?(r['category']??'').toString()+' · '+(r['occurred_on']??'').toString():partners?((r['contact_name']??'').toString()+' · '+(r['city']??'').toString()+' / '+(r['state']??'').toString()+' · '+(r['status']??'').toString()):(r['category']??'').toString()+' · '+(r['unit']??'').toString()),trailing:Text(finance?'R\$ '+(r['amount'] as num).toStringAsFixed(2):(r['reference_price']==null?'—':'R\$ '+(r['reference_price'] as num).toStringAsFixed(2)))))]));
 }
+class _TeamPage extends StatefulWidget {
+  const _TeamPage({super.key});
+  @override
+  State<_TeamPage> createState() => _TeamPageState();
+}
+
+class _TeamPageState extends State<_TeamPage> {
+  bool _loading = true;
+  bool _sending = false;
+  String? _error;
+  List<Map<String, dynamic>> _members = [];
+
+  Future<Map<String, dynamic>> _request(String method, String path, {Map<String, dynamic>? body}) async {
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) throw Exception('Sua sessão expirou. Entre novamente.');
+    final uri = Uri.parse('$_apiBaseUrl$path');
+    final headers = <String, String>{'Authorization': 'Bearer \${session.accessToken}', 'Content-Type': 'application/json'};
+    final response = method == 'GET'
+        ? await http.get(uri, headers: headers).timeout(const Duration(seconds: 20))
+        : method == 'POST'
+            ? await http.post(uri, headers: headers, body: jsonEncode(body)).timeout(const Duration(seconds: 25))
+            : await http.patch(uri, headers: headers, body: jsonEncode(body)).timeout(const Duration(seconds: 20));
+    dynamic data;
+    try { data = jsonDecode(response.body); } catch (_) { data = <String, dynamic>{}; }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final detail = data is Map ? (data['detail'] ?? 'Não foi possível concluir a operação.') : 'Não foi possível concluir a operação.';
+      throw Exception(detail.toString());
+    }
+    return data is Map<String, dynamic> ? data : <String, dynamic>{};
+  }
+
+  Future<void> _load() async {
+    setState(() { _loading = true; _error = null; });
+    try {
+      final data = await _request('GET', '/api/manager/team');
+      final items = data['members'];
+      if (items is! List) throw Exception('Resposta inválida ao carregar a equipe.');
+      if (mounted) setState(() => _members = items.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList());
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _invite() async {
+    final email = TextEditingController();
+    final name = TextEditingController();
+    final valid = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Convidar membro'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Nome (opcional)')),
+        const SizedBox(height: 10),
+        TextField(controller: email, keyboardType: TextInputType.emailAddress, autocorrect: false, decoration: const InputDecoration(labelText: 'E-mail')),
+        const SizedBox(height: 10),
+        const Text('O convite será enviado por e-mail. O novo acesso terá perfil de equipe, sem privilégios de proprietário.', style: TextStyle(fontSize: 12, color: Colors.black54)),
+      ])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Enviar convite')),
+      ],
+    ));
+    final inviteEmail = email.text.trim();
+    final inviteName = name.text.trim();
+    email.dispose();
+    name.dispose();
+    if (valid != true) return;
+    if (!inviteEmail.contains('@') || inviteEmail.length < 5) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Informe um e-mail válido.')));
+      return;
+    }
+    setState(() => _sending = true);
+    try {
+      final result = await _request('POST', '/api/manager/team/invite', body: {'email': inviteEmail, 'name': inviteName});
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Convite enviado para \${result['email'] ?? inviteEmail}.')));
+        await _load();
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha no convite: \${e.toString().replaceFirst('Exception: ', '')}')));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _setActive(Map<String, dynamic> member, bool active) async {
+    final id = (member['auth_user_id'] ?? '').toString();
+    if (id.isEmpty) return;
+    try {
+      await _request('PATCH', '/api/manager/team/$id', body: {'active': active});
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(active ? 'Acesso ativado.' : 'Acesso desativado.')));
+        await _load();
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível alterar o acesso: \${e.toString().replaceFirst('Exception: ', '')}')));
+    }
+  }
+
+  String _date(dynamic value) {
+    final parsed = DateTime.tryParse((value ?? '').toString());
+    if (parsed == null) return 'Data não disponível';
+    final local = parsed.toLocal();
+    return '\${local.day.toString().padLeft(2, '0')}/\${local.month.toString().padLeft(2, '0')}/\${local.year}';
+  }
+
+  @override
+  void initState() { super.initState(); _load(); }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Equipe e permissões', style: TextStyle(fontWeight: FontWeight.w800)),
+      actions: [IconButton(tooltip: 'Atualizar equipe', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh_rounded))]),
+    floatingActionButton: FloatingActionButton.extended(onPressed: (_sending || _loading) ? null : _invite, icon: const Icon(Icons.person_add_alt_1), label: Text(_sending ? 'Enviando...' : 'Convidar membro')),
+    body: _loading
+      ? const Center(child: CircularProgressIndicator())
+      : _error != null
+        ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.cloud_off_rounded, size: 42, color: _blue),
+            const SizedBox(height: 12),
+            const Text('Não foi possível carregar a equipe.', style: TextStyle(fontWeight: FontWeight.w800, color: _navy)),
+            const SizedBox(height: 8),
+            Text(_error!, textAlign: TextAlign.center),
+            const SizedBox(height: 14),
+            FilledButton(onPressed: _load, child: const Text('Tentar novamente')),
+          ])))
+        : _members.isEmpty
+          ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Nenhum membro administrativo cadastrado.', textAlign: TextAlign.center)))
+          : ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 90), children: [
+              Card(elevation: 0, child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: const [
+                Text('Acesso administrativo', style: TextStyle(fontWeight: FontWeight.w800, color: _navy)),
+                SizedBox(height: 6),
+                Text('Somente o proprietário pode gerenciar a equipe. Convites novos recebem acesso de equipe, nunca de proprietário.', style: TextStyle(fontSize: 12, color: Colors.black54)),
+              ]))),
+              const SizedBox(height: 8),
+              for (final member in _members)
+                Card(elevation: 0, margin: const EdgeInsets.only(bottom: 9), child: Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Column(children: [
+                  ListTile(
+                    leading: CircleAvatar(backgroundColor: const Color(0xFFE4F5EF), child: Icon(member['role'] == 'owner' ? Icons.verified_user_outlined : Icons.person_outline, color: _blue)),
+                    title: Text((member['email'] ?? 'E-mail não disponível').toString(), style: const TextStyle(fontWeight: FontWeight.w800)),
+                    subtitle: Text('\${member['role'] == 'owner' ? 'Proprietário' : 'Equipe'} · \${member['active'] == true ? 'Ativo' : 'Inativo'}\nCriado em \${_date(member['created_at'])}'),
+                    isThreeLine: true,
+                  ),
+                  if (member['role'] != 'owner')
+                    SwitchListTile(
+                      dense: true,
+                      title: const Text('Acesso ativo', style: TextStyle(fontSize: 13)),
+                      value: member['active'] == true,
+                      onChanged: (value) => _setActive(member, value),
+                    )
+                  else
+                    const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 12), child: Align(alignment: Alignment.centerLeft, child: Text('Acesso protegido · não pode ser alterado nesta tela', style: TextStyle(fontSize: 11, color: Colors.black54)))),
+                ]))),
+            ]),
+  );
+}
+
 class _CopilotPage extends StatefulWidget {
   const _CopilotPage();
   @override

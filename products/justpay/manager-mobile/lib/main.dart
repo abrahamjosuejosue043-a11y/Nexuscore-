@@ -223,7 +223,7 @@ class _ManagerAccessPageState extends State<_ManagerAccessPage> {
           _ModuleTile(Icons.price_check_rounded, 'Catálogo e preços', 'Produtos, lojas e observações de preços.', onTap: () => _openModule(context, 'Catálogo e preços', Icons.price_check_rounded)),
           if (role == 'owner') _ModuleTile(Icons.store_mall_directory_outlined, 'Supermercados e cobertura', 'Cadastro, localização e verificação das lojas participantes.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _StoresPage()))),
           _ModuleTile(Icons.assessment_outlined, 'Relatórios', 'Indicadores financeiros e inteligência comercial em PDF.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _ReportsPage()))),
-          _ModuleTile(Icons.account_balance_wallet_outlined, 'Financeiro', 'Receitas e despesas confirmadas.', onTap: () => _openModule(context, 'Financeiro', Icons.account_balance_wallet_outlined)),
+          _ModuleTile(Icons.account_balance_wallet_outlined, 'Financeiro', 'Histórico, filtros e gráficos de receitas e despesas.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _FinanceHistoryPage()))),
           _ModuleTile(Icons.storefront_outlined, 'Parceiros comerciais', 'Prospecção, contatos e relacionamento comercial.', onTap: () => _openModule(context, 'Parceiros comerciais', Icons.storefront_outlined)),
           if (role == 'owner') _ModuleTile(Icons.groups_2_outlined, 'Equipe e permissões', 'Convites e gestão de acessos administrativos.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _TeamPage()))),
           _ModuleTile(Icons.security_outlined, 'Auditoria e segurança', 'Histórico e controles de segurança.', onTap: () => _openModule(context, 'Auditoria e segurança', Icons.security_outlined)),
@@ -998,3 +998,155 @@ class _StoresPageState extends State<_StoresPage> {
   );
 }
 
+
+
+class _FinanceHistoryPage extends StatefulWidget {
+  const _FinanceHistoryPage({super.key});
+  @override
+  State<_FinanceHistoryPage> createState() => _FinanceHistoryPageState();
+}
+
+class _FinanceHistoryPageState extends State<_FinanceHistoryPage> {
+  bool loading = true;
+  String? error;
+  String period = '90';
+  String search = '';
+  List<Map<String, dynamic>> entries = [];
+
+  @override
+  void initState() { super.initState(); load(); }
+
+  Future<void> load() async {
+    setState(() { loading = true; error = null; });
+    try {
+      final rows = await Supabase.instance.client.from('manager_financial_entries')
+        .select('id,entry_type,category,description,amount,occurred_on,reference_code')
+        .order('occurred_on', ascending: false).limit(500);
+      if (mounted) setState(() => entries = (rows as List).map((e) => Map<String, dynamic>.from(e as Map)).toList());
+    } catch (e) { if (mounted) setState(() => error = e.toString()); }
+    finally { if (mounted) setState(() => loading = false); }
+  }
+
+  List<Map<String, dynamic>> get filtered {
+    final days = int.tryParse(period);
+    final start = days == null ? null : DateTime.now().subtract(Duration(days: days));
+    final q = search.trim().toLowerCase();
+    return entries.where((r) {
+      final date = DateTime.tryParse((r['occurred_on'] ?? '').toString());
+      final validDate = start == null || (date != null && !date.isBefore(DateTime(start.year, start.month, start.day)));
+      final text = ((r['category'] ?? '') .toString() + ' ' + (r['description'] ?? '').toString() + ' ' + (r['reference_code'] ?? '').toString()).toLowerCase();
+      return validDate && (q.isEmpty || text.contains(q));
+    }).toList();
+  }
+
+  double total(String type) => filtered.where((r) => r['entry_type'] == type)
+    .fold<double>(0, (sum, r) => sum + ((r['amount'] as num?)?.toDouble() ?? 0));
+  String money(double value) => 'R\$ ' + value.toStringAsFixed(2);
+
+  Future<void> addEntry() async {
+    final category = TextEditingController();
+    final description = TextEditingController();
+    final amount = TextEditingController();
+    final date = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
+    String type = 'expense';
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, dialogSet) => AlertDialog(
+      title: const Text('Novo lançamento'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        DropdownButtonFormField<String>(value: type, decoration: const InputDecoration(labelText: 'Tipo'),
+          items: const [DropdownMenuItem(value: 'income', child: Text('Receita')), DropdownMenuItem(value: 'expense', child: Text('Despesa'))],
+          onChanged: (v) { if (v != null) dialogSet(() => type = v); }),
+        TextField(controller: category, decoration: const InputDecoration(labelText: 'Categoria')),
+        TextField(controller: description, decoration: const InputDecoration(labelText: 'Descrição')),
+        TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Valor (R\$)')),
+        TextField(controller: date, decoration: const InputDecoration(labelText: 'Data (AAAA-MM-DD)')),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Salvar'))],
+    )));
+    if (ok == true) {
+      final value = double.tryParse(amount.text.trim().replaceAll(',', '.'));
+      if (category.text.trim().isEmpty || value == null || value <= 0 || DateTime.tryParse(date.text.trim()) == null) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Categoria, valor positivo e data válida são obrigatórios.')));
+      } else {
+        try {
+          final user = Supabase.instance.client.auth.currentUser;
+          if (user == null) throw Exception('Sessão expirada.');
+          await Supabase.instance.client.from('manager_financial_entries').insert({
+            'entry_type': type, 'category': category.text.trim(), 'description': description.text.trim(),
+            'amount': value, 'currency': 'BRL', 'occurred_on': date.text.trim(), 'created_by': user.id,
+          });
+          await Supabase.instance.client.from('manager_audit_logs').insert({
+            'actor_id': user.id, 'action': 'create', 'module': 'Financeiro', 'summary': 'Lançamento financeiro criado',
+          });
+          await load();
+        } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao salvar: ' + e.toString()))); }
+      }
+    }
+    category.dispose(); description.dispose(); amount.dispose(); date.dispose();
+  }
+
+  Widget metric(String label, double value, Color color) => Card(elevation: 0, child: Padding(
+    padding: const EdgeInsets.all(13), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: const TextStyle(fontSize: 12, color: Colors.black54)), const SizedBox(height: 5),
+      Text(money(value), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: color)),
+    ]),
+  ));
+
+  @override
+  Widget build(BuildContext context) {
+    final income = total('income'), expense = total('expense'), maxTotal = [income, expense, 1.0].reduce((a, b) => a > b ? a : b);
+    final groups = <String, double>{};
+    for (final row in filtered.where((r) => r['entry_type'] == 'expense')) {
+      final key = (row['category'] ?? 'Sem categoria').toString();
+      groups[key] = (groups[key] ?? 0) + ((row['amount'] as num?)?.toDouble() ?? 0);
+    }
+    final categories = groups.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    return Scaffold(
+      appBar: AppBar(title: const Text('Histórico financeiro'), actions: [IconButton(onPressed: load, icon: const Icon(Icons.refresh))]),
+      floatingActionButton: FloatingActionButton.extended(onPressed: addEntry, icon: const Icon(Icons.add), label: const Text('Lançamento')),
+      body: loading ? const Center(child: CircularProgressIndicator()) : error != null
+        ? Center(child: Padding(padding: const EdgeInsets.all(20), child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('Falha ao carregar o histórico.'), Text(error!, style: const TextStyle(fontSize: 11)),
+            FilledButton(onPressed: load, child: const Text('Tentar novamente')),
+          ])))
+        : ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 96), children: [
+            DropdownButtonFormField<String>(value: period, decoration: const InputDecoration(labelText: 'Período', border: OutlineInputBorder()),
+              items: const [DropdownMenuItem(value: '30', child: Text('Últimos 30 dias')), DropdownMenuItem(value: '90', child: Text('Últimos 90 dias')),
+                DropdownMenuItem(value: '365', child: Text('Últimos 12 meses')), DropdownMenuItem(value: 'all', child: Text('Todo o histórico carregado'))],
+              onChanged: (v) { if (v != null) setState(() => period = v); }),
+            const SizedBox(height: 10),
+            Row(children: [Expanded(child: metric('Receitas', income, Colors.green.shade700)), const SizedBox(width: 8), Expanded(child: metric('Despesas', expense, Colors.red.shade700))]),
+            metric('Saldo do período', income - expense, income >= expense ? Colors.green.shade800 : Colors.red.shade800),
+            Card(elevation: 0, child: Padding(padding: const EdgeInsets.all(15), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Comparativo financeiro', style: TextStyle(fontWeight: FontWeight.w800, color: _navy)),
+              const SizedBox(height: 12), Text('Receitas · ' + money(income)),
+              LinearProgressIndicator(value: income / maxTotal, minHeight: 9, color: Colors.green.shade600),
+              const SizedBox(height: 12), Text('Despesas · ' + money(expense)),
+              LinearProgressIndicator(value: expense / maxTotal, minHeight: 9, color: Colors.red.shade600),
+              const SizedBox(height: 7), const Text('Barras proporcionais ao maior total do período.', style: TextStyle(fontSize: 11, color: Colors.black54)),
+            ]))),
+            if (categories.isNotEmpty) Card(elevation: 0, child: Padding(padding: const EdgeInsets.all(15), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Despesas por categoria', style: TextStyle(fontWeight: FontWeight.w800, color: _navy)),
+              const SizedBox(height: 10),
+              for (final item in categories.take(8)) Padding(padding: const EdgeInsets.only(bottom: 9), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Expanded(child: Text(item.key)), Text(money(item.value))]),
+                LinearProgressIndicator(value: item.value / (categories.first.value == 0 ? 1 : categories.first.value), minHeight: 7),
+              ])),
+            ]))),
+            TextField(decoration: const InputDecoration(labelText: 'Pesquisar categoria, descrição ou referência', prefixIcon: Icon(Icons.search), border: OutlineInputBorder()),
+              onChanged: (v) => setState(() => search = v)),
+            const SizedBox(height: 10),
+            Text(filtered.length.toString() + ' lançamentos exibidos · limite de 500 registros carregados', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+            if (filtered.isEmpty) const Card(elevation: 0, child: Padding(padding: EdgeInsets.all(20), child: Text('Nenhum lançamento encontrado neste período.')))
+            else for (final row in filtered) Card(elevation: 0, child: ListTile(
+              leading: Icon(row['entry_type'] == 'income' ? Icons.arrow_downward : Icons.arrow_upward,
+                color: row['entry_type'] == 'income' ? Colors.green.shade700 : Colors.red.shade700),
+              title: Text((row['description'] ?? row['category'] ?? 'Lançamento').toString()),
+              subtitle: Text((row['category'] ?? 'Sem categoria').toString() + ' · ' + (row['occurred_on'] ?? '').toString()),
+              trailing: Text(money((row['amount'] as num?)?.toDouble() ?? 0),
+                style: TextStyle(fontWeight: FontWeight.w800, color: row['entry_type'] == 'income' ? Colors.green.shade700 : Colors.red.shade700)),
+            )),
+          ]),
+    );
+  }
+}

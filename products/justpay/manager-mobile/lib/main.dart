@@ -728,7 +728,7 @@ class _ReportsPageState extends State<_ReportsPage> {
   double _sum(String kind) => _financial.where((r) => r['entry_type'] == kind)
     .fold<double>(0, (total, row) => total + ((row['amount'] as num?)?.toDouble() ?? 0));
 
-  String _money(dynamic value) => 'R$ ${(value is num ? value.toDouble() : double.tryParse(value.toString()) ?? 0).toStringAsFixed(2)}';
+  String _money(dynamic value) => 'R\$ ${(value is num ? value.toDouble() : double.tryParse(value.toString()) ?? 0).toStringAsFixed(2)}';
 
   Future<void> _exportPdf() async {
     if (_exporting) return;

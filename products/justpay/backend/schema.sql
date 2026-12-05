@@ -44,6 +44,27 @@ create table if not exists public.manager_memberships (
   updated_at timestamptz not null default now()
 );
 
+-- Immutable aggregate KPI snapshots. Personal or household purchase data is not stored here.
+create table if not exists public.manager_metric_snapshots (
+  id uuid primary key default gen_random_uuid(),
+  metric_key text not null,
+  metric_label text not null,
+  metric_value numeric not null,
+  unit text not null default 'count',
+  period_start date,
+  period_end date,
+  source text not null,
+  status text not null default 'observed'
+    check (status in ('observed', 'estimated', 'target')),
+  notes text,
+  recorded_at timestamptz not null default now(),
+  recorded_by uuid references auth.users(id) on delete set null,
+  check (period_start is null or period_end is null or period_start <= period_end)
+);
+
+create index if not exists idx_manager_metric_snapshots_key_time
+  on public.manager_metric_snapshots(metric_key, recorded_at desc);
+
 create unique index if not exists idx_one_active_manager_owner
   on public.manager_memberships(role) where role = 'owner' and active = true;
 
@@ -263,6 +284,7 @@ create trigger on_auth_user_created_justpay
 alter table public.profiles enable row level security;
 alter table public.user_consents enable row level security;
 alter table public.manager_memberships enable row level security;
+alter table public.manager_metric_snapshots enable row level security;
 alter table public.products enable row level security;
 alter table public.stores enable row level security;
 alter table public.price_observations enable row level security;
@@ -290,6 +312,8 @@ create policy "consents_insert_own" on public.user_consents
 
 create policy "manager_membership_select_self_or_owner" on public.manager_memberships
   for select to authenticated using (auth_user_id = auth.uid() or public.is_owner());
+create policy "manager_metric_snapshots_owner_read" on public.manager_metric_snapshots
+  for select to authenticated using (public.is_owner());
 -- The owner can manage team accounts but cannot accidentally revoke or demote
 -- the sole owner account from the client. Ownership transfer is an audited
 -- operator-only procedure to be designed separately.
@@ -401,7 +425,8 @@ create policy "manager_audit_read_owner_admin" on public.manager_audit_logs
 -- Explicit client grants. RLS policies above remain the authorization boundary.
 grant select on public.profiles to authenticated;
 grant select, insert on public.user_consents to authenticated;
-grant select, insert, update, delete on public.manager_memberships to authenticated;
+grant select on public.manager_memberships to authenticated;
+grant select on public.manager_metric_snapshots to authenticated;
 grant select, insert, update, delete on public.products, public.stores to authenticated;
 grant select, insert, update on public.price_observations to authenticated;
 grant select, insert, update, delete on public.shopping_lists, public.shopping_items, public.shopping_sessions to authenticated;

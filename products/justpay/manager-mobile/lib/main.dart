@@ -221,6 +221,7 @@ class _ManagerAccessPageState extends State<_ManagerAccessPage> {
           _ModuleTile(Icons.price_check_rounded, 'Catálogo e preços', 'Produtos, lojas e observações de preços.', onTap: () => _openModule(context, 'Catálogo e preços', Icons.price_check_rounded)),
           _ModuleTile(Icons.assessment_outlined, 'Relatórios', 'Estatísticas coletivas, análises e PDF.', onTap: () => _openModule(context, 'Relatórios', Icons.assessment_outlined)),
           _ModuleTile(Icons.account_balance_wallet_outlined, 'Financeiro', 'Receitas e despesas confirmadas.', onTap: () => _openModule(context, 'Financeiro', Icons.account_balance_wallet_outlined)),
+          _ModuleTile(Icons.storefront_outlined, 'Parceiros comerciais', 'Prospecção, contatos e relacionamento comercial.', onTap: () => _openModule(context, 'Parceiros comerciais', Icons.storefront_outlined)),
           _ModuleTile(Icons.groups_2_outlined, 'Equipe e permissões', 'Gestão de acessos administrativos.', onTap: () => _openModule(context, 'Equipe e permissões', Icons.groups_2_outlined)),
           _ModuleTile(Icons.security_outlined, 'Auditoria e segurança', 'Histórico e controles de segurança.', onTap: () => _openModule(context, 'Auditoria e segurança', Icons.security_outlined)),
           if (role == 'owner') _ModuleTile(Icons.auto_awesome, 'JustPay Copilot', 'Assistente de gestão, estatísticas e crescimento.', featured: true, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _CopilotPage()))),

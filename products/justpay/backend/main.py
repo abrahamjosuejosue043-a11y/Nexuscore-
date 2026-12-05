@@ -221,6 +221,9 @@ class ConsumerPurchaseRequest(BaseModel):
     total_amount: float | None = Field(default=None, ge=0, le=100000000)
     receipt_fingerprint: str | None = Field(default=None, max_length=128)
     items: list[PurchaseItemInput] = Field(min_length=1, max_length=100)
+    # Coordinates are transient inputs used only while the app is open; never persisted.
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
 
 
 async def _consumer_consent(user_id: str):
@@ -258,12 +261,18 @@ async def consumer_set_consent(payload: ConsumerConsentRequest, authorization: s
         "revoked_at": None if granted else now,
         "updated_at": now,
     }
-    rows = await _admin_request(
-        "POST", "/rest/v1/justpay_user_consents",
-        params={"on_conflict": "user_id"},
-        body=body,
+    existing = await _admin_request(
+        "GET", "/rest/v1/justpay_user_consents",
+        params={"select": "user_id", "user_id": f"eq.{user_id}", "limit": "1"},
     )
-    # PostgREST upsert is explicit; preserve the caller's own consent only.
+    if existing:
+        rows = await _admin_request(
+            "PATCH", "/rest/v1/justpay_user_consents",
+            params={"user_id": f"eq.{user_id}"},
+            body={key: value for key, value in body.items() if key != "user_id"},
+        )
+    else:
+        rows = await _admin_request("POST", "/rest/v1/justpay_user_consents", body=body)
     return {"status": "saved", "consent": rows[0] if isinstance(rows, list) and rows else body}
 
 
@@ -296,6 +305,25 @@ async def consumer_record_purchase(payload: ConsumerPurchaseRequest, authorizati
         )
         if not stores:
             raise HTTPException(status_code=422, detail="Supermercado não encontrado ou ainda não verificado.")
+    elif payload.latitude is not None and payload.longitude is not None and consent.get("location_while_using"):
+        candidates = await _admin_request(
+            "GET", "/rest/v1/justpay_stores",
+            params={"select": "id,latitude,longitude", "active": "eq.true",
+                    "verification_status": "eq.verified", "limit": "1000"},
+        )
+        from math import radians, sin, cos, asin, sqrt
+        nearest = (None, 10**9)
+        for candidate in candidates if isinstance(candidates, list) else []:
+            if candidate.get("latitude") is None or candidate.get("longitude") is None:
+                continue
+            dlat = radians(float(candidate["latitude"]) - payload.latitude)
+            dlon = radians(float(candidate["longitude"]) - payload.longitude)
+            a = sin(dlat / 2) ** 2 + cos(radians(payload.latitude)) * cos(radians(float(candidate["latitude"]))) * sin(dlon / 2) ** 2
+            distance = 6371000 * 2 * asin(sqrt(a))
+            if distance < nearest[1]:
+                nearest = (candidate.get("id"), distance)
+        if nearest[0] and nearest[1] <= 250:
+            store_id = str(nearest[0])
     occurred = payload.occurred_at
     if occurred.tzinfo is None:
         raise HTTPException(status_code=422, detail="Informe a data da compra com fuso horário.")
@@ -336,6 +364,13 @@ async def manager_commercial_intelligence(authorization: str | None = Header(def
                 "order": "occurred_at.desc", "limit": "1000"},
     )
     events = events if isinstance(events, list) else []
+    consents = await _admin_request(
+        "GET", "/rest/v1/justpay_user_consents",
+        params={"select": "user_id,aggregate_analytics,revoked_at", "aggregate_analytics": "eq.true",
+                "revoked_at": "is.null", "limit": "10000"},
+    )
+    permitted_users = {str(row["user_id"]) for row in consents if row.get("user_id")} if isinstance(consents, list) else set()
+    events = [row for row in events if str(row.get("user_id")) in permitted_users]
     if not events:
         return {"stores": [], "products": [], "events_analyzed": 0, "minimum_distinct_users": 10,
                 "data_status": "empty", "message": "Ainda não existem compras validadas suficientes."}
@@ -415,3 +450,59 @@ async def manager_commercial_intelligence(authorization: str | None = Header(def
     return {"stores": public_stores, "products": public_products, "events_analyzed": len(events),
             "minimum_distinct_users": minimum_users, "data_status": "available" if public_stores or public_products else "suppressed",
             "message": "Resultados ocultados quando não atingem o mínimo de 10 consumidores distintos."}
+
+
+@app.get("/api/consumer/stores/nearby")
+async def consumer_nearby_stores(latitude: float, longitude: float, authorization: str | None = Header(default=None), radius_m: int = 5000):
+    user_id = await _verify_supabase_user(authorization)
+    consent = await _consumer_consent(user_id)
+    if not consent or not consent.get("location_while_using") or consent.get("revoked_at"):
+        raise HTTPException(status_code=403, detail="Ative o compartilhamento de localização durante o uso para consultar supermercados próximos.")
+    if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
+        raise HTTPException(status_code=422, detail="Coordenadas inválidas.")
+    radius_m = max(100, min(radius_m, 20000))
+    candidates = await _admin_request(
+        "GET", "/rest/v1/justpay_stores",
+        params={"select": "id,name,brand,address,city,state,latitude,longitude,updated_at",
+                "active": "eq.true", "verification_status": "eq.verified", "limit": "1000"},
+    )
+    from math import radians, sin, cos, asin, sqrt
+    nearby = []
+    for store in candidates if isinstance(candidates, list) else []:
+        if store.get("latitude") is None or store.get("longitude") is None:
+            continue
+        lat2, lon2 = float(store["latitude"]), float(store["longitude"])
+        dlat, dlon = radians(lat2 - latitude), radians(lon2 - longitude)
+        a = sin(dlat / 2) ** 2 + cos(radians(latitude)) * cos(radians(lat2)) * sin(dlon / 2) ** 2
+        distance = 6371000 * 2 * asin(sqrt(a))
+        if distance <= radius_m:
+            nearby.append({**store, "distance_m": round(distance)})
+    nearby.sort(key=lambda row: row["distance_m"])
+    return {"stores": nearby[:100], "count": min(len(nearby), 100), "radius_m": radius_m,
+            "location_policy": "in_use_only", "coordinates_persisted": False}
+
+
+class PurchaseReviewRequest(BaseModel):
+    validation_status: Literal["validated", "rejected", "needs_review"]
+    review_note: str = Field(default="", max_length=500)
+
+
+@app.patch("/api/manager/purchases/{event_id}/review")
+async def manager_review_purchase(event_id: str, payload: PurchaseReviewRequest, authorization: str | None = Header(default=None)):
+    actor_id = await _verify_manager_owner(authorization)
+    if not re.fullmatch(r"[0-9a-fA-F-]{36}", event_id):
+        raise HTTPException(status_code=422, detail="Identificador de compra inválido.")
+    rows = await _admin_request(
+        "GET", "/rest/v1/justpay_purchase_events",
+        params={"select": "id,validation_status", "id": f"eq.{event_id}", "limit": "1"},
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Registro de compra não encontrado.")
+    await _admin_request(
+        "PATCH", "/rest/v1/justpay_purchase_events",
+        params={"id": f"eq.{event_id}"},
+        body={"validation_status": payload.validation_status},
+    )
+    await _write_manager_audit(actor_id, "purchase_" + payload.validation_status, event_id,
+                               (payload.review_note.strip() or "Revisão administrativa do registro de compra.")[:500])
+    return {"status": "updated", "event_id": event_id, "validation_status": payload.validation_status}

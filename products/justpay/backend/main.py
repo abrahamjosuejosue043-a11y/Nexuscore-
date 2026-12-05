@@ -358,98 +358,13 @@ async def consumer_record_purchase(payload: ConsumerPurchaseRequest, authorizati
 @app.get("/api/manager/intelligence")
 async def manager_commercial_intelligence(authorization: str | None = Header(default=None)):
     await _verify_manager_owner(authorization)
-    events = await _admin_request(
-        "GET", "/rest/v1/justpay_purchase_events",
-        params={"select": "id,user_id,store_id,occurred_at,total_amount", "validation_status": "eq.validated",
-                "order": "occurred_at.desc", "limit": "1000"},
+    result = await _admin_request(
+        "POST", "/rest/v1/rpc/justpay_manager_commercial_intelligence",
+        body={"p_minimum_users": 10},
     )
-    events = events if isinstance(events, list) else []
-    consents = await _admin_request(
-        "GET", "/rest/v1/justpay_user_consents",
-        params={"select": "user_id,aggregate_analytics,revoked_at", "aggregate_analytics": "eq.true",
-                "revoked_at": "is.null", "limit": "10000"},
-    )
-    permitted_users = {str(row["user_id"]) for row in consents if row.get("user_id")} if isinstance(consents, list) else set()
-    events = [row for row in events if str(row.get("user_id")) in permitted_users]
-    if not events:
-        return {"stores": [], "products": [], "events_analyzed": 0, "minimum_distinct_users": 10,
-                "data_status": "empty", "message": "Ainda não existem compras validadas suficientes."}
-    event_by_id = {str(row["id"]): row for row in events if row.get("id")}
-    item_rows = []
-    event_ids = list(event_by_id)
-    for start in range(0, len(event_ids), 100):
-        chunk = event_ids[start:start + 100]
-        encoded_ids = ",".join(chunk)
-        batch = await _admin_request(
-            "GET", "/rest/v1/justpay_purchase_items",
-            params={"select": "event_id,product_name_snapshot,category_snapshot,quantity,unit_price,line_total",
-                    "event_id": f"in.({encoded_ids})", "limit": "5000"},
-        )
-        if isinstance(batch, list):
-            item_rows.extend(batch)
-    store_ids = sorted({str(row["store_id"]) for row in events if row.get("store_id")})
-    store_map = {}
-    if store_ids:
-        store_rows = await _admin_request(
-            "GET", "/rest/v1/justpay_stores",
-            params={"select": "id,name,city,state,latitude,longitude", "id": f"in.({','.join(store_ids)})",
-                    "verification_status": "eq.verified", "active": "eq.true", "limit": "500"},
-        )
-        store_map = {str(row["id"]): row for row in store_rows if isinstance(row, dict)} if isinstance(store_rows, list) else {}
-    store_groups = {}
-    product_groups = {}
-    for event in events:
-        sid = str(event.get("store_id") or "")
-        if sid not in store_map:
-            continue
-        group = store_groups.setdefault(sid, {"users": set(), "events": 0, "sales_total": 0.0, "last_seen": None})
-        group["users"].add(event["user_id"])
-        group["events"] += 1
-        group["sales_total"] += float(event.get("total_amount") or 0)
-        stamp = event.get("occurred_at")
-        if stamp and (group["last_seen"] is None or stamp > group["last_seen"]):
-            group["last_seen"] = stamp
-    for item in item_rows:
-        event = event_by_id.get(str(item.get("event_id")))
-        if not event:
-            continue
-        key = (str(event.get("store_id") or ""), str(item.get("product_name_snapshot") or "").strip().lower())
-        if key[0] not in store_map or not key[1]:
-            continue
-        group = product_groups.setdefault(key, {"name": item.get("product_name_snapshot"), "category": item.get("category_snapshot"),
-                                                "users": set(), "quantity": 0.0, "price_sum": 0.0, "price_count": 0})
-        group["users"].add(event["user_id"])
-        group["quantity"] += float(item.get("quantity") or 0)
-        group["price_sum"] += float(item.get("unit_price") or 0)
-        group["price_count"] += 1
-    minimum_users = 10
-    public_stores = []
-    for sid, group in store_groups.items():
-        if len(group["users"]) < minimum_users:
-            continue
-        store = store_map[sid]
-        public_stores.append({
-            "store_id": sid, "store_name": store.get("name"), "city": store.get("city"), "state": store.get("state"),
-            "latitude": store.get("latitude"), "longitude": store.get("longitude"),
-            "distinct_users": len(group["users"]), "validated_purchase_events": group["events"],
-            "aggregate_sales_total_brl": round(group["sales_total"], 2), "last_purchase_at": group["last_seen"],
-        })
-    public_products = []
-    for (sid, _), group in product_groups.items():
-        if len(group["users"]) < minimum_users:
-            continue
-        store = store_map[sid]
-        public_products.append({
-            "store_id": sid, "store_name": store.get("name"), "product_name": group["name"],
-            "category": group["category"], "distinct_users": len(group["users"]),
-            "quantity_total": round(group["quantity"], 3),
-            "average_unit_price_brl": round(group["price_sum"] / group["price_count"], 2) if group["price_count"] else None,
-        })
-    public_stores.sort(key=lambda row: row["validated_purchase_events"], reverse=True)
-    public_products.sort(key=lambda row: row["distinct_users"], reverse=True)
-    return {"stores": public_stores, "products": public_products, "events_analyzed": len(events),
-            "minimum_distinct_users": minimum_users, "data_status": "available" if public_stores or public_products else "suppressed",
-            "message": "Resultados ocultados quando não atingem o mínimo de 10 consumidores distintos."}
+    if not isinstance(result, dict):
+        raise HTTPException(status_code=502, detail="Resposta inválida ao calcular a inteligência comercial.")
+    return result
 
 
 @app.get("/api/consumer/stores/nearby")

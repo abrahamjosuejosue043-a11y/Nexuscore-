@@ -142,7 +142,7 @@ async def _call_groq(message: str, images: list[tuple[str, str]], max_output_tok
         "temperature": 0.35,
     }
     try:
-        async with httpx.AsyncClient(timeout=45.0) as client:
+        async with httpx.AsyncClient(timeout=timeout_seconds) as client:
             response = await client.post(
                 "https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},

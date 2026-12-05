@@ -420,13 +420,29 @@ class _CopilotPage extends StatefulWidget {
 
 class _CopilotPageState extends State<_CopilotPage> {
   final _prompt = TextEditingController();
+  final _scrollController = ScrollController();
   final List<Map<String, String>> _messages = [
     {'role': 'assistant', 'text': 'Sou o JustPay Copilot, seu assistente administrativo. Posso ajudar com gestão, operações, estatísticas, relatórios e planos de crescimento. Ainda estou em pré-lançamento e não inventarei indicadores que não estejam conectados.'}
   ];
   bool _busy = false;
 
   @override
-  void dispose() { _prompt.dispose(); super.dispose(); }
+  void dispose() {
+    _prompt.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToLatest() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollController.hasClients) return;
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    });
+  }
 
   Future<void> _send() async {
     final value = _prompt.text.trim();
@@ -437,6 +453,7 @@ class _CopilotPageState extends State<_CopilotPage> {
       return;
     }
     setState(() { _messages.add({'role': 'user', 'text': value}); _prompt.clear(); _busy = true; });
+    _scrollToLatest();
     try {
       final response = await http.post(
         Uri.parse('$_apiBaseUrl/api/manager/copilot'),
@@ -449,9 +466,15 @@ class _CopilotPageState extends State<_CopilotPage> {
         throw Exception(detail.toString());
       }
       if (data is! Map || data['answer'] is! String) throw Exception('Resposta inválida do serviço.');
-      if (mounted) setState(() => _messages.add({'role': 'assistant', 'text': data['answer'] as String}));
+      if (mounted) {
+        setState(() => _messages.add({'role': 'assistant', 'text': data['answer'] as String}));
+        _scrollToLatest();
+      }
     } catch (e) {
-      if (mounted) setState(() => _messages.add({'role': 'error', 'text': 'Não consegui consultar o Copilot: ${e.toString().replaceFirst('Exception: ', '')}'}));
+      if (mounted) {
+        setState(() => _messages.add({'role': 'error', 'text': 'Não consegui consultar o Copilot: ${e.toString().replaceFirst('Exception: ', '')}'}));
+        _scrollToLatest();
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -473,7 +496,7 @@ class _CopilotPageState extends State<_CopilotPage> {
             ])),
           ]),
         ),
-        Expanded(child: ListView(padding: const EdgeInsets.all(16), children: _messages.map((m) {
+        Expanded(child: ListView(controller: _scrollController, padding: const EdgeInsets.all(16), children: _messages.map((m) {
           final isUser = m['role'] == 'user';
           final isError = m['role'] == 'error';
           return Align(alignment: isUser ? Alignment.centerRight : Alignment.centerLeft, child: Container(
@@ -483,7 +506,7 @@ class _CopilotPageState extends State<_CopilotPage> {
           ));
         }).toList())),
         if (_busy) const Padding(padding: EdgeInsets.only(bottom: 8), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)), SizedBox(width: 10), Text('Analisando sua solicitação...', style: TextStyle(color: Colors.black54, fontSize: 12)),
+          SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)), SizedBox(width: 10), Text('Analisando os dados e preparando uma resposta...', style: TextStyle(color: Colors.black54, fontSize: 12)),
         ])),
         Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: Row(children: [
           Expanded(child: TextField(controller: _prompt, minLines: 1, maxLines: 4, enabled: !_busy, decoration: InputDecoration(hintText: 'Pergunte sobre o JustPay...', filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)), onSubmitted: (_) => _send())),

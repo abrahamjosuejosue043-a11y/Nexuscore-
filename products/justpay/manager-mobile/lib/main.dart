@@ -430,7 +430,7 @@ class _TeamPageState extends State<_TeamPage> {
     final session = Supabase.instance.client.auth.currentSession;
     if (session == null) throw Exception('Sua sessão expirou. Entre novamente.');
     final uri = Uri.parse('$_apiBaseUrl$path');
-    final headers = <String, String>{'Authorization': 'Bearer \${session.accessToken}', 'Content-Type': 'application/json'};
+    final headers = <String, String>{'Authorization': 'Bearer ${session.accessToken}', 'Content-Type': 'application/json'};
     final response = method == 'GET'
         ? await http.get(uri, headers: headers).timeout(const Duration(seconds: 20))
         : method == 'POST'
@@ -489,11 +489,11 @@ class _TeamPageState extends State<_TeamPage> {
     try {
       final result = await _request('POST', '/api/manager/team/invite', body: {'email': inviteEmail, 'name': inviteName});
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Convite enviado para \${result['email'] ?? inviteEmail}.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Convite enviado para ${result['email'] ?? inviteEmail}.')));
         await _load();
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha no convite: \${e.toString().replaceFirst('Exception: ', '')}')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha no convite: ${e.toString().replaceFirst('Exception: ', '')}')));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -509,7 +509,7 @@ class _TeamPageState extends State<_TeamPage> {
         await _load();
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível alterar o acesso: \${e.toString().replaceFirst('Exception: ', '')}')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível alterar o acesso: ${e.toString().replaceFirst('Exception: ', '')}')));
     }
   }
 
@@ -517,7 +517,7 @@ class _TeamPageState extends State<_TeamPage> {
     final parsed = DateTime.tryParse((value ?? '').toString());
     if (parsed == null) return 'Data não disponível';
     final local = parsed.toLocal();
-    return '\${local.day.toString().padLeft(2, '0')}/\${local.month.toString().padLeft(2, '0')}/\${local.year}';
+    return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
   }
 
   @override
@@ -554,7 +554,7 @@ class _TeamPageState extends State<_TeamPage> {
                   ListTile(
                     leading: CircleAvatar(backgroundColor: const Color(0xFFE4F5EF), child: Icon(member['role'] == 'owner' ? Icons.verified_user_outlined : Icons.person_outline, color: _blue)),
                     title: Text((member['email'] ?? 'E-mail não disponível').toString(), style: const TextStyle(fontWeight: FontWeight.w800)),
-                    subtitle: Text('\${member['role'] == 'owner' ? 'Proprietário' : 'Equipe'} · \${member['active'] == true ? 'Ativo' : 'Inativo'}\nCriado em \${_date(member['created_at'])}'),
+                    subtitle: Text('${member['role'] == 'owner' ? 'Proprietário' : 'Equipe'} · ${member['active'] == true ? 'Ativo' : 'Inativo'}\nCriado em ${_date(member['created_at'])}'),
                     isThreeLine: true,
                   ),
                   if (member['role'] != 'owner')

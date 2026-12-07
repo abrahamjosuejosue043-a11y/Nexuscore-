@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import httpx
@@ -83,6 +83,43 @@ async def manager_stores_map(authorization: str | None = Header(default=None)):
             "mapped": len(mapped),
             "without_coordinates": len(verified) - len(mapped),
         },
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@app.get("/api/manager/map/indicators")
+async def manager_map_indicators(
+    period_days: int = Query(default=90, ge=7, le=365),
+    authorization: str | None = Header(default=None),
+):
+    """Owner-only commercial indicators; database function enforces minimum cohort suppression."""
+    await _verify_manager_owner(authorization)
+    period_end = datetime.now(timezone.utc)
+    period_start = period_end - timedelta(days=period_days)
+    result = await _admin_request(
+        "POST",
+        "/rest/v1/rpc/justpay_manager_commercial_intelligence",
+        body={
+            "p_minimum_users": 10,
+            "p_period_start": period_start.isoformat(),
+            "p_period_end": period_end.isoformat(),
+        },
+    )
+    if isinstance(result, list) and result:
+        result = result[0]
+    if not isinstance(result, dict):
+        raise HTTPException(status_code=502, detail="Resposta inválida dos indicadores comerciais.")
+    return {
+        "stores": result.get("stores", []) if isinstance(result.get("stores"), list) else [],
+        "regions": result.get("regions", []) if isinstance(result.get("regions"), list) else [],
+        "products": result.get("products", []) if isinstance(result.get("products"), list) else [],
+        "distinct_consumers": result.get("distinct_consumers"),
+        "events_analyzed": result.get("events_analyzed"),
+        "minimum_distinct_users": result.get("minimum_distinct_users", 10),
+        "period_start": result.get("period_start", period_start.isoformat()),
+        "period_end": result.get("period_end", period_end.isoformat()),
+        "data_status": result.get("data_status", "empty"),
+        "message": result.get("message", "Sem indicadores comerciais disponíveis."),
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -223,7 +260,7 @@ async def manager_update_member(user_id: str, payload: ManagerMemberUpdate, auth
 
 
 # Consumer data ingestion and privacy-aware commercial intelligence.
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 from ai_gateway import _verify_supabase_user
 

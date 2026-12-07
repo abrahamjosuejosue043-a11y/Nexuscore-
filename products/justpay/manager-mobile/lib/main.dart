@@ -396,7 +396,7 @@ class _DataIntelligencePageState extends State<_DataIntelligencePage> {
   Future<Map<String, dynamic>> _load() async {
     final session = Supabase.instance.client.auth.currentSession;
     if (session == null) throw Exception('Sua sessão expirou. Entre novamente.');
-    final headers = {'Authorization': 'Bearer \${session.accessToken}'};
+    final headers = {'Authorization': 'Bearer ${session.accessToken}'};
     final responses = await Future.wait([
       http.get(Uri.parse('$_apiBaseUrl/api/manager/overview'), headers: headers).timeout(const Duration(seconds: 20)),
       http.get(Uri.parse('$_apiBaseUrl/api/manager/intelligence'), headers: headers).timeout(const Duration(seconds: 20)),
@@ -486,7 +486,7 @@ class _DataIntelligencePageState extends State<_DataIntelligencePage> {
           const SizedBox(height: 16),
           const Text('Inteligência comercial', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: _navy)),
           const SizedBox(height: 5),
-          Text('Compras validadas analisadas: \${_count(intelligence, 'events_analyzed')} · grupo mínimo: $minUsers consumidores', style: const TextStyle(color: Colors.black54)),
+          Text('Compras validadas analisadas: ${_count(intelligence, 'events_analyzed')} · grupo mínimo: $minUsers consumidores', style: const TextStyle(color: Colors.black54)),
           const SizedBox(height: 10),
           if (status == 'empty' || (stores.isEmpty && products.isEmpty))
             Card(elevation: 0, child: Padding(
@@ -507,7 +507,7 @@ class _DataIntelligencePageState extends State<_DataIntelligencePage> {
               return Card(elevation: 0, child: ListTile(
                 leading: const Icon(Icons.store_mall_directory_outlined, color: _blue),
                 title: Text((item['store_name'] ?? 'Supermercado').toString(), style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: Text('\${item['city'] ?? ''} · \${item['state'] ?? ''}\\n\${item['validated_purchase_events'] ?? 0} compras validadas · \${item['distinct_users'] ?? 0} consumidores'),
+                subtitle: Text('${item['city'] ?? ''} · ${item['state'] ?? ''}\\n${item['validated_purchase_events'] ?? 0} compras validadas · ${item['distinct_users'] ?? 0} consumidores'),
                 isThreeLine: true,
               ));
             }),
@@ -516,13 +516,13 @@ class _DataIntelligencePageState extends State<_DataIntelligencePage> {
               return Card(elevation: 0, child: ListTile(
                 leading: const Icon(Icons.qr_code_2_outlined, color: _blue),
                 title: Text((item['product_name'] ?? 'Produto').toString(), style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: Text('\${item['category'] ?? 'Geral'} · \${item['store_name'] ?? 'Supermercado'}'),
-                trailing: Text('R\$ \${item['average_unit_price_brl'] ?? '—'}', style: const TextStyle(fontWeight: FontWeight.w800, color: _blue)),
+                subtitle: Text('${item['category'] ?? 'Geral'} · ${item['store_name'] ?? 'Supermercado'}'),
+                trailing: Text('R\$ ${item['average_unit_price_brl'] ?? '—'}', style: const TextStyle(fontWeight: FontWeight.w800, color: _blue)),
               ));
             }),
           ],
           const SizedBox(height: 12),
-          Text('Atualização dos dados: \${overview['data_as_of'] ?? 'não informada'} · resultados comerciais agregados; grupos abaixo do limite são suprimidos.', style: const TextStyle(fontSize: 11, color: Colors.black54)),
+          Text('Atualização dos dados: ${overview['data_as_of'] ?? 'não informada'} · resultados comerciais agregados; grupos abaixo do limite são suprimidos.', style: const TextStyle(fontSize: 11, color: Colors.black54)),
         ]);
       },
     ),

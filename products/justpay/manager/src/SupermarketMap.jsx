@@ -8,14 +8,14 @@ const uniqueSorted = (values) => [...new Set(values.map(clean).filter(Boolean))]
 const formatBRL = (value) => Number.isFinite(Number(value)) ? Number(value).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "—";
 
 const BRAZIL_STATES = [
-  ["AC","Acre","Norte"],["AL","Alagoas","Nordeste"],["AP","Amapá","Norte"],["AM","Amazonas","Norte"],
-  ["BA","Bahia","Nordeste"],["CE","Ceará","Nordeste"],["DF","Distrito Federal","Centro-Oeste"],["ES","Espírito Santo","Sudeste"],
-  ["GO","Goiás","Centro-Oeste"],["MA","Maranhão","Nordeste"],["MT","Mato Grosso","Centro-Oeste"],["MS","Mato Grosso do Sul","Centro-Oeste"],
-  ["MG","Minas Gerais","Sudeste"],["PA","Pará","Norte"],["PB","Paraíba","Nordeste"],["PR","Paraná","Sul"],
-  ["PE","Pernambuco","Nordeste"],["PI","Piauí","Nordeste"],["RJ","Rio de Janeiro","Sudeste"],["RN","Rio Grande do Norte","Nordeste"],
-  ["RS","Rio Grande do Sul","Sul"],["RO","Rondônia","Norte"],["RR","Roraima","Norte"],["SC","Santa Catarina","Sul"],
-  ["SP","São Paulo","Sudeste"],["SE","Sergipe","Nordeste"],["TO","Tocantins","Norte"]
-].map(([code,name,region]) => ({code,name,region,verified_stores:0}));
+  ["AC","Acre","Norte","12"],["AL","Alagoas","Nordeste","27"],["AP","Amapá","Norte","16"],["AM","Amazonas","Norte","13"],
+  ["BA","Bahia","Nordeste","29"],["CE","Ceará","Nordeste","23"],["DF","Distrito Federal","Centro-Oeste","53"],["ES","Espírito Santo","Sudeste","32"],
+  ["GO","Goiás","Centro-Oeste","52"],["MA","Maranhão","Nordeste","21"],["MT","Mato Grosso","Centro-Oeste","51"],["MS","Mato Grosso do Sul","Centro-Oeste","50"],
+  ["MG","Minas Gerais","Sudeste","31"],["PA","Pará","Norte","15"],["PB","Paraíba","Nordeste","25"],["PR","Paraná","Sul","41"],
+  ["PE","Pernambuco","Nordeste","26"],["PI","Piauí","Nordeste","22"],["RJ","Rio de Janeiro","Sudeste","33"],["RN","Rio Grande do Norte","Nordeste","24"],
+  ["RS","Rio Grande do Sul","Sul","43"],["RO","Rondônia","Norte","11"],["RR","Roraima","Norte","14"],["SC","Santa Catarina","Sul","42"],
+  ["SP","São Paulo","Sudeste","35"],["SE","Sergipe","Nordeste","28"],["TO","Tocantins","Norte","17"]
+].map(([code,name,region,ibgeId]) => ({code,name,region,ibgeId,verified_stores:0}));
 const BRAZIL_REGIONS = ["Norte","Nordeste","Centro-Oeste","Sudeste","Sul"].map((name) => ({
   name,
   states: BRAZIL_STATES.filter((state) => state.region === name).length,
@@ -154,7 +154,7 @@ export default function SupermarketMap() {
         return response.json();
       })
       .then((items) => {
-        setCityCatalog(Array.isArray(items) ? items.map((item) => item.nome).filter(Boolean) : []);
+        setCityCatalog(Array.isArray(items) ? items.map((item) => ({ id: String(item.id), name: item.nome })).filter((item) => item.id && item.name) : []);
         setCityCatalogStatus("ready");
       })
       .catch((err) => {
@@ -191,7 +191,7 @@ export default function SupermarketMap() {
   const states = geography.states?.length ? geography.states : BRAZIL_STATES;
   const cities = stateFilter
     ? (cityCatalogStatus === "ready" ? cityCatalog : uniqueSorted((geography.cities || [])
-      .filter((city) => city.state === stateFilter).map((city) => city.name)))
+      .filter((city) => city.state === stateFilter).map((city) => city.name)).map((name) => ({ id: "", name })))
     : [];
   const brands = uniqueSorted([...(geography.brands || []), ...stores.map((store) => store.brand)]);
   const categories = uniqueSorted((indicators.products || []).map((product) => product.category));
@@ -242,31 +242,64 @@ export default function SupermarketMap() {
       return;
     }
     try {
-      // Geocodificação genérica para qualquer município ou estado brasileiro.
-      const url = "https://photon.komoot.io/api/?q=" + encodeURIComponent(place) + "&limit=5&lang=pt";
-      const response = await fetch(url, { headers: { Accept: "application/json" } });
-      if (!response.ok) throw new Error("Busca geográfica indisponível");
-      const payload = await response.json();
-      const features = Array.isArray(payload.features) ? payload.features : [];
+      // Geocodificação baseada nos códigos oficiais do IBGE, sem depender do Photon.
       const normalize = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
-      const expectedState = normalize(stateName);
-      const expectedCity = normalize(cityFilter);
-      const match = features.find((feature) => {
-        const props = feature.properties || {};
-        const featureState = normalize(props.state || props.county);
-        const featureCity = normalize(props.city || props.name);
-        const stateMatches = !expectedState || featureState.includes(expectedState) || normalize(props.statecode) === normalize(stateFilter);
-        const cityMatches = !expectedCity || featureCity === expectedCity || normalize(props.name) === expectedCity;
-        return stateMatches && cityMatches;
-      }) || features[0];
-      const coordinates = match?.geometry?.coordinates;
-      if (Array.isArray(coordinates) && coordinates.length === 2 && coordinates.every((value) => Number.isFinite(Number(value)))) {
-        setMapTarget({ center: coordinates.map(Number), zoom: cityFilter ? 11 : stateFilter ? 6 : 10, label: place });
-        setMapSearchStatus("ready");
-      } else {
+      let municipalityId = "";
+      let municipalityLabel = "";
+      const stateId = states.find((state) => state.code === stateFilter)?.ibgeId
+        || BRAZIL_STATES.find((state) => state.code === stateFilter)?.ibgeId;
+      if (cityFilter) {
+        const selectedCity = cityCatalog.find((city) => typeof city === "object" && normalize(city.name) === normalize(cityFilter));
+        municipalityId = selectedCity?.id || "";
+        municipalityLabel = cityFilter;
+      } else if (!stateFilter && term) {
+        const lookupUrl = "https://servicodados.ibge.gov.br/api/v1/localidades/municipios?nome=" + encodeURIComponent(term);
+        const lookupResponse = await fetch(lookupUrl, { headers: { Accept: "application/json" } });
+        if (!lookupResponse.ok) throw new Error("Catálogo geográfico do IBGE indisponível");
+        const municipalities = await lookupResponse.json();
+        const found = Array.isArray(municipalities)
+          ? municipalities.find((item) => normalize(item.nome) === normalize(term))
+            || municipalities.find((item) => normalize(item.nome).includes(normalize(term)))
+          : null;
+        if (found) {
+          municipalityId = String(found.id);
+          municipalityLabel = found.nome;
+        }
+      }
+      let geoUrl = "";
+      let zoom = 4;
+      if (municipalityId) {
+        geoUrl = "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/" + municipalityId + "?formato=application/vnd.geo+json&qualidade=intermediaria";
+        zoom = 11;
+      } else if (stateFilter && stateId) {
+        geoUrl = "https://servicodados.ibge.gov.br/api/v3/malhas/estados/" + stateId + "?formato=application/vnd.geo+json&qualidade=minima";
+        zoom = 6;
+      }
+      if (!geoUrl) {
         setMapTarget(null);
         setMapSearchStatus("not_found");
+        return;
       }
+      const geoResponse = await fetch(geoUrl, { headers: { Accept: "application/geo+json, application/json" } });
+      if (!geoResponse.ok) throw new Error("Malha territorial do IBGE indisponível");
+      const geo = await geoResponse.json();
+      const positions = [];
+      const collect = (coordinates) => {
+        if (!Array.isArray(coordinates)) return;
+        if (coordinates.length >= 2 && Number.isFinite(Number(coordinates[0])) && Number.isFinite(Number(coordinates[1])) && !Array.isArray(coordinates[0])) {
+          positions.push([Number(coordinates[0]), Number(coordinates[1])]);
+          return;
+        }
+        coordinates.forEach(collect);
+      };
+      collect(geo?.features?.[0]?.geometry?.coordinates || geo?.geometry?.coordinates || []);
+      if (!positions.length) throw new Error("A malha territorial não contém coordenadas utilizáveis");
+      const west = Math.min(...positions.map((point) => point[0]));
+      const east = Math.max(...positions.map((point) => point[0]));
+      const south = Math.min(...positions.map((point) => point[1]));
+      const north = Math.max(...positions.map((point) => point[1]));
+      setMapTarget({ center: [(west + east) / 2, (south + north) / 2], zoom, label: municipalityLabel || place });
+      setMapSearchStatus("ready");
     } catch {
       setMapTarget(null);
       setMapSearchStatus("error");
@@ -363,7 +396,7 @@ export default function SupermarketMap() {
         <label>Cidade
           <select value={cityFilter} onChange={(event) => { setCityFilter(event.target.value); setUnitFilter(""); }} disabled={!stateFilter || cityCatalogStatus === "loading" || !cities.length}>
             <option value="">{!stateFilter ? "Selecione um estado primeiro" : cityCatalogStatus === "loading" ? "Carregando municípios…" : "Todas as cidades"}</option>
-            {cities.map((value) => <option key={value} value={value}>{value}</option>)}
+            {cities.map((city) => <option key={city.id || city.name} value={city.name}>{city.name}</option>)}
           </select>
         </label>
         <label>Rede / bandeira

@@ -102,19 +102,22 @@ export default function App() {
       <section className="welcome">
         <p className="eyebrow">AMBIENTE ADMINISTRATIVO</p>
         <h1>Visão geral</h1>
-        <p className="muted">A fundação do painel está conectada. Os módulos serão ativados à medida que os serviços e dados forem implementados.</p>
+        <p className="muted">Inteligência comercial e geográfica para acompanhar o mercado, comparar redes e apoiar decisões com dados validados.</p>
       </section>
       <SupermarketMap />
-      <section className="module-grid">
-        {modules.map(([title, description]) => (
-          <article className="module-card" key={title}>
-            <h2>{title}</h2>
-            <p>{description}</p>
-            <span className="status">Estrutura planejada</span>
-          </article>
-        ))}
-      </section>
-      <p className="footnote dashboard-note">Indicadores ainda não disponíveis. O painel não apresenta métricas fictícias.</p>
+      <details className="planned-modules">
+        <summary>Módulos da plataforma <span>Estrutura em implantação</span></summary>
+        <section className="module-grid">
+          {modules.map(([title, description]) => (
+            <article className="module-card" key={title}>
+              <h2>{title}</h2>
+              <p>{description}</p>
+              <span className="status">Em implantação</span>
+            </article>
+          ))}
+        </section>
+      </details>
+      <p className="footnote dashboard-note">O painel apresenta somente informações disponíveis e verificadas. Métricas sem dados permanecem vazias.</p>
     </main>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { supabase, supabaseConfigured } from "./lib/supabase.js";
 import SupermarketMap from "./SupermarketMap.jsx";
+import ManagerCopilot from "./ManagerCopilot.jsx";
 
 const modules = [
   ["Visão geral", "Indicadores agregados da plataforma"],
@@ -101,9 +102,10 @@ export default function App() {
       </header>
       <section className="welcome">
         <p className="eyebrow">AMBIENTE ADMINISTRATIVO</p>
-        <h1>Visão geral</h1>
-        <p className="muted">Inteligência comercial e geográfica para acompanhar o mercado, comparar redes e apoiar decisões com dados validados.</p>
+        <h1>Central de comando</h1>
+        <p className="muted">Seu assistente principal para analisar a plataforma, consultar indicadores autorizados e acompanhar a inteligência comercial.</p>
       </section>
+      <ManagerCopilot />
       <SupermarketMap />
       <details className="planned-modules">
         <summary>Módulos da plataforma <span>Estrutura em implantação</span></summary>

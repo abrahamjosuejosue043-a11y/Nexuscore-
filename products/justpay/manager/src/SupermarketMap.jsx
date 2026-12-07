@@ -69,6 +69,10 @@ export default function SupermarketMap() {
   const [selectedHistorySnapshot, setSelectedHistorySnapshot] = useState(null);
   const [historyStatus, setHistoryStatus] = useState("idle");
   const [historyMessage, setHistoryMessage] = useState("");
+  const [comparisonDimension, setComparisonDimension] = useState("store");
+  const [comparisonData, setComparisonData] = useState({ data_status: "loading", comparisons: [], count: 0, message: "" });
+  const [comparisonStatus, setComparisonStatus] = useState("idle");
+  const [comparisonError, setComparisonError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -315,6 +319,34 @@ export default function SupermarketMap() {
     } catch {
       setMapTarget(null);
       setMapSearchStatus("error");
+    }
+  }
+
+  async function loadCommercialComparisons() {
+    setComparisonStatus("loading");
+    setComparisonError("");
+    try {
+      const { data } = await (await import("./lib/supabase.js")).supabase.auth.getSession();
+      const token = data?.session?.access_token;
+      if (!token) throw new Error("Sua sessão expirou. Entre novamente no Manager.");
+      const params = new URLSearchParams({
+        dimension: comparisonDimension,
+        period_days: periodDays
+      });
+      if (categoryFilter) params.set("category", categoryFilter);
+      if (stateFilter) params.set("state", stateFilter);
+      if (regionFilter) params.set("region", regionFilter);
+      const response = await fetch(`${API_BASE}/api/manager/comparisons?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store"
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail || "Não foi possível carregar as comparações comerciais.");
+      setComparisonData(payload);
+      setComparisonStatus("ready");
+    } catch (err) {
+      setComparisonStatus("error");
+      setComparisonError(err.message || "Falha ao consultar comparações.");
     }
   }
 
@@ -584,6 +616,71 @@ export default function SupermarketMap() {
           </div>}
         </>}
         {indicatorStatus === "error" && <p className="map-message map-error">Não foi possível carregar os indicadores comerciais. {indicatorError}</p>}
+      </section>
+      <section className="comparison-panel" aria-label="Comparações comerciais">
+        <div className="comparison-heading">
+          <div>
+            <p className="eyebrow">FASE 4.4</p>
+            <h3>Comparações comerciais</h3>
+            <p>Compare supermercados, redes e regiões usando o mesmo período e filtros. Somente grupos com pelo menos 30 consumidores distintos são considerados.</p>
+          </div>
+          <button type="button" className="primary" onClick={loadCommercialComparisons} disabled={comparisonStatus === "loading"}>{comparisonStatus === "loading" ? "Consultando…" : "Atualizar comparação"}</button>
+        </div>
+        <div className="comparison-controls">
+          <label>Comparar por
+            <select value={comparisonDimension} onChange={(event) => setComparisonDimension(event.target.value)}>
+              <option value="store">Supermercado</option>
+              <option value="network">Rede / bandeira</option>
+              <option value="state">Estado</option>
+              <option value="region">Região</option>
+            </select>
+          </label>
+          <div><span>Período</span><strong>{periodDays === "365" ? "Últimos 12 meses" : `Últimos ${periodDays} dias`}</strong></div>
+          <div><span>Categoria</span><strong>{categoryFilter || "Todas"}</strong></div>
+          <div><span>Área</span><strong>{stateFilter || regionFilter || "Brasil"}</strong></div>
+        </div>
+        {comparisonStatus === "idle" && <p className="map-message">Selecione a dimensão e atualize para consultar os dados autorizados.</p>}
+        {comparisonStatus === "loading" && <p className="map-message">Consultando indicadores agregados…</p>}
+        {comparisonStatus === "error" && <p className="map-message map-error" role="alert">{comparisonError}</p>}
+        {comparisonStatus === "ready" && <>
+          <div className="comparison-status-line">
+            <span>Status: <strong>{comparisonData.data_status || "indisponível"}</strong></span>
+            <span>{comparisonData.count || 0} grupo(s)</span>
+            <span>Amostra mínima: {comparisonData.minimum_distinct_users || 30}</span>
+          </div>
+          {comparisonData.message && <p className="map-message">{comparisonData.message}</p>}
+          {!!comparisonData.comparisons?.length && <div className="comparison-table-wrap">
+            <table className="comparison-table">
+              <thead><tr>
+                <th>{comparisonDimension === "store" ? "Supermercado" : comparisonDimension === "network" ? "Rede" : comparisonDimension === "state" ? "Estado" : "Região"}</th>
+                {comparisonDimension === "store" && categoryFilter ? <><th>Preço médio</th><th>Quantidade</th></> : <>
+                  {comparisonDimension === "network" && <th>Unidades</th>}
+                  {comparisonDimension === "region" && <th>Estados</th>}
+                  <th>Compras validadas</th>
+                  {(comparisonDimension === "store" || comparisonDimension === "network") && <th>Vendas agregadas</th>}
+                  {(comparisonDimension === "store" || comparisonDimension === "network") && <th>Ticket médio</th>}
+                  {comparisonDimension === "state" && <th>Unidades com dados</th>}
+                </>}
+              </tr></thead>
+              <tbody>
+                {comparisonData.comparisons.map((item) => <tr key={item.id}>
+                  <td>{item.name || item.id}</td>
+                  {comparisonDimension === "store" && categoryFilter ? <>
+                    <td>{formatBRL(item.average_unit_price_brl)}</td>
+                    <td>{Number(item.quantity_total || 0).toLocaleString("pt-BR")}</td>
+                  </> : <>
+                    {comparisonDimension === "network" && <td>{item.stores_count ?? "—"}</td>}
+                    {comparisonDimension === "region" && <td>{item.states_count ?? "—"}</td>}
+                    <td>{Number(item.validated_purchase_events || 0).toLocaleString("pt-BR")}</td>
+                    {(comparisonDimension === "store" || comparisonDimension === "network") && <td>{formatBRL(item.aggregate_sales_total_brl)}</td>}
+                    {(comparisonDimension === "store" || comparisonDimension === "network") && <td>{formatBRL(item.average_ticket_brl)}</td>}
+                    {comparisonDimension === "state" && <td>{item.stores_with_data ?? "—"}</td>}
+                  </>}
+                </tr>)}
+              </tbody>
+            </table>
+          </div>}
+        </>}
       </section>
       <div className="map-stats">
         <div><strong>{summary.verified}</strong><span>Unidades verificadas</span></div>

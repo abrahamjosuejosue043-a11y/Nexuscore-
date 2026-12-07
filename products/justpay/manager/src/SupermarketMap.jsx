@@ -38,47 +38,71 @@ export default function SupermarketMap() {
   const [periodDays, setPeriodDays] = useState("90");
   const [indicators, setIndicators] = useState({ stores: [], regions: [], products: [], distinct_consumers: null, events_analyzed: null, minimum_distinct_users: 10, data_status: "loading" });
   const [indicatorStatus, setIndicatorStatus] = useState("loading");
+  const [indicatorError, setIndicatorError] = useState("");
+  const [mapUpdatedAt, setMapUpdatedAt] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
+    let refreshing = false;
     async function loadMapData() {
-      setStatus("loading");
-      setIndicatorStatus("loading");
+      if (refreshing || document.visibilityState === "hidden") return;
+      refreshing = true;
       setError("");
       try {
         const { data } = await (await import("./lib/supabase.js")).supabase.auth.getSession();
         const token = data?.session?.access_token;
         if (!token) throw new Error("Sua sessão expirou. Entre novamente no Manager.");
-        const headers = { Authorization: `Bearer ${token}` };
-        const [mapResponse, indicatorResponse] = await Promise.all([
-          fetch(`${API_BASE}/api/manager/stores/map`, { headers }),
-          fetch(`${API_BASE}/api/manager/map/indicators?period_days=${periodDays}`, { headers })
+        const headers = { Authorization: `Bearer ${token}`, "Cache-Control": "no-cache" };
+        const options = { headers, cache: "no-store" };
+        const [mapResult, indicatorResult] = await Promise.allSettled([
+          fetch(`${API_BASE}/api/manager/stores/map`, options),
+          fetch(`${API_BASE}/api/manager/map/indicators?period_days=${periodDays}`, options)
         ]);
-        const [mapPayload, indicatorPayload] = await Promise.all([
-          mapResponse.json().catch(() => ({})),
-          indicatorResponse.json().catch(() => ({}))
-        ]);
-        if (!mapResponse.ok) throw new Error(mapPayload.detail || "Não foi possível carregar os supermercados.");
-        if (!cancelled) {
-          setStores(Array.isArray(mapPayload.stores) ? mapPayload.stores : []);
-          setSummary(mapPayload.summary || { verified: 0, mapped: 0, without_coordinates: 0 });
+        if (cancelled) return;
+        if (mapResult.status === "fulfilled") {
+          const response = mapResult.value;
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(payload.detail || "Não foi possível carregar os supermercados.");
+          setStores(Array.isArray(payload.stores) ? payload.stores : []);
+          setSummary(payload.summary || { verified: 0, mapped: 0, without_coordinates: 0 });
           setStatus("ready");
+          setMapUpdatedAt(payload.updated_at || new Date().toISOString());
+        } else {
+          throw mapResult.reason || new Error("Falha ao atualizar o mapa.");
         }
-        if (!indicatorResponse.ok) throw new Error(indicatorPayload.detail || "Indicadores comerciais indisponíveis.");
-        if (!cancelled) {
-          setIndicators(indicatorPayload);
-          setIndicatorStatus("ready");
+        if (indicatorResult.status === "fulfilled") {
+          const response = indicatorResult.value;
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok) {
+            setIndicatorStatus("error");
+            setIndicatorError(payload.detail || "Indicadores comerciais indisponíveis.");
+          } else {
+            setIndicators(payload);
+            setIndicatorStatus("ready");
+            setIndicatorError("");
+          }
+        } else {
+          setIndicatorStatus("error");
+          setIndicatorError(indicatorResult.reason?.message || "Falha ao atualizar indicadores.");
         }
       } catch (err) {
         if (!cancelled) {
           setError(err.message || "Falha ao carregar o mapa.");
           setStatus("error");
-          setIndicatorStatus("error");
         }
+      } finally {
+        refreshing = false;
       }
     }
     loadMapData();
-    return () => { cancelled = true; };
+    const refreshTimer = window.setInterval(loadMapData, 5 * 60 * 1000);
+    const handleVisibility = () => { if (document.visibilityState === "visible") loadMapData(); };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      cancelled = true;
+      window.clearInterval(refreshTimer);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, [periodDays]);
 
   useEffect(() => {
@@ -222,7 +246,7 @@ export default function SupermarketMap() {
             </div>)}
           </div>}
         </>}
-        {indicatorStatus === "error" && <p className="map-message map-error">Não foi possível carregar os indicadores comerciais. {error}</p>}
+        {indicatorStatus === "error" && <p className="map-message map-error">Não foi possível carregar os indicadores comerciais. {indicatorError}</p>}
       </section>
       <div className="map-stats">
         <div><strong>{summary.verified}</strong><span>Unidades verificadas</span></div>
@@ -231,6 +255,7 @@ export default function SupermarketMap() {
       </div>
       {status === "loading" && <p className="map-message">Carregando unidades verificadas…</p>}
       {status === "error" && <p className="map-message map-error" role="alert">{error}</p>}
+      <p className="map-refresh-note">Mapa atualizado: {mapUpdatedAt ? new Date(mapUpdatedAt).toLocaleString("pt-BR") : "aguardando atualização"} · atualização automática a cada 5 minutos</p>
       <div className="map-canvas" ref={mapElement} role="application" aria-label="Mapa interativo de supermercados" />
       {status === "ready" && stores.length === 0 && <p className="map-message">Ainda não existem supermercados verificados cadastrados. Os filtros serão preenchidos automaticamente quando unidades reais forem cadastradas e verificadas.</p>}
       {status === "ready" && stores.length > 0 && visibleStores.length === 0 && <p className="map-message">Nenhuma unidade corresponde à combinação atual de filtros. Ajuste ou limpe os filtros.</p>}

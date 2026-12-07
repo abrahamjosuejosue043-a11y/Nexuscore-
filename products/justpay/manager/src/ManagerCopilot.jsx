@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { supabase } from "./lib/supabase.js";
 
 const API_BASE = (import.meta.env.VITE_MANAGER_API_URL || "https://justpay-ai-api-cs2f.onrender.com").replace(/\/$/, "");
@@ -13,6 +13,40 @@ export default function ManagerCopilot() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [conversationId] = useState(() => {
+    const key = "justpay-manager-copilot-conversation";
+    let id = sessionStorage.getItem(key);
+    if (!id) {
+      id = crypto.randomUUID();
+      sessionStorage.setItem(key, id);
+    }
+    return id;
+  });
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const token = data?.session?.access_token;
+        if (!token) return;
+        const response = await fetch(
+          `${API_BASE}/api/manager/copilot/history?conversation_id=${encodeURIComponent(conversationId)}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (!response.ok) return;
+        const payload = await response.json();
+        if (active && Array.isArray(payload.messages)) {
+          setMessages(payload.messages.map((item) => ({
+            role: item.role, content: item.content, provider: item.provider
+          })));
+        }
+      } catch {
+        // History is optional until the authenticated session is available.
+      }
+    })();
+    return () => { active = false; };
+  }, [conversationId]);
 
   async function sendMessage(value = draft) {
     const message = String(value || "").trim();
@@ -29,7 +63,7 @@ export default function ManagerCopilot() {
       const response = await fetch(`${API_BASE}/api/manager/copilot`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ message })
+        body: JSON.stringify({ message, conversation_id: conversationId })
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.detail || "Não foi possível consultar o Copilot.");

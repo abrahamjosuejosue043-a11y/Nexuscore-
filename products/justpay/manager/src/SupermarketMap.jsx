@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
 
 const API_BASE = (import.meta.env.VITE_MANAGER_API_URL || "https://justpay-ai-api-cs2f.onrender.com").replace(/\/$/, "");
 const clean = (value) => String(value || "").trim();
@@ -40,7 +40,7 @@ function markerPopup(store) {
 export default function SupermarketMap() {
   const mapElement = useRef(null);
   const mapInstance = useRef(null);
-  const markersLayer = useRef(null);
+  const markersLayer = useRef([]);
   const [stores, setStores] = useState([]);
   const [summary, setSummary] = useState({ verified: 0, mapped: 0, without_coordinates: 0 });
   const [status, setStatus] = useState("loading");
@@ -161,17 +161,21 @@ export default function SupermarketMap() {
 
   useEffect(() => {
     if (!mapElement.current || mapInstance.current) return;
-    const map = L.map(mapElement.current, { scrollWheelZoom: false }).setView([-14.2, -51.9], 4);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-    }).addTo(map);
+    const map = new maplibregl.Map({
+      container: mapElement.current,
+      style: "https://tiles.openfreemap.org/styles/liberty",
+      center: [-51.9, -14.2],
+      zoom: 4,
+      attributionControl: true
+    });
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
     mapInstance.current = map;
-    markersLayer.current = L.layerGroup().addTo(map);
+    markersLayer.current = [];
     return () => {
+      markersLayer.current.forEach((marker) => marker.remove());
+      markersLayer.current = [];
       map.remove();
       mapInstance.current = null;
-      markersLayer.current = null;
     };
   }, []);
 
@@ -224,22 +228,36 @@ export default function SupermarketMap() {
   }
 
   useEffect(() => {
-    if (!mapInstance.current || !markersLayer.current) return;
-    markersLayer.current.clearLayers();
+    const map = mapInstance.current;
+    if (!map) return;
+    markersLayer.current.forEach((marker) => marker.remove());
+    markersLayer.current = [];
     const bounds = [];
     visibleStores.forEach((store) => {
       const lat = Number(store.latitude);
       const lng = Number(store.longitude);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-      const marker = L.marker([lat, lng], {
-        icon: L.divIcon({ className: "", html: '<span class="store-marker"></span>', iconSize: [18, 18], iconAnchor: [9, 9] })
-      }).addTo(markersLayer.current);
-      marker.bindPopup(markerPopup(store));
-      marker.on("click", () => setSelected(store));
-      bounds.push([lat, lng]);
+      const markerElement = document.createElement("div");
+      markerElement.className = "store-marker";
+      markerElement.setAttribute("role", "button");
+      markerElement.setAttribute("aria-label", store.name || "Supermercado verificado");
+      const popup = new maplibregl.Popup({ offset: 18 }).setDOMContent(markerPopup(store));
+      const marker = new maplibregl.Marker({ element: markerElement, anchor: "center" })
+        .setLngLat([lng, lat])
+        .setPopup(popup)
+        .addTo(map);
+      markerElement.addEventListener("click", () => setSelected(store));
+      markersLayer.current.push(marker);
+      bounds.push([lng, lat]);
     });
-    if (bounds.length) mapInstance.current.fitBounds(bounds, { padding: [28, 28], maxZoom: 12 });
-    else mapInstance.current.setView([-14.2, -51.9], 4);
+    if (bounds.length === 1) map.flyTo({ center: bounds[0], zoom: 12, essential: true });
+    else if (bounds.length > 1) {
+      const fit = bounds.reduce((result, point) => result.extend(point),
+        new maplibregl.LngLatBounds(bounds[0], bounds[0]));
+      map.fitBounds(fit, { padding: 48, maxZoom: 12, duration: 700 });
+    } else {
+      map.flyTo({ center: [-51.9, -14.2], zoom: 4, essential: true });
+    }
   }, [visibleStores]);
 
   return (

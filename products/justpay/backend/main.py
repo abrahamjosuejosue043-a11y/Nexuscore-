@@ -867,3 +867,7 @@ async def manager_review_purchase(event_id: str, payload: PurchaseReviewRequest,
                                (payload.review_note.strip() or "Revisão administrativa do registro de compra.")[:500],
                                module="Revisão de compras")
     return {"status": "updated", "event_id": event_id, "validation_status": payload.validation_status}
+
+
+from commercial_comparisons import router as commercial_comparisons_router
+app.include_router(commercial_comparisons_router)

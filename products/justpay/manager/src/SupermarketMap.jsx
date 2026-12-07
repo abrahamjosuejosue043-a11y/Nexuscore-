@@ -195,14 +195,22 @@ export default function SupermarketMap() {
     : [];
   const brands = uniqueSorted([...(geography.brands || []), ...stores.map((store) => store.brand)]);
   const categories = uniqueSorted((indicators.products || []).map((product) => product.category));
-  const filteredProducts = (indicators.products || []).filter((product) =>
-    (!categoryFilter || clean(product.category) === categoryFilter)
-    && (!stateFilter || !product.state || clean(product.state) === stateFilter)
-    && (!regionFilter || !product.region || clean(product.region) === regionFilter)
-    && (!cityFilter || !product.city || clean(product.city) === cityFilter)
-    && (!brandFilter || !product.brand || clean(product.brand) === brandFilter)
-    && (!unitFilter || !product.store_name || clean(product.store_name) === unitFilter)
-  );
+  const hasNonGeographicFilter = Boolean(brandFilter || unitFilter || categoryFilter);
+  const filteredProducts = (indicators.products || []).filter((product) => {
+    const indicatorStore = (indicators.stores || []).find((store) => String(store.store_id) === String(product.store_id));
+    const mappedStore = stores.find((store) => String(store.id) === String(product.store_id));
+    const storeInfo = indicatorStore || mappedStore;
+    const productState = clean(storeInfo?.state);
+    const productCity = clean(storeInfo?.city);
+    const productBrand = clean(storeInfo?.brand);
+    const productRegion = states.find((state) => state.code === productState)?.region || "";
+    return (!categoryFilter || clean(product.category) === categoryFilter)
+      && (!stateFilter || productState === stateFilter)
+      && (!regionFilter || productRegion === regionFilter)
+      && (!cityFilter || productCity === cityFilter)
+      && (!brandFilter || productBrand === brandFilter)
+      && (!unitFilter || clean(product.store_name) === unitFilter);
+  });
   const filteredRegions = (indicators.regions || []).filter((region) =>
     (!stateFilter || clean(region.state) === stateFilter)
     && (!regionFilter || clean(region.region) === regionFilter)
@@ -452,10 +460,11 @@ export default function SupermarketMap() {
           </div>
           {indicators.data_status === "suppressed" && <p className="map-message">Existem registros validados, mas os grupos ainda não atingem o mínimo de 10 consumidores distintos. Os indicadores permanecem ocultos por privacidade.</p>}
           {indicators.data_status === "empty" && <p className="map-message">Ainda não existem compras validadas com consentimento ativo para análise agregada neste período.</p>}
-          {!!indicators.regions?.length && <div className="commercial-region-list">
+          {!!indicators.regions?.length && !hasNonGeographicFilter && <div className="commercial-region-list">
             <h4>Desempenho por estado</h4>
             {filteredRegions.map((region) => <div key={region.state}><strong>{region.state}</strong><span>{region.region}</span><span>{region.validated_purchase_events} compras validadas</span><span>{region.stores_with_data} unidades</span></div>)}
           </div>}
+          {!!indicators.regions?.length && hasNonGeographicFilter && <p className="map-message">A visão por estado é agregada geograficamente. Para evitar apresentar totais que não correspondem aos filtros de rede, unidade ou categoria, ela fica oculta enquanto esses filtros estiverem ativos. As faixas de preço respeitam os filtros selecionados.</p>}
           {!!indicators.products?.length && <div className="commercial-product-list">
             <h4>Faixas de preços observadas</h4>
             {filteredProducts.slice(0, 8).map((product, index) => <div key={product.store_id + "-" + product.product_name + "-" + index}>

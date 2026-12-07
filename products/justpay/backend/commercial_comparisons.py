@@ -57,9 +57,26 @@ async def manager_commercial_comparisons(
             ),
         }
 
-    stores = result.get("stores") if isinstance(result.get("stores"), list) else []
-    regions = result.get("regions") if isinstance(result.get("regions"), list) else []
-    products = result.get("products") if isinstance(result.get("products"), list) else []
+    # Defense in depth: the warehouse filters each subgroup, and the API rechecks it
+    # before returning any comparison row.
+    stores = [
+        row for row in (result.get("stores") if isinstance(result.get("stores"), list) else [])
+        if isinstance(row, dict)
+        and isinstance(row.get("distinct_users"), int)
+        and row["distinct_users"] >= main.MINIMUM_COMMERCIAL_COHORT
+    ]
+    regions = [
+        row for row in (result.get("regions") if isinstance(result.get("regions"), list) else [])
+        if isinstance(row, dict)
+        and isinstance(row.get("distinct_users"), int)
+        and row["distinct_users"] >= main.MINIMUM_COMMERCIAL_COHORT
+    ]
+    products = [
+        row for row in (result.get("products") if isinstance(result.get("products"), list) else [])
+        if isinstance(row, dict)
+        and isinstance(row.get("distinct_users"), int)
+        and row["distinct_users"] >= main.MINIMUM_COMMERCIAL_COHORT
+    ]
     category_key = category.strip().casefold() if category else None
 
     state_to_region = {

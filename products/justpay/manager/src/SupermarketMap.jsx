@@ -54,6 +54,7 @@ export default function SupermarketMap() {
   const [cityFilter, setCityFilter] = useState("");
   const [brandFilter, setBrandFilter] = useState("");
   const [unitFilter, setUnitFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
   const [selected, setSelected] = useState(null);
   const [periodDays, setPeriodDays] = useState("90");
   const [indicators, setIndicators] = useState({ stores: [], regions: [], products: [], distinct_consumers: null, events_analyzed: null, minimum_distinct_users: 10, data_status: "loading" });
@@ -180,6 +181,19 @@ export default function SupermarketMap() {
       .filter((city) => city.state === stateFilter).map((city) => city.name)))
     : [];
   const brands = geography.brands || [];
+  const categories = uniqueSorted((indicators.products || []).map((product) => product.category));
+  const filteredProducts = (indicators.products || []).filter((product) =>
+    (!categoryFilter || clean(product.category) === categoryFilter)
+    && (!stateFilter || !product.state || clean(product.state) === stateFilter)
+    && (!regionFilter || !product.region || clean(product.region) === regionFilter)
+    && (!cityFilter || !product.city || clean(product.city) === cityFilter)
+    && (!brandFilter || !product.brand || clean(product.brand) === brandFilter)
+    && (!unitFilter || !product.store_name || clean(product.store_name) === unitFilter)
+  );
+  const filteredRegions = (indicators.regions || []).filter((region) =>
+    (!stateFilter || clean(region.state) === stateFilter)
+    && (!regionFilter || clean(region.region) === regionFilter)
+  );
   const units = uniqueSorted(stores
     .filter((store) => (!stateFilter || clean(store.state) === stateFilter)
       && (!cityFilter || clean(store.city) === cityFilter)
@@ -205,6 +219,7 @@ export default function SupermarketMap() {
     setCityFilter("");
     setBrandFilter("");
     setUnitFilter("");
+    setCategoryFilter("");
     setSelected(null);
   }
 
@@ -278,6 +293,12 @@ export default function SupermarketMap() {
             {units.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
+        <label>Categoria de produto
+          <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} disabled={!categories.length}>
+            <option value="">Todas as categorias</option>
+            {categories.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </label>
         <button type="button" className="secondary map-reset" onClick={resetFilters}>Limpar filtros</button>
       </div>
       {cityCatalogStatus === "error" && stateFilter && <p className="map-message">Não foi possível carregar a lista oficial de municípios. Tente selecionar o estado novamente.</p>}
@@ -308,11 +329,11 @@ export default function SupermarketMap() {
           {indicators.data_status === "empty" && <p className="map-message">Ainda não existem compras validadas com consentimento ativo para análise agregada neste período.</p>}
           {!!indicators.regions?.length && <div className="commercial-region-list">
             <h4>Desempenho por estado</h4>
-            {indicators.regions.map((region) => <div key={region.state}><strong>{region.state}</strong><span>{region.region}</span><span>{region.validated_purchase_events} compras validadas</span><span>{region.stores_with_data} unidades</span></div>)}
+            {filteredRegions.map((region) => <div key={region.state}><strong>{region.state}</strong><span>{region.region}</span><span>{region.validated_purchase_events} compras validadas</span><span>{region.stores_with_data} unidades</span></div>)}
           </div>}
           {!!indicators.products?.length && <div className="commercial-product-list">
             <h4>Faixas de preços observadas</h4>
-            {indicators.products.slice(0, 8).map((product, index) => <div key={product.store_id + "-" + product.product_name + "-" + index}>
+            {filteredProducts.slice(0, 8).map((product, index) => <div key={product.store_id + "-" + product.product_name + "-" + index}>
               <strong>{product.product_name}</strong><span>{product.store_name} · {product.category}</span>
               <small>{formatBRL(product.price_band_low_brl)} – {formatBRL(product.price_band_high_brl)} · média {formatBRL(product.average_unit_price_brl)}</small>
             </div>)}
@@ -332,7 +353,7 @@ export default function SupermarketMap() {
       {status === "ready" && stores.length === 0 && <p className="map-message">Ainda não existem supermercados verificados cadastrados. Os filtros serão preenchidos automaticamente quando unidades reais forem cadastradas e verificadas.</p>}
       {status === "ready" && stores.length > 0 && visibleStores.length === 0 && <p className="map-message">Nenhuma unidade corresponde à combinação atual de filtros. Ajuste ou limpe os filtros.</p>}
       {selected && <div className="selected-store"><strong>{selected.name}</strong><span>{selected.brand} · {[selected.city, selected.state].filter(Boolean).join(" / ")}</span><button type="button" className="secondary" onClick={() => setSelected(null)}>Fechar detalhes</button></div>}
-      <p className="map-footnote">Os marcadores representam estabelecimentos cadastrados, não consumidores nem compras. O período selecionado limita os indicadores comerciais; filtros por categoria de produto serão disponibilizados em uma etapa posterior, quando houver dados validados.</p>
+      <p className="map-footnote">Os filtros geográficos restringem unidades e indicadores regionais. Categoria restringe a lista de preços agregados. Somente dados validados e grupos com pelo menos 10 consumidores distintos são exibidos; filtros sem dados permanecem vazios.</p>
     </section>
   );
 }

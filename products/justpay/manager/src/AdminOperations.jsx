@@ -369,10 +369,16 @@ export default function AdminOperations({ role }) {
       {tab === "overview" && !loading && (
         <div>
           <div className="admin-kpi-grid">
-            {cards.map(([label, value]) => <article className="admin-kpi" key={label}><span>{label}</span><strong>{number(value)}</strong></article>)}
+            <article className="admin-kpi"><span>Usuários cadastrados</span><strong>{overview ? number(overview.consumer_accounts) : "—"}</strong><small>Total de contas consumidoras</small></article>
+            <article className="admin-kpi"><span>Online agora</span><strong>—</strong><small>Presença em tempo real ainda não instrumentada</small></article>
+            <article className="admin-kpi"><span>Ativos hoje</span><strong>—</strong><small>Métrica diária ainda não instrumentada</small></article>
+          </div>
+          <h3 className="admin-section-title">Indicadores operacionais</h3>
+          <div className="admin-kpi-grid">
+            {cards.filter(([label]) => label !== "Contas consumidoras").map(([label, value]) => <article className="admin-kpi" key={label}><span>{label}</span><strong>{number(value)}</strong></article>)}
           </div>
           {!overview && !error && <p className="notice">Ainda não há resumo disponível.</p>}
-          <p className="admin-footnote">Atualizado pelo banco em {overview?.data_as_of ? new Date(overview.data_as_of).toLocaleString("pt-BR") : "—"}. Contagens operacionais não representam faturamento nem inteligência comercial.</p>
+          <p className="admin-footnote">Atualizado pelo banco em {overview?.data_as_of ? new Date(overview.data_as_of).toLocaleString("pt-BR") : "—"}. O total cadastrado vem do banco; usuários online e ativos só serão exibidos após a instrumentação de presença no aplicativo consumidor. Contagens operacionais não representam faturamento nem inteligência comercial.</p>
         </div>
       )}
 

@@ -11,6 +11,7 @@ router = APIRouter()
 async def manager_specific_indicators(
     period_days: Annotated[int, Query(ge=7, le=365)] = 90,
     state: Annotated[str | None, Query(min_length=2, max_length=2)] = None,
+    region: Annotated[str | None, Query(min_length=3, max_length=20)] = None,
     city: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
     brand: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
     store_id: Annotated[str | None, Query(min_length=36, max_length=36)] = None,
@@ -47,6 +48,7 @@ async def manager_specific_indicators(
             "p_brand": brand,
             "p_store_id": parsed_store_id,
             "p_category": category,
+            "p_region": region,
         },
     )
     if isinstance(result, list) and result:
@@ -76,7 +78,7 @@ async def manager_specific_indicators(
             "categories": [],
             "products": [],
             "count": 0,
-            "filters": {"state": state, "city": city, "brand": brand, "store_id": parsed_store_id, "category": category},
+            "filters": {"state": state, "region": region, "city": city, "brand": brand, "store_id": parsed_store_id, "category": category},
             "message": (
                 "Ainda não existem compras reais validadas e consentidas para este recorte."
                 if status == "empty"

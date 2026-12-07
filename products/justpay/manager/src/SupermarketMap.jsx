@@ -235,7 +235,7 @@ export default function SupermarketMap() {
       {status === "ready" && stores.length === 0 && <p className="map-message">Ainda não existem supermercados verificados cadastrados. Os filtros serão preenchidos automaticamente quando unidades reais forem cadastradas e verificadas.</p>}
       {status === "ready" && stores.length > 0 && visibleStores.length === 0 && <p className="map-message">Nenhuma unidade corresponde à combinação atual de filtros. Ajuste ou limpe os filtros.</p>}
       {selected && <div className="selected-store"><strong>{selected.name}</strong><span>{selected.brand} · {[selected.city, selected.state].filter(Boolean).join(" / ")}</span><button type="button" className="secondary" onClick={() => setSelected(null)}>Fechar detalhes</button></div>}
-      <p className="map-footnote">Os marcadores representam estabelecimentos cadastrados, não consumidores nem compras. Filtros por período e categoria comercial serão ativados na etapa de indicadores, quando houver dados validados disponíveis.</p>
+      <p className="map-footnote">Os marcadores representam estabelecimentos cadastrados, não consumidores nem compras. O período selecionado limita os indicadores comerciais; filtros por categoria de produto serão disponibilizados em uma etapa posterior, quando houver dados validados.</p>
     </section>
   );
 }

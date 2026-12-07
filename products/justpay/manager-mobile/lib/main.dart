@@ -224,7 +224,8 @@ class _ManagerAccessPageState extends State<_ManagerAccessPage> {
           _ModuleTile(Icons.price_check_rounded, 'Catálogo e preços', 'Produtos, lojas e observações de preços.', onTap: () => _openModule(context, 'Catálogo e preços', Icons.price_check_rounded)),
           if (role == 'owner') _ModuleTile(Icons.store_mall_directory_outlined, 'Supermercados e cobertura', 'Cadastro, localização e verificação das lojas participantes.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _StoresPage()))),
           _ModuleTile(Icons.assessment_outlined, 'Relatórios', 'Indicadores financeiros e inteligência comercial em PDF.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _ReportsPage()))),
-          _ModuleTile(Icons.account_balance_wallet_outlined, 'Financeiro', 'Histórico, filtros e gráficos de receitas e despesas.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _FinanceHistoryPage()))),
+          _ModuleTile(Icons.history_rounded, 'Histórico de compras', 'Registros recebidos, filtros por período e situação.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _PurchaseHistoryPage()))),
+          _ModuleTile(Icons.account_balance_wallet_outlined, 'Financeiro administrativo', 'Controle interno da operação.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _FinanceHistoryPage()))),
           _ModuleTile(Icons.storefront_outlined, 'Parceiros comerciais', 'Prospecção, contatos e relacionamento comercial.', onTap: () => _openModule(context, 'Parceiros comerciais', Icons.storefront_outlined)),
           if (role == 'owner') _ModuleTile(Icons.groups_2_outlined, 'Equipe e permissões', 'Convites e gestão de acessos administrativos.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _TeamPage()))),
           _ModuleTile(Icons.security_outlined, 'Auditoria e segurança', 'Histórico e controles de segurança.', onTap: () => _openModule(context, 'Auditoria e segurança', Icons.security_outlined)),
@@ -380,6 +381,53 @@ class _MetricsPageState extends State<_MetricsPage> {
 
 
 
+class _PurchaseHistoryPage extends StatefulWidget {
+  const _PurchaseHistoryPage({super.key});
+  @override State<_PurchaseHistoryPage> createState() => _PurchaseHistoryPageState();
+}
+class _PurchaseHistoryPageState extends State<_PurchaseHistoryPage> {
+  int days = 30; String status = 'all'; bool loading = true; String? error;
+  List<Map<String, dynamic>> events = [];
+  @override void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    setState(() { loading = true; error = null; });
+    try {
+      final session = Supabase.instance.client.auth.currentSession;
+      if (session == null) throw Exception('Sessão expirada.');
+      final uri = Uri.parse('$_apiBaseUrl/api/manager/purchases/history').replace(queryParameters: {'period_days': days.toString(), 'status': status, 'limit': '200'});
+      final response = await http.get(uri, headers: {'Authorization': 'Bearer ' + session.accessToken}).timeout(const Duration(seconds: 20));
+      final data = jsonDecode(response.body);
+      if (response.statusCode < 200 || response.statusCode >= 300) throw Exception(data is Map ? (data['detail'] ?? 'Falha ao carregar histórico.') : 'Falha ao carregar histórico.');
+      if (data is! Map || data['events'] is! List) throw Exception('Resposta inválida.');
+      if (mounted) setState(() => events = (data['events'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList());
+    } catch (e) { if (mounted) setState(() => error = e.toString()); }
+    finally { if (mounted) setState(() => loading = false); }
+  }
+  String money(dynamic v) => 'R\$ ' + ((double.tryParse((v ?? 0).toString()) ?? 0).toStringAsFixed(2));
+  @override Widget build(BuildContext context) {
+    final validated = events.where((e) => e['validation_status'] == 'validated').length;
+    final pending = events.where((e) => e['validation_status'] == 'pending' || e['validation_status'] == 'needs_review').length;
+    final sum = events.fold<double>(0, (a, e) => a + (double.tryParse((e['total_amount'] ?? 0).toString()) ?? 0));
+    return Scaffold(appBar: AppBar(title: const Text('Histórico de compras'), actions: [IconButton(onPressed: load, icon: const Icon(Icons.refresh))]),
+      body: loading ? const Center(child: CircularProgressIndicator()) : error != null ? Center(child: Padding(padding: const EdgeInsets.all(20), child: Column(mainAxisSize: MainAxisSize.min, children: [Text(error!), FilledButton(onPressed: load, child: const Text('Tentar novamente'))]))) :
+      ListView(padding: const EdgeInsets.all(14), children: [
+        Row(children: [Expanded(child: DropdownButtonFormField<int>(value: days, decoration: const InputDecoration(labelText: 'Período'), items: const [DropdownMenuItem(value: 7, child: Text('7 dias')), DropdownMenuItem(value: 30, child: Text('30 dias')), DropdownMenuItem(value: 90, child: Text('90 dias')), DropdownMenuItem(value: 365, child: Text('12 meses'))], onChanged: (v) { if (v != null) setState(() { days = v; load(); }); })),
+        const SizedBox(width: 8), Expanded(child: DropdownButtonFormField<String>(value: status, decoration: const InputDecoration(labelText: 'Situação'), items: const [DropdownMenuItem(value: 'all', child: Text('Todas')), DropdownMenuItem(value: 'validated', child: Text('Validadas')), DropdownMenuItem(value: 'pending', child: Text('Pendentes')), DropdownMenuItem(value: 'rejected', child: Text('Rejeitadas'))], onChanged: (v) { if (v != null) setState(() { status = v; load(); }); }))]),
+        Card(elevation: 0, child: Padding(padding: const EdgeInsets.all(15), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Resumo do período', style: TextStyle(fontWeight: FontWeight.w800, color: _navy)), const SizedBox(height: 10),
+          Text('Registros: ' + events.length.toString() + ' · Validados: ' + validated.toString() + ' · Pendentes: ' + pending.toString()),
+          const SizedBox(height: 8), Text('Soma informativa dos registros: ' + money(sum), style: const TextStyle(fontWeight: FontWeight.w800, color: _blue)),
+          const Text('Não representa faturamento auditado. Limite: 200 registros.', style: TextStyle(fontSize: 10, color: Colors.black54)),
+        ]))),
+        if (events.isEmpty) const Card(elevation: 0, child: Padding(padding: EdgeInsets.all(20), child: Text('Nenhuma compra registrada neste período.'))),
+        ...events.map((e) { final store = Map<String, dynamic>.from((e['store'] as Map?) ?? const {}); final items = (e['items'] as List?) ?? const [];
+          return Card(elevation: 0, child: ExpansionTile(title: Text((store['name'] ?? 'Supermercado').toString()), subtitle: Text((e['occurred_at'] ?? '').toString() + ' · ' + (e['validation_status'] ?? '').toString()), trailing: Text(money(e['total_amount'])), children: [
+            for (final raw in items) ListTile(dense: true, title: Text((raw as Map)['product_name'].toString()), subtitle: Text('Quantidade: ' + (raw['quantity'] ?? '').toString()), trailing: Text(money(raw['line_total']))),
+          ]));
+        }),
+      ]));
+  }
+}
 class _PurchaseReviewPage extends StatefulWidget {
   const _PurchaseReviewPage({super.key});
   @override

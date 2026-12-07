@@ -342,4 +342,67 @@ def test_commercial_snapshot_persists_only_available_aggregates(monkeypatch):
     insert = [call for call in calls if call[1] == "/rest/v1/manager_commercial_history"]
     assert len(insert) == 1
     assert insert[0][2]["minimum_distinct_users"] == 30
-    assert insert[0][2]["indicators"]["distinct_consumers"] == 12
+    assert insert[0][2]["indicators"]["distinct_consumers"] == 32
+
+def test_commercial_snapshot_suppresses_available_status_below_thirty_users(monkeypatch):
+    import asyncio
+    import main
+
+    calls = []
+
+    async def verify_owner(_authorization):
+        return "00000000-0000-0000-0000-000000000001"
+
+    async def admin(method, path, *, params=None, body=None):
+        calls.append((method, path, body))
+        return {
+            "data_status": "available",
+            "distinct_consumers": 29,
+            "events_analyzed": 80,
+            "stores": [{"store_id": "must-not-leak"}],
+            "regions": [{"state": "SP"}],
+            "products": [{"product_name": "must-not-leak"}],
+        }
+
+    monkeypatch.setattr(main, "_verify_manager_owner", verify_owner)
+    monkeypatch.setattr(main, "_admin_request", admin)
+
+    result = asyncio.run(main.manager_create_commercial_snapshot(90, "Bearer owner"))
+
+    assert result["status"] == "insufficient_anonymous_cohort"
+    assert result["data_status"] == "suppressed"
+    assert result["saved"] is False
+    assert len(calls) == 1
+    assert all(call[1] != "/rest/v1/manager_commercial_history" for call in calls)
+
+
+def test_manager_map_hides_available_payload_below_thirty_users(monkeypatch):
+    import asyncio
+    import main
+
+    async def verify_owner(_authorization):
+        return "00000000-0000-0000-0000-000000000001"
+
+    async def admin(method, path, *, params=None, body=None):
+        return {
+            "data_status": "available",
+            "distinct_consumers": 29,
+            "events_analyzed": 80,
+            "minimum_distinct_users": 30,
+            "stores": [{"store_id": "must-not-leak"}],
+            "regions": [{"state": "SP"}],
+            "products": [{"product_name": "must-not-leak"}],
+        }
+
+    monkeypatch.setattr(main, "_verify_manager_owner", verify_owner)
+    monkeypatch.setattr(main, "_admin_request", admin)
+
+    result = asyncio.run(main.manager_map_indicators(90, "Bearer owner"))
+
+    assert result["data_status"] == "suppressed"
+    assert result["stores"] == []
+    assert result["regions"] == []
+    assert result["products"] == []
+    assert result["distinct_consumers"] is None
+    assert result["events_analyzed"] is None
+

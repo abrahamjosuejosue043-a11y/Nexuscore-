@@ -149,7 +149,10 @@ export default function AdminOperations({ role }) {
         city: partnerCity.trim(), state: partnerState.trim().toUpperCase(), status: "prospect", created_by: userId,
       });
       if (insertError) throw insertError;
-      setNotice("Parceiro cadastrado como prospect.");
+      const { error: auditError } = await supabase.from("manager_audit_logs").insert({
+        actor_id: userId, action: "create", module: "Parceiros", summary: `Parceiro cadastrado como prospect: ${partnerName.trim()}.`,
+      });
+      setNotice(auditError ? "Parceiro salvo; o registro de auditoria precisa ser verificado." : "Parceiro cadastrado e auditado.");
       setPartnerName(""); setPartnerContact(""); setPartnerEmail(""); setPartnerCity(""); setPartnerState("");
       await loadPartners();
     } catch (err) { setError(err.message || "Não foi possível cadastrar o parceiro."); }
@@ -169,7 +172,10 @@ export default function AdminOperations({ role }) {
         unit: catalogUnit.trim() || "un", reference_price: price, created_by: userId, status: "active",
       });
       if (insertError) throw insertError;
-      setNotice("Item cadastrado no catálogo.");
+      const { error: auditError } = await supabase.from("manager_audit_logs").insert({
+        actor_id: userId, action: "create", module: "Catálogo", summary: `Item cadastrado: ${catalogName.trim()}.`,
+      });
+      setNotice(auditError ? "Item salvo; o registro de auditoria precisa ser verificado." : "Item cadastrado e auditado.");
       setCatalogName(""); setCatalogSku(""); setCatalogPrice("");
       await loadCatalog();
     } catch (err) { setError(err.message || "Não foi possível cadastrar o item."); }
@@ -189,7 +195,10 @@ export default function AdminOperations({ role }) {
         amount, currency: "BRL", occurred_on: financeDate, created_by: userId,
       });
       if (insertError) throw insertError;
-      setNotice("Lançamento financeiro registrado.");
+      const { error: auditError } = await supabase.from("manager_audit_logs").insert({
+        actor_id: userId, action: "create", module: "Financeiro", summary: `Lançamento ${financeType} cadastrado em ${financeCategory.trim()}.`,
+      });
+      setNotice(auditError ? "Lançamento salvo; o registro de auditoria precisa ser verificado." : "Lançamento financeiro registrado e auditado.");
       setFinanceCategory(""); setFinanceDescription(""); setFinanceAmount("");
       await loadFinance();
     } catch (err) { setError(err.message || "Não foi possível registrar o lançamento."); }
@@ -261,7 +270,7 @@ export default function AdminOperations({ role }) {
   return (
     <section className="admin-operations">
       <div className="admin-operations-heading">
-        <div><p className="eyebrow">GESTÃO OPERACIONAL</p><h2>Operações do Manager</h2><p className="muted">Dados reais do backend. Ações administrativas são autenticadas e auditadas.</p></div>
+        <div><p className="eyebrow">GESTÃO OPERACIONAL</p><h2>Operações do Manager</h2><p className="muted">Dados reais do backend. Revisões e alterações administrativas críticas possuem autenticação e trilha de auditoria.</p></div>
         <button className="secondary" onClick={() => tab === "overview" ? loadOverview() : tab === "team" ? loadMembers() : tab === "review" ? loadQueue() : tab === "finance" ? loadFinance() : tab === "audit" ? loadAudit() : tab === "partners" ? loadPartners() : loadCatalog()}>Atualizar</button>
       </div>
       <nav className="admin-tabs" aria-label="Módulos operacionais">

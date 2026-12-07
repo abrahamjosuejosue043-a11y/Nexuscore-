@@ -190,3 +190,13 @@ O JustPay.AI consumidor só começa após todos os itens obrigatórios acima est
 5. Concluir a navegação Web, conferir todos os módulos e remover qualquer cartão que sugira conclusão não comprovada.
 6. Inventariar e validar todo o aplicativo Android, compilar APK e testar em dispositivo real.
 7. Revisar alertas Supabase, segurança, políticas RLS, autenticação e recuperação; executar testes integrados finais no mesmo commit de lançamento.
+
+
+## Atualização Shopper Insights — 07/12/2026, 23:19 UTC
+
+- PDF profissional implementado com ReportLab: metadados, filtros, indicadores executáveis, desempenho de produtos, estado dos módulos, metodologia e limitações. A rota exige proprietário autenticado e registra a exportação na auditoria.
+- Exportação JSON passou a usar endpoint autenticado e auditado; consulta de relatório salvo também registra visualização.
+- Relatórios são persistidos em `manager_commercial_reports`, com isolamento por proprietário e recuperação de histórico/detalhe.
+- Testes backend do commit `d952627ad5b21a4d558921f6a5eda3b84ed9cd1f` concluídos com sucesso, incluindo PDF, JSON, persistência e validação de acesso. Build Web desse commit ainda estava em execução neste registro.
+- Backend Render da versão PDF anterior estava `live`; publicação do commit mais recente de auditoria JSON estava em andamento.
+- A geração real permanece em estado `empty` enquanto não existirem compras de consumidores reais, consentidas, validadas e deduplicadas. O PDF informa a ausência de dados; não cria resultados demonstrativos.

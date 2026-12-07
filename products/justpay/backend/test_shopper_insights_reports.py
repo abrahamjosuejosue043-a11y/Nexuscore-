@@ -41,6 +41,10 @@ def test_report_returns_empty_state_without_inventing_kpis(monkeypatch):
     assert result["module_status"]["basket_affinity"] == "not_supported"
     assert calls[0][1] == "/rest/v1/rpc/justpay_manager_commercial_intelligence"
     assert calls[0][2]["p_minimum_users"] == 30
+    assert calls[1][0] == "POST"
+    assert calls[1][1] == "/rest/v1/manager_commercial_reports"
+    assert calls[1][3]["owner_user_id"] == "00000000-0000-0000-0000-000000000001"
+    assert calls[1][3]["report_payload"]["report_metadata"]["report_id"] == result["report_metadata"]["report_id"]
 
 
 def test_report_uses_only_verified_cohort_safe_store_and_product_rows(monkeypatch):
@@ -139,3 +143,46 @@ def test_category_filter_never_reuses_all_store_sales_as_category_sales(monkeypa
     assert result["executive_kpis"]["aggregate_sales_total_brl"] is None
     assert result["module_status"]["executive_kpis"] == "not_supported"
     assert len(result["product_performance"]) == 1
+
+
+def test_report_history_is_scoped_to_verified_owner(monkeypatch):
+    from shopper_insights_reports import manager_shopper_insights_report_history
+
+    calls = []
+
+    async def verify_owner(_authorization):
+        return "00000000-0000-0000-0000-000000000001"
+
+    async def admin(method, path, *, params=None, body=None):
+        calls.append((method, path, params))
+        return [{"report_id": "00000000-0000-0000-0000-000000000002", "data_status": "empty"}]
+
+    monkeypatch.setattr(main, "_verify_manager_owner", verify_owner)
+    monkeypatch.setattr(main, "_admin_request", admin)
+
+    result = asyncio.run(manager_shopper_insights_report_history(
+        limit=20, authorization="Bearer owner"
+    ))
+
+    assert result["count"] == 1
+    assert calls[0][1] == "/rest/v1/manager_commercial_reports"
+    assert calls[0][2]["owner_user_id"] == "eq.00000000-0000-0000-0000-000000000001"
+
+
+def test_report_detail_rejects_non_uuid_report_id(monkeypatch):
+    import pytest
+    from fastapi import HTTPException
+    from shopper_insights_reports import manager_shopper_insights_report_detail
+
+    async def verify_owner(_authorization):
+        return "00000000-0000-0000-0000-000000000001"
+
+    async def admin(*_args, **_kwargs):
+        raise AssertionError("Database must not be queried for an invalid report id")
+
+    monkeypatch.setattr(main, "_verify_manager_owner", verify_owner)
+    monkeypatch.setattr(main, "_admin_request", admin)
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(manager_shopper_insights_report_detail("not-a-uuid", "Bearer owner"))
+    assert exc.value.status_code == 422

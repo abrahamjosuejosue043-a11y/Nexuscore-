@@ -56,7 +56,7 @@ export default function SupermarketMap() {
         const { data } = await (await import("./lib/supabase.js")).supabase.auth.getSession();
         const token = data?.session?.access_token;
         if (!token) throw new Error("Sua sessão expirou. Entre novamente no Manager.");
-        const headers = { Authorization: `Bearer ${token}`, "Cache-Control": "no-cache" };
+        const headers = { Authorization: `Bearer ${token}` };
         const options = { headers, cache: "no-store" };
         const [mapResult, indicatorResult, geographyResult] = await Promise.allSettled([
           fetch(`${API_BASE}/api/manager/stores/map`, options),

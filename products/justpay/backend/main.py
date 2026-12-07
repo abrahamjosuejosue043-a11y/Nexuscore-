@@ -78,7 +78,7 @@ async def manager_copilot_history(conversation_id: str = Query(..., min_length=3
     """Retrieve the authenticated owner's persisted Copilot conversation."""
     from ai_gateway import _verify_manager_owner, _copilot_db_request
     user_id = await _verify_manager_owner(authorization)
-    if not re.fullmatch(r"[0-9a-fA-F-]{36}", conversation_id):
+    if not re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", conversation_id):
         raise HTTPException(status_code=422, detail="Identificador de conversa inválido.")
     rows = await _copilot_db_request("GET", params={
         "select": "role,content,provider,model,created_at",

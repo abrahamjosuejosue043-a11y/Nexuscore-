@@ -283,3 +283,220 @@ async def manager_shopper_insights_report_detail(
             "report_id", "report_version", "data_status", "period_start", "period_end", "filters", "created_at"
         )
     }}
+
+
+@router.get("/api/manager/reports/shopper-insights/{report_id}/pdf")
+async def manager_shopper_insights_report_pdf(
+    report_id: str,
+    authorization: str | None = Header(default=None),
+):
+    """Render an owner-scoped saved Shopper Insights report as a PDF document."""
+    import main
+    from io import BytesIO
+    from uuid import UUID
+    from xml.sax.saxutils import escape
+    from fastapi import HTTPException
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_LEFT
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    owner_id = await main._verify_manager_owner(authorization)
+    try:
+        normalized_report_id = str(UUID(report_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Identificador de relatório inválido.") from exc
+
+    rows = await main._admin_request(
+        "GET", "/rest/v1/manager_commercial_reports",
+        params={
+            "select": "report_id,report_payload",
+            "owner_user_id": f"eq.{owner_id}",
+            "report_id": f"eq.{normalized_report_id}",
+            "limit": "1",
+        },
+    )
+    if not isinstance(rows, list) or not rows or not isinstance(rows[0].get("report_payload"), dict):
+        raise HTTPException(status_code=404, detail="Relatório não encontrado.")
+
+    report = rows[0]["report_payload"]
+    metadata = report.get("report_metadata") if isinstance(report.get("report_metadata"), dict) else {}
+    kpis = report.get("executive_kpis") if isinstance(report.get("executive_kpis"), dict) else {}
+    methodology = report.get("methodology") if isinstance(report.get("methodology"), dict) else {}
+    module_status = report.get("module_status") if isinstance(report.get("module_status"), dict) else {}
+
+    def safe(value):
+        return escape(str(value if value is not None else "—"))
+
+    def brl(value):
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            return "—"
+        return ("R$ " + f"{value:,.2f}").replace(",", "X").replace(".", ",").replace("X", ".")
+
+    buffer = BytesIO()
+    document = SimpleDocTemplate(
+        buffer, pagesize=A4, rightMargin=18 * mm, leftMargin=18 * mm,
+        topMargin=18 * mm, bottomMargin=18 * mm,
+        title="JustPay Shopper Insights B2B",
+        author="JustPay Manager",
+    )
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(
+        name="JPTitle", parent=styles["Title"], fontName="Helvetica-Bold",
+        fontSize=19, leading=23, alignment=TA_LEFT, textColor=colors.HexColor("#153e5c"),
+        spaceAfter=5 * mm,
+    ))
+    styles.add(ParagraphStyle(
+        name="JPSection", parent=styles["Heading2"], fontName="Helvetica-Bold",
+        fontSize=12, leading=15, textColor=colors.HexColor("#153e5c"),
+        spaceBefore=5 * mm, spaceAfter=2 * mm,
+    ))
+    styles.add(ParagraphStyle(
+        name="JPBody", parent=styles["BodyText"], fontName="Helvetica",
+        fontSize=8.5, leading=12, textColor=colors.HexColor("#334b5b"),
+    ))
+    story = [
+        Paragraph("JUSTPAY MANAGER", styles["JPBody"]),
+        Paragraph("Shopper Insights B2B", styles["JPTitle"]),
+        Paragraph(
+            f"Relatório: {safe(metadata.get('report_id'))} · Versão {safe(metadata.get('report_version', '1.0'))}",
+            styles["JPBody"],
+        ),
+        Paragraph(
+            f"Período: {safe(metadata.get('period'))} · Gerado em: {safe(metadata.get('generated_at'))}",
+            styles["JPBody"],
+        ),
+        Paragraph(
+            f"Estado dos dados: {safe(metadata.get('data_status'))} · Coorte mínima: "
+            f"{safe(metadata.get('minimum_distinct_users', 30))} consumidores",
+            styles["JPBody"],
+        ),
+        Spacer(1, 4 * mm),
+    ]
+
+    filters = metadata.get("filters") if isinstance(metadata.get("filters"), dict) else {}
+    filter_text = " · ".join(
+        f"{label}: {safe(filters.get(key))}" for key, label in (
+            ("state", "UF"), ("region", "Região"), ("city", "Cidade"),
+            ("brand", "Bandeira"), ("store_id", "Unidade"), ("category", "Categoria"),
+        ) if filters.get(key)
+    )
+    if filter_text:
+        story.append(Paragraph(f"Filtros: {filter_text}", styles["JPBody"]))
+
+    story.append(Paragraph("Indicadores executivos", styles["JPSection"]))
+    kpi_rows = [
+        ["Indicador", "Resultado"],
+        ["Ticket médio", brl(kpis.get("average_ticket_brl"))],
+        ["Compras validadas incluídas", safe(kpis.get("validated_purchase_events"))],
+        ["Vendas agregadas incluídas", brl(kpis.get("aggregate_sales_total_brl"))],
+        ["Supermercados incluídos", safe(kpis.get("stores_included"))],
+        ["Consumidores distintos no recorte", safe(kpis.get("distinct_consumers"))],
+    ]
+    kpi_table = Table(kpi_rows, colWidths=[105 * mm, 55 * mm], repeatRows=1)
+    kpi_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#153e5c")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTNAME", (0, 1), (-1, -1), "Helvetica"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#d7e1e7")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f3f7f9")]),
+        ("PADDING", (0, 0), (-1, -1), 7),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    ]))
+    story.append(kpi_table)
+
+    products = report.get("product_performance") if isinstance(report.get("product_performance"), list) else []
+    story.append(Paragraph("Desempenho de produtos", styles["JPSection"]))
+    if products:
+        product_rows = [["Produto", "Categoria", "Consumidores", "Preço médio"]]
+        for item in products[:50]:
+            if not isinstance(item, dict):
+                continue
+            product_rows.append([
+                Paragraph(safe(item.get("product")), styles["JPBody"]),
+                Paragraph(safe(item.get("category")), styles["JPBody"]),
+                safe(item.get("distinct_consumers")),
+                brl(item.get("average_unit_price_brl")),
+            ])
+        product_table = Table(product_rows, colWidths=[55 * mm, 45 * mm, 30 * mm, 30 * mm], repeatRows=1)
+        product_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#153e5c")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, -1), 7),
+            ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#d7e1e7")),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f3f7f9")]),
+            ("PADDING", (0, 0), (-1, -1), 5),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ]))
+        story.append(product_table)
+    else:
+        story.append(Paragraph("Não há produtos com cobertura suficiente para este recorte.", styles["JPBody"]))
+
+    story.append(Paragraph("Disponibilidade dos módulos", styles["JPSection"]))
+    module_rows = [["Módulo", "Estado"]]
+    module_labels = {
+        "executive_kpis": "Indicadores executivos",
+        "product_performance": "Desempenho de produtos",
+        "basket_affinity": "Afinidade de cesta",
+        "share_of_wallet": "Share of Wallet",
+        "price_elasticity": "Elasticidade de preço",
+        "promotion_cannibalization": "Canibalização promocional",
+        "temporal_heatmap": "Mapa temporal",
+        "churn_and_migration": "Churn e migração",
+    }
+    for key, label in module_labels.items():
+        module_rows.append([label, safe(module_status.get(key, "not_supported"))])
+    module_table = Table(module_rows, colWidths=[105 * mm, 55 * mm], repeatRows=1)
+    module_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#153e5c")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 7.5),
+        ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#d7e1e7")),
+        ("PADDING", (0, 0), (-1, -1), 5),
+    ]))
+    story.append(module_table)
+
+    story.append(Paragraph("Metodologia e limitações", styles["JPSection"]))
+    story.append(Paragraph(
+        "Somente compras validadas e consentidas alimentam a análise. Grupos com menos de "
+        f"{safe(methodology.get('minimum_distinct_consumers', 30))} consumidores distintos são suprimidos. "
+        "Consumidores não são somados entre supermercados quando isso poderia causar dupla contagem.",
+        styles["JPBody"],
+    ))
+    for note in methodology.get("limitations", []) if isinstance(methodology.get("limitations"), list) else []:
+        story.append(Paragraph("• " + safe(note), styles["JPBody"]))
+        story.append(Spacer(1, 1.5 * mm))
+
+    story.append(Spacer(1, 4 * mm))
+    story.append(Paragraph(
+        "Documento interno do JustPay Manager. O compartilhamento comercial exige autorização, "
+        "finalidade definida e revisão de privacidade/LGPD. Dados ausentes ou suprimidos não são estimados.",
+        styles["JPBody"],
+    ))
+
+    def footer(canvas, doc):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 7)
+        canvas.setFillColor(colors.HexColor("#71818c"))
+        canvas.drawString(18 * mm, 10 * mm, "JustPay Manager · Shopper Insights B2B")
+        canvas.drawRightString(A4[0] - 18 * mm, 10 * mm, f"Página {doc.page}")
+        canvas.restoreState()
+
+    document.build(story, onFirstPage=footer, onLaterPages=footer)
+    pdf = buffer.getvalue()
+    await main._write_manager_audit(
+        owner_id, "export_pdf", normalized_report_id,
+        "Relatório Shopper Insights B2B exportado em PDF.",
+        module="Relatórios B2B",
+    )
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="justpay-shopper-insights-{normalized_report_id}.pdf"'},
+    )

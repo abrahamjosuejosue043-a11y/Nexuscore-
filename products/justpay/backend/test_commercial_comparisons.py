@@ -154,3 +154,46 @@ def test_global_cohort_below_30_suppresses_all_comparisons(monkeypatch):
     assert result["data_status"] == "suppressed"
     assert result["comparisons"] == []
     assert result["count"] == 0
+
+
+def test_city_and_brand_filters_restrict_comparisons_to_matching_stores(monkeypatch):
+    payload = _base_result()
+
+    async def verify_owner(_authorization):
+        return OWNER_ID
+
+    async def admin(method, path, *, params=None, body=None):
+        if path == "/rest/v1/rpc/justpay_manager_commercial_intelligence":
+            return payload
+        if path == "/rest/v1/justpay_stores":
+            return [
+                {"id": "store-1", "city": "São Paulo", "state": "SP", "brand": "Rede A"},
+                {"id": "store-2", "city": "Niterói", "state": "RJ", "brand": "Rede A"},
+            ]
+        raise AssertionError(f"Unexpected admin request: {path}")
+
+    monkeypatch.setattr(main, "_verify_manager_owner", verify_owner)
+    monkeypatch.setattr(main, "_admin_request", admin)
+
+    result = asyncio.run(manager_commercial_comparisons(
+        dimension="store", period_days=90, city="São Paulo", brand="Rede A",
+        authorization="Bearer owner"
+    ))
+
+    assert result["count"] == 1
+    assert result["comparisons"][0]["id"] == "store-1"
+    assert result["filters"]["city"] == "São Paulo"
+    assert result["filters"]["brand"] == "Rede A"
+
+
+def test_city_and_brand_filters_are_rejected_for_state_or_region_rollups(monkeypatch):
+    _patch(monkeypatch, _base_result())
+
+    result = asyncio.run(manager_commercial_comparisons(
+        dimension="region", period_days=90, city="São Paulo",
+        authorization="Bearer owner"
+    ))
+
+    assert result["data_status"] == "not_supported"
+    assert result["comparisons"] == []
+    assert "supermercado ou rede" in result["message"]

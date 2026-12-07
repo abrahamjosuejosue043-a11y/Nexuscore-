@@ -158,3 +158,35 @@ Esta seção é o registro operacional mais recente e prevalece sobre estados an
 
 ### Critério de liberação
 O JustPay.AI consumidor só começa após todos os itens obrigatórios acima estarem concluídos ou formalmente classificados como fora do escopo de lançamento, com aprovação explícita do proprietário. Ausência de dados reais de consumidores não impede concluir a infraestrutura do Manager, mas impede alegar que os relatórios comerciais estão produzindo inteligência de mercado real.
+
+
+## Atualização de execução — 07/12/2026, 23:17 UTC
+
+### Entregas de código desta sessão
+- Copilot: passou a consultar a visão geral operacional e a inteligência comercial agregada do banco, com allowlist de campos e coorte mínima de 30; conversas e saudações são persistidas por proprietário/conversa; UUIDs de conversa têm validação estrita.
+- Web Manager: novo painel operacional com visão geral, fila de revisão de compras, gestão de equipe, catálogo, parceiros, financeiro e auditoria. Operações de revisão e equipe usam endpoints owner-only; inserts administrativos no catálogo, parceiros e financeiro são registrados na trilha de auditoria.
+- Catálogo: cadastro e listagem de itens. Código é armazenado como informado; validação formal do dígito verificador EAN/GTIN ainda está pendente. Preço de referência não é tratado como observação de prateleira.
+- Parceiros: cadastro e listagem de prospects; CRM comercial completo e controle de contratos/compartilhamento ainda pendentes.
+- Shopper Insights: primeira API B2B com JSON versionado, filtros geográficos, KPIs calculáveis, desempenho de produtos, estados de disponibilidade, metodologia e limitações. A API aplica defesa em profundidade para coortes com pelo menos 30 consumidores.
+- Relatórios: tabela `manager_commercial_reports` criada com RLS, sem acesso direto a `anon`/ `authenticated`; o backend verifica o proprietário antes de salvar/recuperar. Histórico owner-scoped e exportação JSON foram integrados.
+- O relatório ainda não calcula afinidade de cesta, Share of Wallet, elasticidade, canibalização, heatmap temporal, churn ou migração; esses módulos são devolvidos como `not_supported`, nunca estimados.
+- O relatório não é PDF nesta etapa. PDF profissional, metodologia completa para os módulos pendentes, aprovação de privacidade para compartilhamento B2B e teste autenticado continuam obrigatórios.
+- Mapa: carregamento sob demanda para reduzir o bundle inicial do Manager.
+- As migrations aplicadas de memória do Copilot e armazenamento de relatórios foram adicionadas ao repositório para manter o histórico de schema rastreável.
+
+### Validação registrada
+- Backend: CI do commit `917476ce7a29dee1b15691ffb32a183b7e7aea39` concluído com sucesso; inclui testes de relatório, persistência e escopo por proprietário.
+- Web: CI do commit `b5e6d378502f32fbbb3df1de77f4c30b89fc1dc6` concluído com sucesso. O build seguinte de estilos estava em execução no momento deste registro.
+- Backend Render: deploy do commit `917476ce7a29dee1b15691ffb32a183b7e7aea39` em estado `live`.
+- Portal Render: versão com histórico de relatórios publicada; build do commit de migration `e60fd6dc61966f34626299f7342d0df911cbc927` estava em andamento no momento deste registro.
+- Supabase: `manager_commercial_reports` criada, RLS habilitado, acesso direto revogado para `anon` e `authenticated`, acesso de backend concedido a `service_role`.
+- Não há compras reais de consumidores registradas; relatórios de mercado permanecem em estado vazio até ingestão real, consentida e validada.
+
+### Pendências de encerramento ainda abertas
+1. Teste ponta a ponta autenticado do Copilot, memória e consulta a indicadores.
+2. Teste ponta a ponta autenticado de geração, persistência, histórico e recuperação de relatórios.
+3. Implementar PDF e completar os módulos analíticos definidos no contrato B2B.
+4. Implementar histórico de preço observado, validação EAN/GTIN, CRM de parceiros e configuração operacional.
+5. Concluir a navegação Web, conferir todos os módulos e remover qualquer cartão que sugira conclusão não comprovada.
+6. Inventariar e validar todo o aplicativo Android, compilar APK e testar em dispositivo real.
+7. Revisar alertas Supabase, segurança, políticas RLS, autenticação e recuperação; executar testes integrados finais no mesmo commit de lançamento.

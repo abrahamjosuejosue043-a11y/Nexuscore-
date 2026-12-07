@@ -1,0 +1,29 @@
+name: JustPay Manager Web build
+
+on:
+  push:
+    branches:
+      - feature/justpay-foundation
+    paths:
+      - "products/justpay/manager/**"
+      - ".github/workflows/justpay-manager-web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  manager-web-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: products/justpay/manager
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: npm install
+      - name: Build Manager Web
+        run: npm run build

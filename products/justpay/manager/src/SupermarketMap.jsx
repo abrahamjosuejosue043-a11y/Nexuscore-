@@ -30,7 +30,9 @@ export default function SupermarketMap() {
   const [status, setStatus] = useState("loading");
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [regionFilter, setRegionFilter] = useState("");
   const [stateFilter, setStateFilter] = useState("");
+  const [geography, setGeography] = useState({ regions: [], states: [], cities: [], brands: [], verified_store_count: 0 });
   const [cityFilter, setCityFilter] = useState("");
   const [brandFilter, setBrandFilter] = useState("");
   const [unitFilter, setUnitFilter] = useState("");
@@ -54,9 +56,10 @@ export default function SupermarketMap() {
         if (!token) throw new Error("Sua sessão expirou. Entre novamente no Manager.");
         const headers = { Authorization: `Bearer ${token}`, "Cache-Control": "no-cache" };
         const options = { headers, cache: "no-store" };
-        const [mapResult, indicatorResult] = await Promise.allSettled([
+        const [mapResult, indicatorResult, geographyResult] = await Promise.allSettled([
           fetch(`${API_BASE}/api/manager/stores/map`, options),
-          fetch(`${API_BASE}/api/manager/map/indicators?period_days=${periodDays}`, options)
+          fetch(`${API_BASE}/api/manager/map/indicators?period_days=${periodDays}`, options),
+          fetch(`${API_BASE}/api/manager/intelligence/geography`, options)
         ]);
         if (cancelled) return;
         if (mapResult.status === "fulfilled") {
@@ -69,6 +72,11 @@ export default function SupermarketMap() {
           setMapUpdatedAt(payload.updated_at || new Date().toISOString());
         } else {
           throw mapResult.reason || new Error("Falha ao atualizar o mapa.");
+        }
+        if (geographyResult.status === "fulfilled") {
+          const response = geographyResult.value;
+          const payload = await response.json().catch(() => ({}));
+          if (response.ok) setGeography(payload);
         }
         if (indicatorResult.status === "fulfilled") {
           const response = indicatorResult.value;
@@ -121,11 +129,12 @@ export default function SupermarketMap() {
     };
   }, []);
 
-  const states = uniqueSorted(stores.map((store) => store.state));
-  const cities = uniqueSorted(stores
-    .filter((store) => !stateFilter || clean(store.state) === stateFilter)
-    .map((store) => store.city));
-  const brands = uniqueSorted(stores.map((store) => store.brand));
+  const states = geography.states || [];
+  const cities = uniqueSorted((geography.cities || [])
+    .filter((city) => (!stateFilter || city.state === stateFilter)
+      && (!regionFilter || states.find((state) => state.code === city.state)?.region === regionFilter))
+    .map((city) => city.name));
+  const brands = geography.brands || [];
   const units = uniqueSorted(stores
     .filter((store) => (!stateFilter || clean(store.state) === stateFilter)
       && (!cityFilter || clean(store.city) === cityFilter)
@@ -137,6 +146,7 @@ export default function SupermarketMap() {
     const matchesSearch = !term || [store.name, store.brand, store.city, store.state, store.address]
       .some((value) => String(value || "").toLocaleLowerCase("pt-BR").includes(term));
     return matchesSearch
+      && (!regionFilter || states.find((state) => state.code === clean(store.state))?.region === regionFilter)
       && (!stateFilter || clean(store.state) === stateFilter)
       && (!cityFilter || clean(store.city) === cityFilter)
       && (!brandFilter || clean(store.brand) === brandFilter)
@@ -145,6 +155,7 @@ export default function SupermarketMap() {
 
   function resetFilters() {
     setSearch("");
+    setRegionFilter("");
     setStateFilter("");
     setCityFilter("");
     setBrandFilter("");
@@ -192,10 +203,16 @@ export default function SupermarketMap() {
         </select>
       </div>
       <div className="map-filters" aria-label="Filtros do mapa">
+        <label>Região
+          <select value={regionFilter} onChange={(event) => { setRegionFilter(event.target.value); setStateFilter(""); setCityFilter(""); setUnitFilter(""); }}>
+            <option value="">Todas as regiões</option>
+            {(geography.regions || []).map((region) => <option key={region.name} value={region.name}>{region.name}</option>)}
+          </select>
+        </label>
         <label>Estado
           <select value={stateFilter} onChange={(event) => { setStateFilter(event.target.value); setCityFilter(""); setUnitFilter(""); }}>
             <option value="">Todos os estados</option>
-            {states.map((value) => <option key={value} value={value}>{value}</option>)}
+            {states.filter((state) => !regionFilter || state.region === regionFilter).map((state) => <option key={state.code} value={state.code}>{state.name} ({state.code})</option>)}
           </select>
         </label>
         <label>Cidade
@@ -219,6 +236,15 @@ export default function SupermarketMap() {
         <button type="button" className="secondary map-reset" onClick={resetFilters}>Limpar filtros</button>
       </div>
       <p className="map-filter-count">{visibleStores.length} unidade(s) correspondem aos filtros</p>
+      <div className="regional-overview" aria-label="Cobertura regional de supermercados verificados">
+        <div className="regional-overview-heading"><strong>Estrutura regional do Brasil</strong><span>{geography.verified_store_count || 0} unidades verificadas</span></div>
+        <div className="regional-overview-grid">
+          {(geography.regions || []).map((region) => <div key={region.name} className={regionFilter === region.name ? "active" : ""}>
+            <strong>{region.name}</strong><span>{region.states} estados</span><small>{region.verified_stores} unidades verificadas</small>
+          </div>)}
+        </div>
+      </div>
+
 
       <section className="commercial-indicators" aria-label="Indicadores comerciais agregados">
         <div className="commercial-heading">

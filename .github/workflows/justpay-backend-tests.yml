@@ -29,4 +29,4 @@ jobs:
       - name: Run backend tests
         env:
           PYTHONPATH: products/justpay/backend
-        run: pytest -q products/justpay/backend/test_ai_gateway.py
+        run: pytest -q products/justpay/backend

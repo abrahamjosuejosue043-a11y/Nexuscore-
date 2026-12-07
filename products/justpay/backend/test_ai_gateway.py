@@ -46,3 +46,125 @@ def test_clean_manager_answer_removes_markdown_table_noise():
     assert "##" not in cleaned
     assert "**" not in cleaned
     assert "Métrica — Valor" in cleaned
+
+
+def _purchase_payload(source="manual", fingerprint=None, store_id=None):
+    from datetime import datetime, timezone
+    import main
+    return main.ConsumerPurchaseRequest(
+        store_id=store_id,
+        occurred_at=datetime(2026, 12, 6, 12, 0, tzinfo=timezone.utc),
+        source=source,
+        total_amount=10.00,
+        receipt_fingerprint=fingerprint,
+        latitude=-23.5,
+        longitude=-46.6,
+        items=[{
+            "product_name": "Arroz",
+            "category": "Mercearia",
+            "quantity": 1,
+            "unit": "un",
+            "unit_price": 10.00,
+            "line_total": 10.00,
+        }],
+    )
+
+
+def test_purchase_ingestion_uses_atomic_rpc_and_never_guesses_store(monkeypatch):
+    import asyncio
+    import main
+
+    calls = []
+
+    async def verify(_authorization):
+        return "00000000-0000-0000-0000-000000000001"
+
+    async def consent(_user_id):
+        return {
+            "aggregate_analytics": True,
+            "detailed_analytics": False,
+            "consent_version": "v1",
+            "revoked_at": None,
+            "location_while_using": True,
+        }
+
+    async def admin(method, path, *, params=None, body=None):
+        calls.append((method, path, params, body))
+        return {
+            "event_id": "00000000-0000-0000-0000-000000000002",
+            "duplicate": False,
+            "validation_status": "pending",
+            "items_received": 1,
+        }
+
+    monkeypatch.setattr(main, "_verify_supabase_user", verify)
+    monkeypatch.setattr(main, "_consumer_consent", consent)
+    monkeypatch.setattr(main, "_admin_request", admin)
+
+    result = asyncio.run(main.consumer_record_purchase(_purchase_payload(), "Bearer test"))
+
+    assert result["status"] == "received"
+    assert len(calls) == 1
+    assert calls[0][1] == "/rest/v1/rpc/justpay_record_consumer_purchase"
+    assert calls[0][3]["p_store_id"] is None
+    assert calls[0][3]["p_items"][0]["product_name"] == "Arroz"
+
+
+def test_receipt_purchase_requires_sha256_fingerprint(monkeypatch):
+    import asyncio
+    import pytest
+    import main
+    from fastapi import HTTPException
+
+    async def verify(_authorization):
+        return "00000000-0000-0000-0000-000000000001"
+
+    async def consent(_user_id):
+        return {
+            "aggregate_analytics": True,
+            "detailed_analytics": False,
+            "consent_version": "v1",
+            "revoked_at": None,
+        }
+
+    monkeypatch.setattr(main, "_verify_supabase_user", verify)
+    monkeypatch.setattr(main, "_consumer_consent", consent)
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(main.consumer_record_purchase(_purchase_payload(source="receipt"), "Bearer test"))
+    assert exc.value.status_code == 422
+
+
+def test_duplicate_purchase_response_is_idempotent(monkeypatch):
+    import asyncio
+    import main
+
+    async def verify(_authorization):
+        return "00000000-0000-0000-0000-000000000001"
+
+    async def consent(_user_id):
+        return {
+            "aggregate_analytics": True,
+            "detailed_analytics": False,
+            "consent_version": "v1",
+            "revoked_at": None,
+        }
+
+    async def admin(method, path, *, params=None, body=None):
+        return {
+            "event_id": "00000000-0000-0000-0000-000000000002",
+            "duplicate": True,
+            "validation_status": "existing",
+            "items_received": 0,
+        }
+
+    monkeypatch.setattr(main, "_verify_supabase_user", verify)
+    monkeypatch.setattr(main, "_consumer_consent", consent)
+    monkeypatch.setattr(main, "_admin_request", admin)
+
+    result = asyncio.run(main.consumer_record_purchase(
+        _purchase_payload(source="receipt", fingerprint="a" * 64), "Bearer test"
+    ))
+    assert result["status"] == "duplicate"
+    assert result["duplicate"] is True
+    assert result["items_received"] == 0

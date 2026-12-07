@@ -131,8 +131,7 @@ export default function SupermarketMap() {
 
   const states = geography.states || [];
   const cities = uniqueSorted((geography.cities || [])
-    .filter((city) => (!stateFilter || city.state === stateFilter)
-      && (!regionFilter || states.find((state) => state.code === city.state)?.region === regionFilter))
+    .filter((city) => !stateFilter || city.state === stateFilter)
     .map((city) => city.name));
   const brands = geography.brands || [];
   const units = uniqueSorted(stores
@@ -216,8 +215,8 @@ export default function SupermarketMap() {
           </select>
         </label>
         <label>Cidade
-          <select value={cityFilter} onChange={(event) => { setCityFilter(event.target.value); setUnitFilter(""); }} disabled={!cities.length}>
-            <option value="">Todas as cidades</option>
+          <select value={cityFilter} onChange={(event) => { setCityFilter(event.target.value); setUnitFilter(""); }} disabled={!stateFilter || !cities.length}>
+            <option value="">{stateFilter ? "Todas as cidades" : "Selecione um estado primeiro"}</option>
             {cities.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>

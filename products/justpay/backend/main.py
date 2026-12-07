@@ -90,6 +90,83 @@ async def manager_stores_map(authorization: str | None = Header(default=None), r
     }
 
 
+
+@app.get("/api/manager/intelligence/geography")
+async def manager_intelligence_geography(
+    authorization: str | None = Header(default=None),
+    response: Response = None,
+):
+    """Return Brazil's regional hierarchy and only real active, verified store coverage."""
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    await _verify_manager_owner(authorization)
+
+    state_regions = {
+        "AC": ("Acre", "Norte"), "AP": ("Amapá", "Norte"), "AM": ("Amazonas", "Norte"),
+        "PA": ("Pará", "Norte"), "RO": ("Rondônia", "Norte"), "RR": ("Roraima", "Norte"),
+        "TO": ("Tocantins", "Norte"),
+        "AL": ("Alagoas", "Nordeste"), "BA": ("Bahia", "Nordeste"),
+        "CE": ("Ceará", "Nordeste"), "MA": ("Maranhão", "Nordeste"),
+        "PB": ("Paraíba", "Nordeste"), "PE": ("Pernambuco", "Nordeste"),
+        "PI": ("Piauí", "Nordeste"), "RN": ("Rio Grande do Norte", "Nordeste"),
+        "SE": ("Sergipe", "Nordeste"),
+        "DF": ("Distrito Federal", "Centro-Oeste"), "GO": ("Goiás", "Centro-Oeste"),
+        "MT": ("Mato Grosso", "Centro-Oeste"), "MS": ("Mato Grosso do Sul", "Centro-Oeste"),
+        "ES": ("Espírito Santo", "Sudeste"), "MG": ("Minas Gerais", "Sudeste"),
+        "RJ": ("Rio de Janeiro", "Sudeste"), "SP": ("São Paulo", "Sudeste"),
+        "PR": ("Paraná", "Sul"), "RS": ("Rio Grande do Sul", "Sul"),
+        "SC": ("Santa Catarina", "Sul"),
+    }
+    rows = await _admin_request(
+        "GET",
+        "/rest/v1/justpay_stores",
+        params={
+            "select": "state,city,brand",
+            "active": "eq.true",
+            "verification_status": "eq.verified",
+            "limit": "5000",
+        },
+    )
+    verified = rows if isinstance(rows, list) else []
+    state_counts: dict[str, int] = {}
+    city_counts: dict[tuple[str, str], int] = {}
+    brands = set()
+    for row in verified:
+        code = str(row.get("state") or "").strip().upper()
+        city = str(row.get("city") or "").strip()
+        brand = str(row.get("brand") or "").strip()
+        if code in state_regions:
+            state_counts[code] = state_counts.get(code, 0) + 1
+            if city:
+                key = (code, city)
+                city_counts[key] = city_counts.get(key, 0) + 1
+        if brand:
+            brands.add(brand)
+
+    states = [
+        {"code": code, "name": name, "region": region, "verified_stores": state_counts.get(code, 0)}
+        for code, (name, region) in sorted(state_regions.items(), key=lambda item: item[1][0])
+    ]
+    cities = [
+        {"state": code, "name": city, "verified_stores": count}
+        for (code, city), count in sorted(city_counts.items(), key=lambda item: (item[0][0], item[0][1].casefold()))
+    ]
+    region_summary = [
+        {"name": region, "states": sum(1 for _, (_, state_region) in state_regions.items() if state_region == region),
+         "verified_stores": sum(count for code, count in state_counts.items() if state_regions[code][1] == region)}
+        for region in ("Norte", "Nordeste", "Centro-Oeste", "Sudeste", "Sul")
+    ]
+    return {
+        "regions": region_summary,
+        "states": states,
+        "cities": cities,
+        "brands": sorted(brands, key=str.casefold),
+        "verified_store_count": len(verified),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
 @app.get("/api/manager/map/indicators")
 async def manager_map_indicators(
     period_days: int = Query(default=90, ge=7, le=365),

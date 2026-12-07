@@ -231,3 +231,32 @@ def test_report_pdf_export_requires_owner_and_returns_pdf(monkeypatch):
     assert response.media_type == "application/pdf"
     assert response.body.startswith(b"%PDF")
     assert b"Shopper Insights" in response.body
+
+
+def test_report_json_export_is_owner_scoped_and_audited(monkeypatch):
+    from shopper_insights_reports import manager_shopper_insights_report_json
+
+    calls = []
+    audit_calls = []
+
+    async def verify_owner(_authorization):
+        return "00000000-0000-0000-0000-000000000001"
+
+    async def admin(method, path, *, params=None, body=None):
+        calls.append((method, path, params))
+        return [{"report_payload": {"report_metadata": {"report_id": "00000000-0000-0000-0000-000000000002"}}}]
+
+    async def audit(*args, **kwargs):
+        audit_calls.append((args, kwargs))
+
+    monkeypatch.setattr(main, "_verify_manager_owner", verify_owner)
+    monkeypatch.setattr(main, "_admin_request", admin)
+    monkeypatch.setattr(main, "_write_manager_audit", audit)
+
+    response = asyncio.run(manager_shopper_insights_report_json(
+        "00000000-0000-0000-0000-000000000002", "Bearer owner"
+    ))
+
+    assert response.status_code == 200
+    assert calls[0][2]["owner_user_id"] == "eq.00000000-0000-0000-0000-000000000001"
+    assert audit_calls[0][0][1] == "export_json"

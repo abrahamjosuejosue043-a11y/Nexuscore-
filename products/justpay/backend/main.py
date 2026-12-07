@@ -277,21 +277,45 @@ async def manager_create_commercial_snapshot(
 
 @app.get("/api/manager/commercial-history")
 async def manager_list_commercial_history(
-    limit: int = Query(default=30, ge=1, le=100),
+    limit: int = Query(default=100, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
+    captured_from: str | None = Query(default=None, max_length=10),
+    captured_to: str | None = Query(default=None, max_length=10),
+    data_status: Literal["available", "suppressed", "empty"] | None = Query(default=None),
     authorization: str | None = Header(default=None),
 ):
-    """List snapshot metadata only; detailed aggregate payloads are fetched separately."""
+    """List filtered snapshot metadata only; detailed aggregate payloads are fetched separately."""
     await _verify_manager_owner(authorization)
-    rows = await _admin_request(
-        "GET",
-        "/rest/v1/manager_commercial_history",
-        params={
-            "select": "id,period_start,period_end,captured_at,minimum_distinct_users,data_status",
-            "order": "captured_at.desc",
-            "limit": str(limit),
-        },
-    )
-    return {"snapshots": rows if isinstance(rows, list) else [], "count": len(rows) if isinstance(rows, list) else 0}
+
+    params = {
+        "select": "id,period_start,period_end,captured_at,minimum_distinct_users,data_status",
+        "order": "captured_at.desc",
+        "limit": str(limit),
+        "offset": str(offset),
+    }
+    for field, value, operator, boundary in (
+        ("captured_from", captured_from, "gte", "T00:00:00+00:00"),
+        ("captured_to", captured_to, "lte", "T23:59:59.999999+00:00"),
+    ):
+        if value:
+            try:
+                parsed = datetime.strptime(value, "%Y-%m-%d").date()
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail="Informe datas no formato AAAA-MM-DD.") from exc
+            params[f"captured_at"] = f"{operator}.{parsed.isoformat()}{boundary}"
+    if captured_from and captured_to and captured_from > captured_to:
+        raise HTTPException(status_code=422, detail="A data inicial não pode ser posterior à data final.")
+    if data_status:
+        params["data_status"] = f"eq.{data_status}"
+
+    rows = await _admin_request("GET", "/rest/v1/manager_commercial_history", params=params)
+    return {
+        "snapshots": rows if isinstance(rows, list) else [],
+        "count": len(rows) if isinstance(rows, list) else 0,
+        "limit": limit,
+        "offset": offset,
+        "filters": {"captured_from": captured_from, "captured_to": captured_to, "data_status": data_status},
+    }
 
 
 @app.get("/api/manager/commercial-history/{snapshot_id}")

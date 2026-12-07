@@ -218,7 +218,7 @@ class _ManagerAccessPageState extends State<_ManagerAccessPage> {
           const SizedBox(height: 20),
           const Text('Módulos administrativos', style: TextStyle(fontSize: 19, color: _navy, fontWeight: FontWeight.w800)),
           const SizedBox(height: 12),
-          _ModuleTile(Icons.insights_rounded, 'Visão geral', 'Indicadores operacionais e preparação para lançamento.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _MetricsPage()))),
+          _ModuleTile(Icons.hub_outlined, 'Central de dados', 'Usuários, compras recebidas, validação e inteligência comercial.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _DataIntelligencePage()))),
           _ModuleTile(Icons.people_alt_outlined, 'Usuários', 'Contas consumidoras após o lançamento.', onTap: () => _openModule(context, 'Usuários', Icons.people_alt_outlined)),
           _ModuleTile(Icons.price_check_rounded, 'Catálogo e preços', 'Produtos, lojas e observações de preços.', onTap: () => _openModule(context, 'Catálogo e preços', Icons.price_check_rounded)),
           if (role == 'owner') _ModuleTile(Icons.store_mall_directory_outlined, 'Supermercados e cobertura', 'Cadastro, localização e verificação das lojas participantes.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _StoresPage()))),
@@ -371,6 +371,158 @@ class _MetricsPageState extends State<_MetricsPage> {
               ),
             );
           }),
+        ]);
+      },
+    ),
+  );
+}
+
+
+class _DataIntelligencePage extends StatefulWidget {
+  const _DataIntelligencePage({super.key});
+  @override
+  State<_DataIntelligencePage> createState() => _DataIntelligencePageState();
+}
+
+class _DataIntelligencePageState extends State<_DataIntelligencePage> {
+  late Future<Map<String, dynamic>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  Future<Map<String, dynamic>> _load() async {
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) throw Exception('Sua sessão expirou. Entre novamente.');
+    final headers = {'Authorization': 'Bearer \${session.accessToken}'};
+    final responses = await Future.wait([
+      http.get(Uri.parse('$_apiBaseUrl/api/manager/overview'), headers: headers).timeout(const Duration(seconds: 20)),
+      http.get(Uri.parse('$_apiBaseUrl/api/manager/intelligence'), headers: headers).timeout(const Duration(seconds: 20)),
+    ]);
+    final decodedOverview = jsonDecode(responses[0].body);
+    final decodedIntelligence = jsonDecode(responses[1].body);
+    for (final response in responses) {
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final decoded = jsonDecode(response.body);
+        final detail = decoded is Map ? (decoded['detail'] ?? 'Não foi possível carregar os dados.') : 'Não foi possível carregar os dados.';
+        throw Exception(detail.toString());
+      }
+    }
+    if (decodedOverview is! Map || decodedIntelligence is! Map) throw Exception('Resposta inválida da central de dados.');
+    return {'overview': Map<String, dynamic>.from(decodedOverview), 'intelligence': Map<String, dynamic>.from(decodedIntelligence)};
+  }
+
+  int _count(Map<String, dynamic> data, String key) => int.tryParse((data[key] ?? 0).toString()) ?? 0;
+
+  Widget _metric(String label, String value, IconData icon, {Color color = _blue}) => Card(
+    elevation: 0,
+    color: Colors.white,
+    child: Padding(
+      padding: const EdgeInsets.all(15),
+      child: Row(children: [
+        CircleAvatar(backgroundColor: color.withOpacity(.10), child: Icon(icon, color: color)),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: const TextStyle(color: Colors.black54, fontSize: 12)),
+          const SizedBox(height: 3),
+          Text(value, style: const TextStyle(color: _navy, fontSize: 22, fontWeight: FontWeight.w800)),
+        ])),
+      ]),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Central de dados', style: TextStyle(fontWeight: FontWeight.w800)),
+      actions: [IconButton(tooltip: 'Atualizar', onPressed: () => setState(() => _future = _load()), icon: const Icon(Icons.refresh_rounded))],
+    ),
+    body: FutureBuilder<Map<String, dynamic>>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+        if (snapshot.hasError) return Center(child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.cloud_off_rounded, size: 42, color: _blue),
+            const SizedBox(height: 12),
+            const Text('Não foi possível carregar a central de dados.', style: TextStyle(fontWeight: FontWeight.w800, color: _navy)),
+            const SizedBox(height: 8),
+            Text(snapshot.error.toString(), textAlign: TextAlign.center),
+            const SizedBox(height: 14),
+            FilledButton(onPressed: () => setState(() => _future = _load()), child: const Text('Tentar novamente')),
+          ]),
+        ));
+        final data = snapshot.data!;
+        final overview = data['overview'] as Map<String, dynamic>;
+        final intelligence = data['intelligence'] as Map<String, dynamic>;
+        final stores = (intelligence['stores'] as List?) ?? const [];
+        final products = (intelligence['products'] as List?) ?? const [];
+        final status = (intelligence['data_status'] ?? 'empty').toString();
+        final minUsers = _count(intelligence, 'minimum_distinct_users');
+        return ListView(padding: const EdgeInsets.all(16), children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(gradient: const LinearGradient(colors: [_navy, _blue]), borderRadius: BorderRadius.circular(22)),
+            child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('FLUXO DE DADOS DO JUSTPAY AI', style: TextStyle(color: _mint, fontSize: 10, letterSpacing: 1.4, fontWeight: FontWeight.w900)),
+              SizedBox(height: 8),
+              Text('Operação e inteligência de consumo', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+              SizedBox(height: 6),
+              Text('Acompanhe contas consumidoras, eventos de compra, validação e indicadores comerciais agregados.', style: TextStyle(color: Colors.white70, height: 1.4)),
+            ]),
+          ),
+          const SizedBox(height: 14),
+          _metric('Contas consumidoras cadastradas', _count(overview, 'consumer_accounts').toString(), Icons.people_alt_outlined),
+          _metric('Com consentimento para análise agregada', _count(overview, 'consenting_consumers').toString(), Icons.verified_user_outlined),
+          _metric('Eventos de compra recebidos', _count(overview, 'purchase_events_total').toString(), Icons.shopping_bag_outlined),
+          _metric('Aguardando validação/revisão', _count(overview, 'purchase_events_pending').toString(), Icons.pending_actions_outlined, color: Colors.orange.shade800),
+          _metric('Compras validadas', _count(overview, 'purchase_events_validated').toString(), Icons.fact_check_outlined, color: Colors.green.shade700),
+          _metric('Itens de compra armazenados', _count(overview, 'purchase_items_total').toString(), Icons.inventory_2_outlined),
+          _metric('Supermercados verificados', _count(overview, 'stores_verified').toString(), Icons.storefront_outlined),
+          _metric('Produtos ativos no catálogo', _count(overview, 'catalog_products').toString(), Icons.qr_code_2_outlined),
+          const SizedBox(height: 16),
+          const Text('Inteligência comercial', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: _navy)),
+          const SizedBox(height: 5),
+          Text('Compras validadas analisadas: \${_count(intelligence, 'events_analyzed')} · grupo mínimo: $minUsers consumidores', style: const TextStyle(color: Colors.black54)),
+          const SizedBox(height: 10),
+          if (status == 'empty' || (stores.isEmpty && products.isEmpty))
+            Card(elevation: 0, child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(Icons.insights_outlined, size: 34, color: _blue),
+                const SizedBox(height: 10),
+                const Text('Ainda não há grupos comerciais disponíveis', style: TextStyle(fontWeight: FontWeight.w800, color: _navy)),
+                const SizedBox(height: 6),
+                Text(status == 'suppressed'
+                  ? 'Existem registros, mas os grupos ainda não atingem o mínimo de consumidores distintos. Nenhum resultado individual é exibido.'
+                  : 'Quando o JustPay AI enviar compras consentidas e validadas, os comparativos por supermercado, produto e preço aparecerão aqui.'),
+              ]),
+            ))
+          else ...[
+            ...stores.map((raw) {
+              final item = Map<String, dynamic>.from(raw as Map);
+              return Card(elevation: 0, child: ListTile(
+                leading: const Icon(Icons.store_mall_directory_outlined, color: _blue),
+                title: Text((item['store_name'] ?? 'Supermercado').toString(), style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Text('\${item['city'] ?? ''} · \${item['state'] ?? ''}\\n\${item['validated_purchase_events'] ?? 0} compras validadas · \${item['distinct_users'] ?? 0} consumidores'),
+                isThreeLine: true,
+              ));
+            }),
+            ...products.map((raw) {
+              final item = Map<String, dynamic>.from(raw as Map);
+              return Card(elevation: 0, child: ListTile(
+                leading: const Icon(Icons.qr_code_2_outlined, color: _blue),
+                title: Text((item['product_name'] ?? 'Produto').toString(), style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Text('\${item['category'] ?? 'Geral'} · \${item['store_name'] ?? 'Supermercado'}'),
+                trailing: Text('R\$ \${item['average_unit_price_brl'] ?? '—'}', style: const TextStyle(fontWeight: FontWeight.w800, color: _blue)),
+              ));
+            }),
+          ],
+          const SizedBox(height: 12),
+          Text('Atualização dos dados: \${overview['data_as_of'] ?? 'não informada'} · resultados comerciais agregados; grupos abaixo do limite são suprimidos.', style: const TextStyle(fontSize: 11, color: Colors.black54)),
         ]);
       },
     ),

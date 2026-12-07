@@ -106,6 +106,7 @@ def test_specific_indicators_pass_filters_to_warehouse(monkeypatch):
 
     body = calls[0][2]
     assert body["p_state"] == "SP"
+    assert body["p_region"] is None
     assert body["p_city"] == "São Paulo"
     assert body["p_brand"] == "Rede A"
     assert body["p_store_id"] == store_id

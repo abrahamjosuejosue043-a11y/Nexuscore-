@@ -6,6 +6,7 @@ on:
       - feature/justpay-foundation
     paths:
       - "products/justpay/manager/**"
+      - "products/justpay/backend/**"
       - ".github/workflows/justpay-manager-web.yml"
   workflow_dispatch:
 
@@ -27,3 +28,20 @@ jobs:
         run: npm install
       - name: Build Manager Web
         run: npm run build
+
+  backend-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: products/justpay/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install backend dependencies and test runner
+        run: pip install -r requirements.txt pytest
+      - name: Compile backend modules
+        run: python -m compileall -q .
+      - name: Run backend tests
+        run: pytest -q test_ai_gateway.py

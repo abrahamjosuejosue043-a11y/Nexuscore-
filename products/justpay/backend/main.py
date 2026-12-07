@@ -296,6 +296,15 @@ async def consumer_record_purchase(payload: ConsumerPurchaseRequest, authorizati
     if not consent or consent.get("revoked_at") or not consent.get("aggregate_analytics"):
         raise HTTPException(status_code=403, detail="Autorize a análise agregada antes de compartilhar registros de compra.")
     sharing_scope = "detailed" if consent.get("detailed_analytics") else "aggregate"
+    if payload.source == "receipt":
+        fingerprint = (payload.receipt_fingerprint or "").strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+            raise HTTPException(status_code=422, detail="Para recibos, informe a impressão digital SHA-256 do arquivo (64 caracteres hexadecimais).")
+    else:
+        fingerprint = (payload.receipt_fingerprint or "").strip().lower() or None
+
+    # A store is assigned only when the consumer explicitly selects a verified store.
+    # Nearby coordinates are never treated as proof that a purchase occurred there.
     store_id = payload.store_id
     if store_id:
         stores = await _admin_request(
@@ -305,54 +314,55 @@ async def consumer_record_purchase(payload: ConsumerPurchaseRequest, authorizati
         )
         if not stores:
             raise HTTPException(status_code=422, detail="Supermercado não encontrado ou ainda não verificado.")
-    elif payload.latitude is not None and payload.longitude is not None and consent.get("location_while_using"):
-        candidates = await _admin_request(
-            "GET", "/rest/v1/justpay_stores",
-            params={"select": "id,latitude,longitude", "active": "eq.true",
-                    "verification_status": "eq.verified", "limit": "1000"},
-        )
-        from math import radians, sin, cos, asin, sqrt
-        nearest = (None, 10**9)
-        for candidate in candidates if isinstance(candidates, list) else []:
-            if candidate.get("latitude") is None or candidate.get("longitude") is None:
-                continue
-            dlat = radians(float(candidate["latitude"]) - payload.latitude)
-            dlon = radians(float(candidate["longitude"]) - payload.longitude)
-            a = sin(dlat / 2) ** 2 + cos(radians(payload.latitude)) * cos(radians(float(candidate["latitude"]))) * sin(dlon / 2) ** 2
-            distance = 6371000 * 2 * asin(sqrt(a))
-            if distance < nearest[1]:
-                nearest = (candidate.get("id"), distance)
-        if nearest[0] and nearest[1] <= 250:
-            store_id = str(nearest[0])
+
     occurred = payload.occurred_at
     if occurred.tzinfo is None:
         raise HTTPException(status_code=422, detail="Informe a data da compra com fuso horário.")
-    event_body = {
-        "user_id": user_id, "store_id": store_id, "occurred_at": occurred.astimezone(timezone.utc).isoformat(),
-        "source": payload.source, "currency": "BRL", "total_amount": payload.total_amount,
-        "receipt_fingerprint": payload.receipt_fingerprint, "sharing_scope": sharing_scope,
-        "consent_version": consent["consent_version"], "validation_status": "pending",
+
+    rpc_body = {
+        "p_user_id": user_id,
+        "p_store_id": store_id,
+        "p_occurred_at": occurred.astimezone(timezone.utc).isoformat(),
+        "p_source": payload.source,
+        "p_total_amount": payload.total_amount,
+        "p_receipt_fingerprint": fingerprint,
+        "p_sharing_scope": sharing_scope,
+        "p_consent_version": consent["consent_version"],
+        "p_items": [
+            {
+                "product_id": item.product_id,
+                "product_name": item.product_name.strip(),
+                "category": item.category.strip() or "Geral",
+                "quantity": item.quantity,
+                "unit": item.unit.strip() or "un",
+                "unit_price": item.unit_price,
+                "line_total": item.line_total,
+            }
+            for item in payload.items
+        ],
     }
-    created = await _admin_request("POST", "/rest/v1/justpay_purchase_events", body=event_body)
-    if not isinstance(created, list) or not created or not created[0].get("id"):
-        raise HTTPException(status_code=502, detail="Não foi possível confirmar o registro da compra.")
-    event_id = created[0]["id"]
-    item_rows = [{
-        "event_id": event_id, "product_id": item.product_id, "product_name_snapshot": item.product_name.strip(),
-        "category_snapshot": item.category.strip() or "Geral", "quantity": item.quantity, "unit": item.unit.strip() or "un",
-        "unit_price": item.unit_price, "line_total": item.line_total,
-    } for item in payload.items]
-    try:
-        await _admin_request("POST", "/rest/v1/justpay_purchase_items", body=item_rows)
-    except HTTPException:
-        # Avoid leaving a purchase header without its item details.
-        try:
-            await _admin_request("DELETE", "/rest/v1/justpay_purchase_events", params={"id": f"eq.{event_id}"})
-        except HTTPException:
-            pass
-        raise
-    return {"status": "received", "event_id": event_id, "validation_status": "pending",
-            "sharing_scope": sharing_scope, "items_received": len(item_rows)}
+    result = await _admin_request(
+        "POST", "/rest/v1/rpc/justpay_record_consumer_purchase", body=rpc_body
+    )
+    if not isinstance(result, dict) or not result.get("event_id"):
+        raise HTTPException(status_code=502, detail="Não foi possível confirmar o registro atômico da compra.")
+    if result.get("duplicate"):
+        return {
+            "status": "duplicate",
+            "event_id": result["event_id"],
+            "duplicate": True,
+            "validation_status": result.get("validation_status", "existing"),
+            "items_received": 0,
+            "sharing_scope": sharing_scope,
+        }
+    return {
+        "status": "received",
+        "event_id": result["event_id"],
+        "duplicate": False,
+        "validation_status": result.get("validation_status", "pending"),
+        "sharing_scope": sharing_scope,
+        "items_received": result.get("items_received", len(payload.items)),
+    }
 
 
 @app.get("/api/manager/overview")

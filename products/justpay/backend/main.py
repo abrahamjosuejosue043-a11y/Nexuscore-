@@ -57,7 +57,7 @@ async def manager_copilot(payload: ManagerCopilotRequest, authorization: str | N
 
 
 @app.get("/api/manager/stores/map")
-async def manager_stores_map(response: Response, authorization: str | None = Header(default=None)):
+async def manager_stores_map(authorization: str | None = Header(default=None), response: Response = None):
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     response.headers["Pragma"] = "no-cache"
     """Return verified active store locations to authorized Manager owners only."""
@@ -92,8 +92,8 @@ async def manager_stores_map(response: Response, authorization: str | None = Hea
 @app.get("/api/manager/map/indicators")
 async def manager_map_indicators(
     period_days: int = Query(default=90, ge=7, le=365),
-    response: Response = None,
     authorization: str | None = Header(default=None),
+    response: Response = None,
 ):
     if response is not None:
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"

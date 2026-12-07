@@ -79,7 +79,7 @@ def test_store_comparison_returns_only_aggregated_store_metrics(monkeypatch):
 def test_network_comparison_groups_stores_without_summing_unique_consumers(monkeypatch):
     _patch(monkeypatch, _base_result())
 
-    result = asyncio.run(main.manager_commercial_comparisons(
+    result = asyncio.run(manager_commercial_comparisons(
         dimension="network", period_days=90, authorization="Bearer owner"
     ))
 
@@ -95,14 +95,14 @@ def test_network_comparison_groups_stores_without_summing_unique_consumers(monke
 def test_region_comparison_groups_state_rows_and_respects_category_coverage(monkeypatch):
     _patch(monkeypatch, _base_result())
 
-    result = asyncio.run(main.manager_commercial_comparisons(
+    result = asyncio.run(manager_commercial_comparisons(
         dimension="region", period_days=90, authorization="Bearer owner"
     ))
     sudeste = next(item for item in result["comparisons"] if item["name"] == "Sudeste")
     assert sudeste["states_count"] == 2
     assert sudeste["validated_purchase_events"] == 100
 
-    category_result = asyncio.run(main.manager_commercial_comparisons(
+    category_result = asyncio.run(manager_commercial_comparisons(
         dimension="region", period_days=90, category="Mercearia", authorization="Bearer owner"
     ))
     assert category_result["data_status"] == "not_supported"
@@ -117,7 +117,7 @@ def test_comparison_returns_empty_without_real_consumer_data(monkeypatch):
         "stores": [], "regions": [], "products": [],
     })
 
-    result = asyncio.run(main.manager_commercial_comparisons(
+    result = asyncio.run(manager_commercial_comparisons(
         dimension="store", period_days=90, authorization="Bearer owner"
     ))
 

@@ -242,3 +242,31 @@ A implementação, os testes automatizados e os deploys estão aprovados. Ainda 
 O estado dos dados de produção continua sem amostra real elegível. A interface deve apresentar estado vazio/insuficiência de cobertura até existirem compras validadas e consentidas; isso não é motivo para preencher o banco com dados sintéticos.
 
 **Status atualizado:** Fase 4.4 — implementação entregue, CI aprovado, backend e portal publicados; validação E2E autenticada pendente. Não iniciar a Fase 4.5 até concluir esse último critério.
+
+
+## 16. Fase 4.5 — Indicadores específicos (iniciada em 07/12/2026)
+
+### Escopo técnico inicial
+- Criada a RPC `public.justpay_manager_specific_indicators`, com filtros de período, região, estado, cidade, bandeira/rede, supermercado e categoria.
+- A RPC considera somente compras validadas, compartilhamento agregado/detalhado autorizado, consentimento agregado ativo e supermercados ativos/verificados.
+- Calcula agregados por categoria e produto: consumidores distintos, compras, vendas, quantidades, preço médio e faixas P25–P75.
+- Cada grupo é suprimido abaixo de 30 consumidores distintos; a API repete a verificação antes de devolver resultados.
+- A função é executável apenas por `service_role`; o endpoint `GET /api/manager/indicators/specific` exige validação do proprietário no backend.
+- Criado o módulo `commercial_indicators.py` e testes automatizados cobrindo limite de coorte, filtros, estado vazio e validação de ID de supermercado.
+- Criado o componente `SpecificCommercialIndicators.jsx`, integrado à tela do mapa e conectado aos filtros gerais e período.
+- Migrations aplicadas: `20261207211108_justpay_manager_specific_indicators` e `20261207211203_justpay_manager_specific_indicators_region`.
+
+### Verificação inicial do banco
+- Chamada direta da RPC retornou `data_status = empty`, sem categorias ou produtos, com mínimo de 30 consumidores. Esse é o comportamento correto enquanto não houver compras reais elegíveis.
+- As migrations aparecem no histórico do Supabase.
+- Advisor de segurança consultado: os avisos retornados são relativos à tabela de histórico sem policy (acesso intencionalmente restrito a service_role), à função preexistente `justpay_manager_is_owner()` e à proteção contra senhas vazadas. Nenhum alerta apontou para a nova RPC nesta consulta. Os avisos existentes devem ser avaliados no hardening geral, sem ampliar permissões de dados analíticos.
+
+### Pendências da Fase 4.5
+- Aguardar conclusão do CI para backend e frontend.
+- Corrigir eventuais falhas de compilação/testes.
+- Publicar backend e portal após CI aprovado.
+- Validar a interface autenticada e os filtros reais.
+- Expandir os indicadores para tendências temporais e, com cobertura adequada, análises de preço/demanda mais avançadas. Não inferir elasticidade causal sem controles de preço, promoção, disponibilidade/ruptura e sazonalidade.
+
+### Diretriz global de módulos
+O roadmap integral da plataforma foi salvo em `JUSTPAY_MANAGER_ROADMAP.md`. Todos os módulos existentes e planejados deverão passar por inventário com decisão documentada de manter, reformular, remover ou desenvolver. O Manager completo continua sendo pré-requisito para iniciar o JustPay.AI.

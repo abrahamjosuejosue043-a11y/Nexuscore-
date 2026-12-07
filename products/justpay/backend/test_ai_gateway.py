@@ -234,3 +234,37 @@ def test_manager_map_indicators_requires_owner_and_enforces_ten_user_cohort(monk
     assert result["distinct_consumers"] is None
     assert result["events_analyzed"] is None
     assert result["data_status"] == "empty"
+
+
+def test_manager_regional_geography_returns_all_brazilian_states_and_only_verified_store_cities(monkeypatch):
+    import asyncio
+    import main
+
+    calls = []
+
+    async def verify_owner(_authorization):
+        return "00000000-0000-0000-0000-000000000001"
+
+    async def admin(method, path, *, params=None, body=None):
+        calls.append((method, path, params))
+        return [
+            {"state": "SP", "city": "São Paulo", "brand": "Rede A"},
+            {"state": "SP", "city": "Campinas", "brand": "Rede A"},
+            {"state": "RJ", "city": "Rio de Janeiro", "brand": "Rede B"},
+        ]
+
+    monkeypatch.setattr(main, "_verify_manager_owner", verify_owner)
+    monkeypatch.setattr(main, "_admin_request", admin)
+
+    result = asyncio.run(main.manager_intelligence_geography("Bearer owner"))
+
+    assert len(result["states"]) == 27
+    assert {item["name"] for item in result["regions"]} == {
+        "Norte", "Nordeste", "Centro-Oeste", "Sudeste", "Sul"
+    }
+    assert {item["code"] for item in result["states"] if item["verified_stores"]} == {"SP", "RJ"}
+    assert {item["name"] for item in result["cities"]} == {"São Paulo", "Campinas", "Rio de Janeiro"}
+    assert result["verified_store_count"] == 3
+    assert result["brands"] == ["Rede A", "Rede B"]
+    assert calls[0][2]["active"] == "eq.true"
+    assert calls[0][2]["verification_status"] == "eq.verified"

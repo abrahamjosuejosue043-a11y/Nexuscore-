@@ -192,6 +192,18 @@ async def manager_create_commercial_snapshot(
     status = result.get("data_status", "empty")
     if status not in {"available", "suppressed", "empty"}:
         status = "empty"
+    if status != "available":
+        return {
+            "status": "waiting_for_consumer_data" if status == "empty" else "insufficient_anonymous_cohort",
+            "data_status": status,
+            "saved": False,
+            "message": (
+                "O histórico será iniciado quando o JustPay.AI enviar compras validadas "
+                "com consentimento ativo e amostra agregada suficiente."
+                if status == "empty"
+                else "A amostra ainda não atingiu o mínimo de 10 consumidores distintos; nenhum histórico foi gravado."
+            ),
+        }
     payload = {
         "period_start": result.get("period_start", period_start.isoformat()),
         "period_end": result.get("period_end", period_end.isoformat()),

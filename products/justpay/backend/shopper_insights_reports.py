@@ -208,9 +208,78 @@ async def manager_shopper_insights_report(
             else "Não há dados reais elegíveis para este recorte. Nenhum resultado foi inventado."
         ),
     }
+    await main._admin_request(
+        "POST", "/rest/v1/manager_commercial_reports",
+        body={
+            "owner_user_id": actor_id,
+            "report_id": report_id,
+            "report_version": "1.0",
+            "data_status": data_status,
+            "period_start": period_start.isoformat(),
+            "period_end": period_end.isoformat(),
+            "filters": filters,
+            "report_payload": report,
+        },
+    )
     await main._write_manager_audit(
         actor_id, "generate", report_id,
         f"Relatório Shopper Insights B2B gerado; status={data_status}; período={period_days} dias.",
         module="Relatórios B2B",
     )
     return report
+
+
+
+@router.get("/api/manager/reports/shopper-insights/history")
+async def manager_shopper_insights_report_history(
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    authorization: str | None = Header(default=None),
+):
+    """List only the authenticated owner's saved Shopper Insights report metadata."""
+    import main
+
+    owner_id = await main._verify_manager_owner(authorization)
+    rows = await main._admin_request(
+        "GET", "/rest/v1/manager_commercial_reports",
+        params={
+            "select": "report_id,report_version,data_status,period_start,period_end,filters,created_at",
+            "owner_user_id": f"eq.{owner_id}",
+            "order": "created_at.desc",
+            "limit": str(limit),
+        },
+    )
+    reports = rows if isinstance(rows, list) else []
+    return {"reports": reports, "count": len(reports), "limit": limit}
+
+
+@router.get("/api/manager/reports/shopper-insights/{report_id}")
+async def manager_shopper_insights_report_detail(
+    report_id: str,
+    authorization: str | None = Header(default=None),
+):
+    """Retrieve a saved report only when it belongs to the authenticated owner."""
+    import main
+    from uuid import UUID
+    from fastapi import HTTPException
+
+    owner_id = await main._verify_manager_owner(authorization)
+    try:
+        normalized_report_id = str(UUID(report_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Identificador de relatório inválido.") from exc
+    rows = await main._admin_request(
+        "GET", "/rest/v1/manager_commercial_reports",
+        params={
+            "select": "report_id,report_version,data_status,period_start,period_end,filters,report_payload,created_at",
+            "owner_user_id": f"eq.{owner_id}",
+            "report_id": f"eq.{normalized_report_id}",
+            "limit": "1",
+        },
+    )
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=404, detail="Relatório não encontrado.")
+    return {"report": rows[0]["report_payload"], "metadata": {
+        key: rows[0].get(key) for key in (
+            "report_id", "report_version", "data_status", "period_start", "period_end", "filters", "created_at"
+        )
+    }}

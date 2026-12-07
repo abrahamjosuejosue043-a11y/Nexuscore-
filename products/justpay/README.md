@@ -1,76 +1,92 @@
-# JustPay.AI
+# JustPay Manager — plataforma central de inteligência comercial
 
-JustPay is a free consumer shopping assistant supported by a separate, restricted Manager console. This product is intentionally isolated under `products/justpay/` so it can be developed without changing the existing Nexuscore application.
+O **JustPay Manager** é o produto prioritário do projeto JustPay. Ele será a central administrativa e de inteligência comercial que recebe, valida, organiza e analisa dados de compras fornecidos voluntariamente pelos usuários do futuro **JustPay.AI**.
 
-## Applications
+A ordem é obrigatória: **concluir e validar o JustPay Manager primeiro; desenvolver o aplicativo consumidor JustPay.AI somente depois**, conectando-o ao Manager por APIs seguras e documentadas.
 
-- **JustPay consumer app:** shopping lists, budget tracking, product/price capture, receipt review and price intelligence.
-- **JustPay Manager:** administrative and commercial console for an authorized team. The owner controls invitations, roles and revocation. Every team member uses an individual account.
+## Identidade e responsabilidades
 
-## Foundation status
+O Manager deverá:
+1. Administrar a operação, equipe, permissões, auditoria, qualidade e integridade dos dados.
+2. Organizar dados de consumo por região, rede, supermercado, unidade, categoria, produto e período.
+3. Apresentar mapa de supermercados e faixas de preços, com indicadores agregados e atualização conforme novos registros válidos forem recebidos.
+4. Analisar procura de produtos, quantidades, categorias, preços observados, tendências e diferenças regionais.
+5. Gerar gráficos e relatórios comerciais por região, rede e unidade específica.
+6. Permitir ao Copilot administrativo consultar dados autorizados, explicar indicadores e auxiliar na criação de relatórios.
+7. Exportar relatórios comerciais para apresentação e negociação com supermercados e parceiros.
 
-This branch establishes the product boundary, initial database schema and application shells. It does not connect to a live Supabase project, process real receipts, transfer tax credits, or deploy either app.
+O Financeiro administrativo permanece como módulo secundário. Ele não define a identidade nem a prioridade do produto.
 
-## Technology direction
+## Aplicações e arquitetura atual
 
-- Consumer: Flutter.
-- Manager: React + Vite.
-- Identity and database: Supabase Auth + PostgreSQL with Row Level Security.
-- Geographic data: PostgreSQL initially; PostGIS can be enabled when a live project is provisioned.
-- Maps: OpenStreetMap-based rendering, subject to tile/provider terms.
-- AI/OCR: provider adapter to be selected after the first capture workflow is tested. Prefer on-device/free options where practical.
+- **Manager Web:** React + Vite em products/justpay/manager; atualmente é um esqueleto de autenticação e módulos planejados, ainda não é o painel comercial completo.
+- **Manager Android:** Flutter em products/justpay/manager-mobile; contém autenticação, telas administrativas e funções em evolução. A compilação Android mais recente da branch foi aprovada pelo workflow de validação.
+- **Backend:** FastAPI em products/justpay/backend, implantado no Render. Centraliza autenticação, APIs administrativas, ingestão futura e integração com o Copilot.
+- **Dados:** Supabase Auth + PostgreSQL, com RLS, consentimentos, eventos e itens de compra, supermercados, catálogo, equipe e auditoria.
+- **Mapa:** a arquitetura prevê Google Maps. A implementação, a escolha das APIs e a configuração segura de chave ainda precisam ser concluídas; a documentação não deve sugerir que o mapa já está ativo.
 
-## Local development
+## Fluxo futuro dos dados
 
-### Manager
-```bash
+1. O consumidor usa o futuro JustPay.AI e escolhe separadamente os consentimentos para análise agregada e localização durante o uso.
+2. O JustPay.AI envia registros de compra autorizados ao backend do JustPay Manager por API autenticada.
+3. O backend valida identidade, consentimento, estrutura, duplicidade, supermercado e qualidade do registro.
+4. O Manager agrega apenas compras elegíveis e validadas para inteligência comercial.
+5. Os painéis e relatórios mostram a cobertura, o período, a origem, a qualidade e a atualização dos dados.
+
+Localização não comprova uma compra nem revela seus itens. A localização durante o uso poderá ajudar a encontrar supermercados próximos ou sugerir uma unidade, mas a associação de uma compra a uma loja deverá ter confirmação ou validação adequada. Não haverá histórico de deslocamento ou rastreamento individual para fins comerciais.
+
+## Privacidade e limites de uso
+
+- Histórico identificável e comprovantes brutos não são produtos para venda a supermercados.
+- Relatórios comerciais usam estatísticas agregadas, com supressão de grupos abaixo de 10 consumidores distintos e controles adicionais contra reidentificação.
+- Consentimentos são específicos, informados, revogáveis e independentes das funções essenciais do aplicativo consumidor.
+- Dados de localização são transitórios para a função de proximidade, conforme a política aprovada; não devem ser persistidos como trilha de movimento.
+- Preços devem conter origem, horário de observação, unidade/embalagem, estado de validação e indicador de atualidade.
+- Relatórios devem diferenciar dado observado, estimativa e amostra insuficiente. Não podem inventar números nem prometer representatividade sem evidência.
+- A comercialização depende de revisão jurídica, LGPD, contratos, transparência e avaliação de risco de reidentificação.
+
+## Estado real da fundação
+
+A infraestrutura Supabase já contém tabelas para consentimentos, supermercados, eventos e itens de compra, equipe, catálogo, parceiros, snapshots e auditoria. No momento da auditoria de 06/12/2026, não havia registros de consentimento, supermercados, eventos ou itens de compra; portanto, ainda não existe amostra real de consumo para análises comerciais.
+
+O backend já possui rotas de consentimento, consulta de supermercados, proximidade, ingestão de compras, visão geral administrativa, inteligência agregada, Copilot e histórico operacional. Essas rotas precisam continuar sendo testadas e endurecidas antes de serem consideradas prontas para produção.
+
+## Plano de execução do Manager — 8 fases
+
+1. **Auditoria e consolidação da fundação:** inventário do repositório, banco, permissões, backend, deploys e definição da arquitetura oficial.
+2. **Plataforma de dados:** modelo comercial, ingestão robusta, validação, deduplicação, qualidade, consentimento e trilha de auditoria.
+3. **Centro de comando e mapa:** dashboard operacional, regiões, redes, unidades e mapa com indicadores agregados.
+4. **Inteligência por supermercado:** perfil de rede/unidade, produtos, categorias, preços observados e comparações.
+5. **Histórico e análises:** séries temporais, filtros, tendências, rankings, comportamento agregado e gráficos.
+6. **Copilot comercial:** análise fundamentada nos dados disponíveis, consultas por região/loja e assistência na elaboração de relatórios.
+7. **Relatórios e comercialização:** modelos, exportação, catálogo de produtos analíticos, parceiros e controle de acesso/entrega.
+8. **Validação final:** testes funcionais, segurança, LGPD, desempenho, backups, observabilidade e preparação para produção.
+
+A conclusão de cada fase exige evidências de implementação e testes. Não se declara uma fase pronta apenas porque suas telas ou tabelas existem.
+
+## Desenvolvimento local
+
+### Manager Web
+~~~bash
 cd products/justpay/manager
 cp .env.example .env.local
 npm install
 npm run dev
-```
+~~~
 
-### Consumer
-Install Flutter, then:
-```bash
-cd products/justpay/mobile
+### Manager Android
+~~~bash
+cd products/justpay/manager-mobile
 flutter pub get
+flutter test
 flutter run
-```
+~~~
 
-### Database
-Review and apply `backend/schema.sql` only to a new, dedicated Supabase development project after creating the project and reviewing the migration. Do not run it against the Nexuscore database.
+### Backend
+~~~bash
+cd products/justpay/backend
+pip install -r requirements.txt
+uvicorn main:app --reload
+~~~
 
-## Important product and compliance boundaries
-
-1. Tax-program credits remain under the consumer's control. The app must not claim, redirect or automatically transfer Nota Fiscal Paulista credits.
-2. Any voluntary contribution is a separate, user-initiated payment after the consumer has independently redeemed eligible credits, and only after legal/payment-provider validation.
-3. Terms acceptance, privacy notice and optional data purposes must be recorded separately. Optional analytics/commercial consent must not be a condition for using core shopping features.
-4. Raw receipts and identifiable purchase histories are private to the consumer. Manager reporting must use aggregated/anonymized datasets with minimum cohort thresholds.
-5. No report may identify a consumer or expose their raw receipt without a separately validated legal basis and explicit, purpose-specific authorization.
-6. Prices must carry source, observation time, package/unit details, confidence and verification state. Expired or unverified prices must not be presented as current verified prices.
-
-## Branch
-
-Initial foundation branch: `feature/justpay-foundation`.
-
-## First owner bootstrap
-
-1. Create the owner's individual account in Supabase Auth.
-2. Copy that account's Auth user UUID from the Supabase dashboard.
-3. After applying `backend/schema.sql` to the dedicated development project, run this once in the Supabase SQL Editor, replacing the placeholder with the owner's UUID:
-
-```sql
-insert into public.manager_memberships (auth_user_id, role, active)
-values ('<OWNER_AUTH_USER_UUID>'::uuid, 'owner', true);
-```
-
-The client cannot create an owner membership. The owner can then manage non-owner team memberships. Ownership transfer requires a separate audited operator procedure.
-
-## AI service
-
-The dedicated FastAPI service in `backend/` authenticates each request against the JustPay Supabase Auth project before using Gemini or Groq. Gemini is the preferred provider; Groq is the fallback. Prompts and receipt images are not persisted or written to logs by this gateway. The endpoint enforces per-user request limits and payload bounds.
-
-The Render Blueprint in `backend/render.yaml` references `GEMINI_API_KEY`, `GROQ_API_KEY`, and model settings from the existing Render web service `Nexuscore--1` using Render service references. Secret values are not copied into Git or printed. The JustPay service still needs its own dedicated `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
-
-Blueprint planning is separate from applying/deploying it. Review the Render sync plan before approving the new free service. The existing Nexuscore services are not modified by the JustPay Blueprint.
+Consulte JUSTPAY_MANAGER_ARCHITECTURE.md para os limites de domínio, fluxo de dados, requisitos do mapa, relatórios e critérios de aceite.

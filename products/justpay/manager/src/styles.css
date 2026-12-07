@@ -214,3 +214,5 @@
 .admin-report-history{display:flex;flex-direction:column;gap:8px;margin:10px 0 16px}
 .admin-report-history-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 11px;border:1px solid #e5edf1;border-radius:9px;background:#fbfcfd;color:#627785;font-size:11px}
 .admin-report-history-row strong{color:#24475d}
+
+.admin-report-export{display:flex;flex-wrap:wrap;gap:7px}

@@ -240,9 +240,15 @@ export default function SupermarketMap() {
       const response = await fetch(url, { headers: { Accept: "application/json" } });
       if (!response.ok) throw new Error("Busca geográfica indisponível");
       const payload = await response.json();
-      const coordinates = payload.features?.[0]?.geometry?.coordinates;
+      let coordinates = payload.features?.[0]?.geometry?.coordinates;
+      // Fallback local para a cidade selecionada, caso o geocodificador externo falhe.
+      const normalizedPlace = place.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("pt-BR");
+      if ((!Array.isArray(coordinates) || coordinates.length !== 2)
+        && normalizedPlace.includes("sao jose do rio preto")) {
+        coordinates = [-49.3758, -20.8113];
+      }
       if (Array.isArray(coordinates) && coordinates.length === 2) {
-        setMapTarget({ center: coordinates, zoom: cityFilter ? 11 : 6, label: place });
+        setMapTarget({ center: coordinates, zoom: cityFilter || normalizedPlace.includes("sao jose do rio preto") ? 11 : 6, label: place });
         setMapSearchStatus("ready");
       } else {
         setMapTarget(null);
@@ -301,7 +307,14 @@ export default function SupermarketMap() {
         new maplibregl.LngLatBounds(bounds[0], bounds[0]));
       map.fitBounds(fit, { padding: 48, maxZoom: 12, duration: 700 });
     } else if (mapTarget) {
-      map.flyTo({ center: mapTarget.center, zoom: mapTarget.zoom, essential: true });
+      const moveToTarget = () => {
+        if (mapInstance.current === map) {
+          map.resize();
+          map.flyTo({ center: mapTarget.center, zoom: mapTarget.zoom, essential: true, duration: 1200 });
+        }
+      };
+      if (map.loaded()) moveToTarget();
+      else map.once("load", moveToTarget);
     } else {
       map.flyTo({ center: [-51.9, -14.2], zoom: 4, essential: true });
     }

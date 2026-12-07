@@ -234,6 +234,19 @@ async def manager_create_commercial_snapshot(
         "data_status": status,
         "message": result.get("message", "Indicadores agregados do período."),
     }
+    from commercial_history_integrity import snapshot_integrity_issues
+    integrity_issues = snapshot_integrity_issues({
+        "period_start": payload["period_start"],
+        "period_end": payload["period_end"],
+        "minimum_distinct_users": MINIMUM_COMMERCIAL_COHORT,
+        "data_status": status,
+        "indicators": payload,
+    })
+    if integrity_issues:
+        raise HTTPException(
+            status_code=502,
+            detail="A apuração foi bloqueada por falha de integridade: " + ", ".join(integrity_issues[:5]),
+        )
     rows = await _admin_request(
         "POST",
         "/rest/v1/manager_commercial_history",

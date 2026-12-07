@@ -24,7 +24,7 @@ Concluir primeiro o JustPay Manager como plataforma central de inteligência com
 - **4.4:** Comparações — supermercados, redes e regiões.
 - **4.5:** Indicadores específicos — preços, categorias, demanda e consumo agregado.
 
-A ordem deve ser mantida. Não iniciar 4.4 antes de concluir e validar 4.3.
+A ordem de implementação foi ajustada para o contexto do projeto: 4.4 pode avançar em paralelo com a validação estrutural de 4.3, pois o JustPay.AI ainda será desenvolvido depois. Dados reais não são pré-requisito para construir a arquitetura de comparação. A validação de regras pode usar dados sintéticos somente em testes isolados; produção permanece sem dados fictícios.
 
 ## 4. Estado conhecido de 4.1 e 4.2
 O catálogo geográfico contempla os 27 estados e municípios via IBGE. A busca foi ajustada para cobertura nacional, não restrita a São José do Rio Preto. O usuário confirmou que a lista de estados/cidades e a correção da busca nacional funcionaram. Isso não equivale à validação integral de todos os filtros e telas.
@@ -138,3 +138,46 @@ Esses módulos ainda não devem ser considerados implementados; esta seção reg
 - Arquivos principais: `products/justpay/backend/main.py`, `products/justpay/backend/test_ai_gateway.py`, `products/justpay/manager/src/SupermarketMap.jsx`, `products/justpay/manager/src/App.jsx`, `products/justpay/manager/src/styles.css`.
 
 **Ponto de retomada:** Fase 4.3/8 — concluir testes automatizados e funcionais, validar histórico no portal e fechar a documentação. Não avançar para 4.4 antes da validação e do aceite de 4.3.
+
+
+## 13. Início da Fase 4.4 — Comparações (7/12/2026)
+
+**Status:** em desenvolvimento. A Fase 4.4 foi iniciada sem exigir usuários reais do JustPay.AI, que será integrado posteriormente. A ausência atual de compras reais é tratada como estado operacional esperado, não como bloqueio de arquitetura.
+
+### Primeira entrega de backend
+- Novo módulo: `products/justpay/backend/commercial_comparisons.py`.
+- Nova rota autenticada de proprietário: `GET /api/manager/comparisons`.
+- Dimensões previstas na API: `store`, `network`, `state`, `region`.
+- Filtros: período (7–365 dias), estado, região e categoria quando suportada.
+- A rota consulta o motor agregado existente, exige coorte global de pelo menos 30 e não devolve identificadores ou contagens individuais de consumidores.
+- Comparação por supermercado/rede: total agregado de vendas, eventos validados, número de lojas e ticket médio calculado como vendas agregadas/eventos.
+- Comparação por estado/região: eventos validados e lojas com dados; não soma consumidores distintos entre estados, evitando dupla contagem.
+- Categoria: por enquanto disponível somente por supermercado, usando quantidade e preço médio agregado; rede/região com categoria retorna `not_supported` até existir agregação categorial própria no warehouse.
+- Estados sem dados retornam listas vazias; nenhum indicador é estimado ou fabricado.
+
+### Testes adicionados
+Arquivo `products/justpay/backend/test_commercial_comparisons.py` com cenários isolados para:
+1. Comparação de supermercados.
+2. Consolidação de rede sem somar consumidores distintos.
+3. Consolidação regional e tratamento explícito de categoria ainda não suportada.
+4. Estado vazio sem compras reais.
+
+Workflow de backend atualizado para executar todos os módulos de teste em `products/justpay/backend`, não apenas o arquivo de testes anterior.
+
+### Publicação e validação
+Commits da implementação:
+- `05c521d2bbc5dd25891b1a05bfdf5b76ec977008` — módulo de comparações.
+- `69636c10849c51721ada69f88d36de8fcf18957c` — registro da rota no FastAPI.
+- `c63854006b389e75378a42862a91393098ddf755` e `fe189d7885a5dff66fb46109ef19f0be0c88a0a5` — ajustes dos testes.
+- `38eed44b90cc5d75b11314dfee164acbea7aeb8a` — workflow executa a suíte completa.
+
+Render iniciou deploy automático do backend para o commit `fe189d7`; no último estado consultado, deploy `dep-dcbgtq2p36fs73fh3b30` estava `build_in_progress`. Ainda não declarar produção validada até o deploy terminar e a rota ser testada com autenticação.
+GitHub Actions ainda não apresentou execução efetiva dos testes para os commits desta entrega no momento do registro.
+
+### Próximas entregas de 4.4
+1. Concluir deploy e corrigir qualquer falha de build/import.
+2. Obter execução efetiva dos testes isolados.
+3. Integrar uma interface de comparação no portal com dimensão, período e filtros.
+4. Validar comparações de estado/região com grupos elegíveis e ausência de vazamento.
+5. Completar cobertura por categoria e rede quando o warehouse oferecer métricas categorizadas apropriadas.
+6. Validar o fluxo funcional autenticado antes de marcar 4.4 concluída.

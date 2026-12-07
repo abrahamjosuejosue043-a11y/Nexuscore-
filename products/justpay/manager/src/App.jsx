@@ -99,7 +99,6 @@ export default function App() {
       <ManagerCopilot />
       <Suspense fallback={<section className="map-section"><p className="muted">Carregando mapa e inteligência geográfica...</p></section>}><SupermarketMap /></Suspense>
       <AdminOperations role={membership.role} />
-      <p className="footnote dashboard-note">O painel apresenta somente informações disponíveis e verificadas. Métricas sem dados permanecem vazias.</p>
     </main>
   );
 }

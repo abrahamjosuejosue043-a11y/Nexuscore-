@@ -39,7 +39,7 @@ async def manager_shopper_insights_report(
     if response is not None:
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         response.headers["Pragma"] = "no-cache"
-    await main._verify_manager_owner(authorization)
+    actor_id = await main._verify_manager_owner(authorization)
 
     normalized_state = state.strip().upper() if state else None
     parsed_store_id = None
@@ -139,7 +139,7 @@ async def manager_shopper_insights_report(
         "state": normalized_state, "region": region, "city": city,
         "brand": brand, "store_id": parsed_store_id, "category": category,
     }
-    return {
+    report = {
         "report_metadata": {
             "report_id": report_id,
             "report_version": "1.0",
@@ -208,3 +208,9 @@ async def manager_shopper_insights_report(
             else "Não há dados reais elegíveis para este recorte. Nenhum resultado foi inventado."
         ),
     }
+    await main._write_manager_audit(
+        actor_id, "generate", report_id,
+        f"Relatório Shopper Insights B2B gerado; status={data_status}; período={period_days} dias.",
+        module="Relatórios B2B",
+    )
+    return report

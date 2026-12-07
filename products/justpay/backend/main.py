@@ -180,7 +180,7 @@ async def manager_create_commercial_snapshot(
         "POST",
         "/rest/v1/rpc/justpay_manager_commercial_intelligence",
         body={
-            "p_minimum_users": 10,
+            "p_minimum_users": 30,
             "p_period_start": period_start.isoformat(),
             "p_period_end": period_end.isoformat(),
         },
@@ -201,7 +201,7 @@ async def manager_create_commercial_snapshot(
                 "O histórico será iniciado quando o JustPay.AI enviar compras validadas "
                 "com consentimento ativo e amostra agregada suficiente."
                 if status == "empty"
-                else "A amostra ainda não atingiu o mínimo de 10 consumidores distintos; nenhum histórico foi gravado."
+                else "A amostra ainda não atingiu o mínimo de 30 consumidores distintos; nenhum histórico foi gravado."
             ),
         }
     payload = {
@@ -212,7 +212,7 @@ async def manager_create_commercial_snapshot(
         "products": result.get("products", []) if isinstance(result.get("products"), list) else [],
         "distinct_consumers": result.get("distinct_consumers"),
         "events_analyzed": result.get("events_analyzed"),
-        "minimum_distinct_users": 10,
+        "minimum_distinct_users": 30,
         "data_status": status,
         "message": result.get("message", "Indicadores agregados do período."),
     }
@@ -222,7 +222,7 @@ async def manager_create_commercial_snapshot(
         body={
             "period_start": payload["period_start"],
             "period_end": payload["period_end"],
-            "minimum_distinct_users": 10,
+            "minimum_distinct_users": 30,
             "data_status": status,
             "indicators": payload,
             "created_by": actor_id,
@@ -304,7 +304,7 @@ async def manager_map_indicators(
         "POST",
         "/rest/v1/rpc/justpay_manager_commercial_intelligence",
         body={
-            "p_minimum_users": 10,
+            "p_minimum_users": 30,
             "p_period_start": period_start.isoformat(),
             "p_period_end": period_end.isoformat(),
         },
@@ -319,7 +319,7 @@ async def manager_map_indicators(
         "products": result.get("products", []) if isinstance(result.get("products"), list) else [],
         "distinct_consumers": result.get("distinct_consumers"),
         "events_analyzed": result.get("events_analyzed"),
-        "minimum_distinct_users": result.get("minimum_distinct_users", 10),
+        "minimum_distinct_users": result.get("minimum_distinct_users", 30),
         "period_start": result.get("period_start", period_start.isoformat()),
         "period_end": result.get("period_end", period_end.isoformat()),
         "data_status": result.get("data_status", "empty"),
@@ -666,7 +666,7 @@ async def manager_commercial_intelligence(authorization: str | None = Header(def
     await _verify_manager_owner(authorization)
     result = await _admin_request(
         "POST", "/rest/v1/rpc/justpay_manager_commercial_intelligence",
-        body={"p_minimum_users": 10},
+        body={"p_minimum_users": 30},
     )
     if not isinstance(result, dict):
         raise HTTPException(status_code=502, detail="Resposta inválida ao calcular a inteligência comercial.")

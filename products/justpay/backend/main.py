@@ -13,6 +13,10 @@ app = FastAPI(
     description="Private AI gateway for JustPay consumer and Manager applications.",
 )
 
+# Static /series route must precede the dynamic /{snapshot_id} route.
+from commercial_history_series import router as commercial_history_series_router
+app.include_router(commercial_history_series_router)
+
 # Register static history-series route before the dynamic /{snapshot_id} route below.
 
 origins = [v.strip() for v in os.getenv("CORS_ORIGINS", "").split(",") if v.strip()]
@@ -877,5 +881,3 @@ app.include_router(commercial_comparisons_router)
 from commercial_indicators import router as commercial_indicators_router
 app.include_router(commercial_indicators_router)
 
-from commercial_history_series import router as commercial_history_series_router
-app.include_router(commercial_history_series_router)

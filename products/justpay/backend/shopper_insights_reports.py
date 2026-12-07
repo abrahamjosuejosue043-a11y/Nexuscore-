@@ -142,7 +142,7 @@ async def manager_shopper_insights_report(
     report = {
         "report_metadata": {
             "report_id": report_id,
-            "report_version": "1.0",
+            "report_version": "2.0",
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "period": f"{period_start.date().isoformat()}_to_{period_end.date().isoformat()}",
             "period_start": period_start.isoformat(),
@@ -162,9 +162,46 @@ async def manager_shopper_insights_report(
             "stores_included": len(stores) if data_status == "available" and not category else None,
             "distinct_consumers": distinct_consumers,
         },
+        "report_schema": "justpay-shopper-insights-b2b-v2",
         "basket_affinity_rules": [],
         "competitor_benchmark": [],
         "temporal_heatmap": [],
+        "analytics_modules": {
+            "executive_kpis": {
+                "status": "ready" if data_status == "available" else ("empty" if data_status == "empty" else "insufficient_sample"),
+                "metrics": {
+                    "average_ticket_brl": average_ticket,
+                    "purchase_frequency_per_consumer": None,
+                    "items_per_basket": None,
+                    "period_comparison": None,
+                    "demographic_distribution": None
+                },
+                "coverage": {"distinct_consumers": distinct_consumers, "minimum_distinct_consumers": main.MINIMUM_COMMERCIAL_COHORT}
+            },
+            "product_performance": {
+                "status": "insufficient_sample" if products else ("empty" if data_status == "empty" else "insufficient_sample"),
+                "metrics": {"products": []},
+                "coverage": {"minimum_distinct_consumers": main.MINIMUM_COMMERCIAL_COHORT, "minimum_transactions": 50,
+                             "transaction_count_available": False}
+            },
+            "basket_affinity": {"status": "empty" if data_status == "empty" else "insufficient_sample",
+                                "metrics": {"rules": []}, "coverage": {"minimum_distinct_consumers": 30}},
+            "share_of_wallet": {"status": "empty" if data_status == "empty" else "insufficient_sample",
+                                "metrics": {"target_share": None, "competitor_shares": []},
+                                "coverage": {"multi_retailer_panel_available": False}},
+            "price_elasticity": {"status": "empty" if data_status == "empty" else "insufficient_sample",
+                                 "metrics": {"promotional_volume_share": None, "elasticity": None},
+                                 "coverage": {"observed_paid_prices_available": False}},
+            "promotion_cannibalization": {"status": "empty" if data_status == "empty" else "insufficient_sample",
+                                          "metrics": {"brand_effects": []},
+                                          "coverage": {"promotion_and_subcategory_history_available": False}},
+            "temporal_heatmap": {"status": "empty" if data_status == "empty" else "insufficient_sample",
+                                 "metrics": {"weekday_hour_blocks": [], "shopping_missions": []},
+                                 "coverage": {"timestamp_granularity_available": False}},
+            "churn_and_migration": {"status": "empty" if data_status == "empty" else "insufficient_sample",
+                                    "metrics": {"churn_rate": None, "migration_categories": []},
+                                    "coverage": {"consumer_level_multi_retailer_history_available": False}}
+        },
         "product_performance": [
             {
                 "store": row.get("store_name"),
@@ -181,12 +218,12 @@ async def manager_shopper_insights_report(
         "module_status": {
             "executive_kpis": "not_supported" if category and data_status == "available" else data_status,
             "product_performance": "available" if products else ("insufficient_coverage" if data_status == "available" else data_status),
-            "basket_affinity": "not_supported",
-            "share_of_wallet": "not_supported",
-            "price_elasticity": "not_supported",
-            "promotion_cannibalization": "not_supported",
-            "temporal_heatmap": "not_supported",
-            "churn_and_migration": "not_supported",
+            "basket_affinity": "empty" if data_status == "empty" else "insufficient_sample",
+            "share_of_wallet": "empty" if data_status == "empty" else "insufficient_sample",
+            "price_elasticity": "empty" if data_status == "empty" else "insufficient_sample",
+            "promotion_cannibalization": "empty" if data_status == "empty" else "insufficient_sample",
+            "temporal_heatmap": "empty" if data_status == "empty" else "insufficient_sample",
+            "churn_and_migration": "empty" if data_status == "empty" else "insufficient_sample",
         },
         "methodology": {
             "validated_purchases_only": True,
@@ -196,7 +233,7 @@ async def manager_shopper_insights_report(
             "sales_total_scope": "Soma dos supermercados incluídos que atendem à coorte mínima; não inclui lojas suprimidas.",
             "average_ticket_formula": "Vendas agregadas incluídas / compras validadas incluídas.",
             "limitations": [
-                "Afinidade de cesta, Share of Wallet, elasticidade, canibalização, heatmap temporal, churn e migração ainda não são calculados por este motor.",
+                "Módulos que exigem linhas NFC-e detalhadas, preços pagos, histórico multi-varejista ou dados demográficos permanecem insuficientes até a ingestão e validação desses campos.",
                 "A ausência de dados não é preenchida com estimativas.",
                 "Consumidores não são somados entre supermercados para evitar dupla contagem; a cobertura só é informada quando o recorte tem contagem própria.",
                 "Relatório é um artefato analítico interno; exportação e compartilhamento B2B exigem controles adicionais e aprovação de privacidade.",
@@ -213,7 +250,7 @@ async def manager_shopper_insights_report(
         body={
             "owner_user_id": actor_id,
             "report_id": report_id,
-            "report_version": "1.0",
+            "report_version": "2.0",
             "data_status": data_status,
             "period_start": period_start.isoformat(),
             "period_end": period_end.isoformat(),

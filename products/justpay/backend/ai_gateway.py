@@ -409,13 +409,13 @@ def _copilot_report_filters(message: str):
     if not any(word in normalized for word in ("relatório", "relatorio", "gráfico", "grafico", "shopper insights", "resumo de vendas", "desempenho comercial")):
         return None
     filters = {"period_days": 90}
-    period = re.search(r"(7|15|30|60|90|120|180|365)\s*dias?", normalized)
+    period = re.search(r"(\d{1,3})\s*dias?", normalized)
     if period:
-        filters["period_days"] = int(period.group(1))
+        filters["period_days"] = min(365, max(7, int(period.group(1))))
     state = re.search(r"\b(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\b", text, re.I)
     if state:
         filters["state"] = state.group(1).upper()
-    city = re.search(r"\b(?:cidade|em)\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ .'-]{1,70}?)(?=\s+(?:-\s*)?(?:SP|RJ|MG|PR|SC|RS|BA|GO|DF|ES|PE|CE|PA|AM|MT|MS|PB|RN|AL|SE|PI|MA|TO|RO|AC|AP|RR)\b|\s+(?:nos? últimos?|últimos?|ultimos?|por|durante|região|regiao|bandeira|supermercado)|[,;.]|$)", text, re.I)
+    city = re.search(r"\b(?:cidade(?:\s+de)?|em)\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ .'-]{1,70}?)(?=\s+(?:-\s*)?(?:SP|RJ|MG|PR|SC|RS|BA|GO|DF|ES|PE|CE|PA|AM|MT|MS|PB|RN|AL|SE|PI|MA|TO|RO|AC|AP|RR)\b|\s+(?:nos? últimos?|últimos?|ultimos?|por|durante|região|regiao|bandeira|supermercado)|[,;.]|$)", text, re.I)
     if city:
         filters["city"] = city.group(1).strip()
     region = re.search(r"\b(Norte|Nordeste|Centro-Oeste|Sudeste|Sul)\b", text, re.I)

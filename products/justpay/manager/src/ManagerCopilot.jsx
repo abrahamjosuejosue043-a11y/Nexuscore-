@@ -5,7 +5,8 @@ const API_BASE = (import.meta.env.VITE_MANAGER_API_URL || "https://justpay-ai-ap
 const suggestions = [
   "Faça um resumo da situação atual da plataforma.",
   "Quais indicadores reais estão disponíveis?",
-  "Quais são os próximos pontos críticos do projeto?"
+  "Quais são os próximos pontos críticos do projeto?",
+  "Gere um gráfico e relatório do supermercado X em Campinas SP nos últimos 30 dias."
 ];
 
 

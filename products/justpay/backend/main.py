@@ -874,3 +874,6 @@ app.include_router(commercial_comparisons_router)
 
 from commercial_indicators import router as commercial_indicators_router
 app.include_router(commercial_indicators_router)
+
+from commercial_history_series import router as commercial_history_series_router
+app.include_router(commercial_history_series_router)

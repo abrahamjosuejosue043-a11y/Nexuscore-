@@ -18,24 +18,24 @@ def _base_result():
         "stores": [
             {
                 "store_id": "store-1", "store_name": "Mercado Centro", "brand": "Rede A",
-                "state": "SP", "validated_purchase_events": 60,
+                "state": "SP", "distinct_users": 35, "validated_purchase_events": 60,
                 "aggregate_sales_total_brl": 6000.0,
             },
             {
                 "store_id": "store-2", "store_name": "Mercado Norte", "brand": "Rede A",
-                "state": "RJ", "validated_purchase_events": 40,
+                "state": "RJ", "distinct_users": 31, "validated_purchase_events": 40,
                 "aggregate_sales_total_brl": 5000.0,
             },
             {
                 "store_id": "store-3", "store_name": "Mercado Sul", "brand": "Rede B",
-                "state": "PR", "validated_purchase_events": 20,
+                "state": "PR", "distinct_users": 20, "validated_purchase_events": 20,
                 "aggregate_sales_total_brl": 1800.0,
             },
         ],
         "regions": [
-            {"state": "SP", "region": "Sudeste", "validated_purchase_events": 60, "stores_with_data": 1},
-            {"state": "RJ", "region": "Sudeste", "validated_purchase_events": 40, "stores_with_data": 1},
-            {"state": "PR", "region": "Sul", "validated_purchase_events": 20, "stores_with_data": 1},
+            {"state": "SP", "region": "Sudeste", "distinct_users": 35, "validated_purchase_events": 60, "stores_with_data": 1},
+            {"state": "RJ", "region": "Sudeste", "distinct_users": 31, "validated_purchase_events": 40, "stores_with_data": 1},
+            {"state": "PR", "region": "Sul", "distinct_users": 20, "validated_purchase_events": 20, "stores_with_data": 1},
         ],
         "products": [
             {"store_id": "store-1", "category": "Mercearia", "distinct_users": 35},
@@ -68,7 +68,7 @@ def test_store_comparison_returns_only_aggregated_store_metrics(monkeypatch):
     ))
 
     assert result["data_status"] == "available"
-    assert result["count"] == 3
+    assert result["count"] == 2
     assert result["comparisons"][0]["name"] == "Mercado Centro"
     assert result["comparisons"][0]["average_ticket_brl"] == 100.0
     assert "distinct_consumers" not in result["comparisons"][0]
@@ -83,7 +83,7 @@ def test_network_comparison_groups_stores_without_summing_unique_consumers(monke
         dimension="network", period_days=90, authorization="Bearer owner"
     ))
 
-    assert result["count"] == 2
+    assert result["count"] == 1
     rede_a = next(item for item in result["comparisons"] if item["name"] == "Rede A")
     assert rede_a["stores_count"] == 2
     assert rede_a["validated_purchase_events"] == 100
@@ -125,3 +125,32 @@ def test_comparison_returns_empty_without_real_consumer_data(monkeypatch):
     assert result["comparisons"] == []
     assert result["count"] == 0
     assert "compras reais" in result["message"]
+
+
+
+def test_store_and_region_rows_below_30_are_suppressed(monkeypatch):
+    _patch(monkeypatch, _base_result())
+
+    stores = asyncio.run(manager_commercial_comparisons(
+        dimension="store", period_days=90, authorization="Bearer owner"
+    ))
+    regions = asyncio.run(manager_commercial_comparisons(
+        dimension="region", period_days=90, authorization="Bearer owner"
+    ))
+
+    assert all(item["id"] != "store-3" for item in stores["comparisons"])
+    assert all(item["name"] != "Sul" for item in regions["comparisons"])
+
+
+def test_global_cohort_below_30_suppresses_all_comparisons(monkeypatch):
+    payload = _base_result()
+    payload["distinct_consumers"] = 29
+    _patch(monkeypatch, payload)
+
+    result = asyncio.run(manager_commercial_comparisons(
+        dimension="network", period_days=90, authorization="Bearer owner"
+    ))
+
+    assert result["data_status"] == "suppressed"
+    assert result["comparisons"] == []
+    assert result["count"] == 0

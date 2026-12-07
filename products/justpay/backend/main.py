@@ -167,6 +167,114 @@ async def manager_intelligence_geography(
     }
 
 
+@app.post("/api/manager/commercial-history/snapshots")
+async def manager_create_commercial_snapshot(
+    period_days: int = Query(default=90, ge=7, le=365),
+    authorization: str | None = Header(default=None),
+):
+    """Persist a privacy-safe aggregate snapshot for historical trend analysis."""
+    actor_id = await _verify_manager_owner(authorization)
+    period_end = datetime.now(timezone.utc)
+    period_start = period_end - timedelta(days=period_days)
+    result = await _admin_request(
+        "POST",
+        "/rest/v1/rpc/justpay_manager_commercial_intelligence",
+        body={
+            "p_minimum_users": 10,
+            "p_period_start": period_start.isoformat(),
+            "p_period_end": period_end.isoformat(),
+        },
+    )
+    if isinstance(result, list) and result:
+        result = result[0]
+    if not isinstance(result, dict):
+        raise HTTPException(status_code=502, detail="Resposta inválida ao gerar histórico comercial.")
+    status = result.get("data_status", "empty")
+    if status not in {"available", "suppressed", "empty"}:
+        status = "empty"
+    payload = {
+        "period_start": result.get("period_start", period_start.isoformat()),
+        "period_end": result.get("period_end", period_end.isoformat()),
+        "stores": result.get("stores", []) if isinstance(result.get("stores"), list) else [],
+        "regions": result.get("regions", []) if isinstance(result.get("regions"), list) else [],
+        "products": result.get("products", []) if isinstance(result.get("products"), list) else [],
+        "distinct_consumers": result.get("distinct_consumers"),
+        "events_analyzed": result.get("events_analyzed"),
+        "minimum_distinct_users": 10,
+        "data_status": status,
+        "message": result.get("message", "Indicadores agregados do período."),
+    }
+    rows = await _admin_request(
+        "POST",
+        "/rest/v1/manager_commercial_history",
+        body={
+            "period_start": payload["period_start"],
+            "period_end": payload["period_end"],
+            "minimum_distinct_users": 10,
+            "data_status": status,
+            "indicators": payload,
+            "created_by": actor_id,
+        },
+    )
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=502, detail="O snapshot histórico não foi confirmado no banco.")
+    row = rows[0]
+    return {
+        "status": "saved",
+        "snapshot": {
+            "id": row.get("id"),
+            "period_start": row.get("period_start"),
+            "period_end": row.get("period_end"),
+            "captured_at": row.get("captured_at"),
+            "data_status": row.get("data_status"),
+            "minimum_distinct_users": row.get("minimum_distinct_users"),
+        },
+    }
+
+
+@app.get("/api/manager/commercial-history")
+async def manager_list_commercial_history(
+    limit: int = Query(default=30, ge=1, le=100),
+    authorization: str | None = Header(default=None),
+):
+    """List snapshot metadata only; detailed aggregate payloads are fetched separately."""
+    await _verify_manager_owner(authorization)
+    rows = await _admin_request(
+        "GET",
+        "/rest/v1/manager_commercial_history",
+        params={
+            "select": "id,period_start,period_end,captured_at,minimum_distinct_users,data_status",
+            "order": "captured_at.desc",
+            "limit": str(limit),
+        },
+    )
+    return {"snapshots": rows if isinstance(rows, list) else [], "count": len(rows) if isinstance(rows, list) else 0}
+
+
+@app.get("/api/manager/commercial-history/{snapshot_id}")
+async def manager_get_commercial_snapshot(
+    snapshot_id: str,
+    authorization: str | None = Header(default=None),
+):
+    """Retrieve one previously captured aggregate snapshot."""
+    await _verify_manager_owner(authorization)
+    if not re.fullmatch(r"[0-9a-fA-F-]{36}", snapshot_id):
+        raise HTTPException(status_code=422, detail="Identificador de histórico inválido.")
+    rows = await _admin_request(
+        "GET",
+        "/rest/v1/manager_commercial_history",
+        params={
+            "select": "id,period_start,period_end,captured_at,minimum_distinct_users,data_status,indicators",
+            "id": f"eq.{snapshot_id}",
+            "limit": "1",
+        },
+    )
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=404, detail="Registro histórico não encontrado.")
+    row = rows[0]
+    return {"snapshot": row}
+
+
 @app.get("/api/manager/map/indicators")
 async def manager_map_indicators(
     period_days: int = Query(default=90, ge=7, le=365),

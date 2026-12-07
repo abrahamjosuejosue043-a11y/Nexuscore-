@@ -350,7 +350,17 @@ export default function SupermarketMap() {
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.detail || "Não foi possível registrar o histórico.");
-      setHistoryMessage("Apuração histórica registrada. Status dos dados: " + payload.snapshot.data_status + ".");
+      if (!payload.saved && payload.status === "waiting_for_consumer_data") {
+        setHistoryMessage("Estrutura pronta. Aguardando dados reais do JustPay.AI; nenhum registro fictício foi criado.");
+        setHistoryStatus("ready");
+        return;
+      }
+      if (!payload.saved && payload.status === "insufficient_anonymous_cohort") {
+        setHistoryMessage(payload.message || "A amostra ainda não atingiu o mínimo de consumidores; nada foi gravado.");
+        setHistoryStatus("ready");
+        return;
+      }
+      setHistoryMessage("Apuração histórica registrada com dados agregados validados.");
       await loadCommercialHistory();
     } catch (err) {
       setHistoryStatus("error");
@@ -497,7 +507,7 @@ export default function SupermarketMap() {
         </div>
         <div className="commercial-history-actions">
           <button type="button" className="secondary" onClick={loadCommercialHistory} disabled={historyStatus === "loading" || historyStatus === "saving"}>Consultar histórico</button>
-          <button type="button" className="primary" onClick={captureCommercialSnapshot} disabled={historyStatus === "loading" || historyStatus === "saving" || indicatorStatus !== "ready"}>{historyStatus === "saving" ? "Registrando…" : "Registrar apuração histórica"}</button>
+          <button type="button" className="primary" onClick={captureCommercialSnapshot} disabled={historyStatus === "loading" || historyStatus === "saving" || indicatorStatus !== "ready" || indicators.data_status !== "available"}>{historyStatus === "saving" ? "Registrando…" : "Registrar apuração histórica"}</button>
         </div>
         {historyMessage && <p className="map-message">{historyMessage}</p>}
         {historyStatus === "error" && <p className="map-message map-error">{historyMessage}</p>}

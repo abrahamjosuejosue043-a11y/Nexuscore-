@@ -62,6 +62,8 @@ export default function SupermarketMap() {
   const [indicatorStatus, setIndicatorStatus] = useState("loading");
   const [indicatorError, setIndicatorError] = useState("");
   const [mapUpdatedAt, setMapUpdatedAt] = useState(null);
+  const [mapTarget, setMapTarget] = useState(null);
+  const [mapSearchStatus, setMapSearchStatus] = useState("idle");
 
   useEffect(() => {
     let cancelled = false;
@@ -185,7 +187,7 @@ export default function SupermarketMap() {
     ? (cityCatalogStatus === "ready" ? cityCatalog : uniqueSorted((geography.cities || [])
       .filter((city) => city.state === stateFilter).map((city) => city.name)))
     : [];
-  const brands = geography.brands || [];
+  const brands = uniqueSorted([...(geography.brands || []), ...stores.map((store) => store.brand)]);
   const categories = uniqueSorted((indicators.products || []).map((product) => product.category));
   const filteredProducts = (indicators.products || []).filter((product) =>
     (!categoryFilter || clean(product.category) === categoryFilter)
@@ -217,9 +219,39 @@ export default function SupermarketMap() {
       && (!unitFilter || clean(store.name) === unitFilter);
   });
 
-  function applySearch() {
-    setAppliedSearch(search.trim());
+  async function applySearch() {
+    const term = search.trim();
+    setAppliedSearch(term);
     setSelected(null);
+    setMapSearchStatus("loading");
+    const stateName = states.find((state) => state.code === stateFilter)?.name || stateFilter;
+    const place = cityFilter
+      ? cityFilter + ", " + stateName + ", Brasil"
+      : stateFilter
+        ? stateName + ", Brasil"
+        : term;
+    if (!place) {
+      setMapTarget(null);
+      setMapSearchStatus("idle");
+      return;
+    }
+    try {
+      const url = "https://photon.komoot.io/api/?q=" + encodeURIComponent(place) + "&limit=1&lang=pt";
+      const response = await fetch(url, { headers: { Accept: "application/json" } });
+      if (!response.ok) throw new Error("Busca geográfica indisponível");
+      const payload = await response.json();
+      const coordinates = payload.features?.[0]?.geometry?.coordinates;
+      if (Array.isArray(coordinates) && coordinates.length === 2) {
+        setMapTarget({ center: coordinates, zoom: cityFilter ? 11 : 6, label: place });
+        setMapSearchStatus("ready");
+      } else {
+        setMapTarget(null);
+        setMapSearchStatus("not_found");
+      }
+    } catch {
+      setMapTarget(null);
+      setMapSearchStatus("error");
+    }
   }
 
   function resetFilters() {
@@ -231,6 +263,8 @@ export default function SupermarketMap() {
     setBrandFilter("");
     setUnitFilter("");
     setCategoryFilter("");
+    setMapTarget(null);
+    setMapSearchStatus("idle");
     setSelected(null);
   }
 
@@ -266,10 +300,12 @@ export default function SupermarketMap() {
       const fit = bounds.reduce((result, point) => result.extend(point),
         new maplibregl.LngLatBounds(bounds[0], bounds[0]));
       map.fitBounds(fit, { padding: 48, maxZoom: 12, duration: 700 });
+    } else if (mapTarget) {
+      map.flyTo({ center: mapTarget.center, zoom: mapTarget.zoom, essential: true });
     } else {
       map.flyTo({ center: [-51.9, -14.2], zoom: 4, essential: true });
     }
-  }, [visibleStores, appliedSearch]);
+  }, [visibleStores, appliedSearch, mapTarget]);
 
   return (
     <section className="map-section">
@@ -314,20 +350,23 @@ export default function SupermarketMap() {
           </select>
         </label>
         <label>Rede / bandeira
-          <select value={brandFilter} onChange={(event) => { setBrandFilter(event.target.value); setUnitFilter(""); }} disabled={!brands.length}>
+          <select value={brandFilter} onChange={(event) => { setBrandFilter(event.target.value); setUnitFilter(""); }}>
             <option value="">Todas as redes</option>
+            {brands.length === 0 && <option value="" disabled>Sem redes cadastradas</option>}
             {brands.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
         <label>Unidade
-          <select value={unitFilter} onChange={(event) => setUnitFilter(event.target.value)} disabled={!units.length}>
+          <select value={unitFilter} onChange={(event) => setUnitFilter(event.target.value)}>
             <option value="">Todas as unidades</option>
+            {units.length === 0 && <option value="" disabled>Sem unidades cadastradas</option>}
             {units.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
         <label>Categoria de produto
-          <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} disabled={!categories.length}>
+          <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
             <option value="">Todas as categorias</option>
+            {categories.length === 0 && <option value="" disabled>Sem categorias disponíveis</option>}
             {categories.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
@@ -335,6 +374,10 @@ export default function SupermarketMap() {
       </div>
       {cityCatalogStatus === "error" && stateFilter && <p className="map-message">Não foi possível carregar a lista oficial de municípios. Tente selecionar o estado novamente.</p>}
       <p className="map-filter-count">{visibleStores.length} unidade(s) correspondem aos filtros{appliedSearch ? ` · busca aplicada: “${appliedSearch}”` : ""}</p>
+      {mapSearchStatus === "loading" && <p className="map-message">Localizando a cidade ou região no mapa…</p>}
+      {mapSearchStatus === "ready" && mapTarget && <p className="map-message">Mapa centralizado em {mapTarget.label}. Marcadores aparecem somente para supermercados verificados.</p>}
+      {mapSearchStatus === "not_found" && <p className="map-message">Não foi possível localizar esse termo no mapa. Confira a cidade ou o estado informado.</p>}
+      {mapSearchStatus === "error" && <p className="map-message">O serviço de localização geográfica está temporariamente indisponível. Tente novamente.</p>}
       <div className="regional-overview" aria-label="Cobertura regional de supermercados verificados">
         <div className="regional-overview-heading"><strong>Estrutura regional do Brasil</strong><span>{geography.verified_store_count || 0} unidades verificadas</span></div>
         <div className="regional-overview-grid">

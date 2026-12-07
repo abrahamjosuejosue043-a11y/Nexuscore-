@@ -186,3 +186,48 @@ def test_report_detail_rejects_non_uuid_report_id(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         asyncio.run(manager_shopper_insights_report_detail("not-a-uuid", "Bearer owner"))
     assert exc.value.status_code == 422
+
+
+def test_report_pdf_export_requires_owner_and_returns_pdf(monkeypatch):
+    from shopper_insights_reports import manager_shopper_insights_report_pdf
+
+    async def verify_owner(_authorization):
+        return "00000000-0000-0000-0000-000000000001"
+
+    async def admin(method, path, *, params=None, body=None):
+        assert method == "GET"
+        assert path == "/rest/v1/manager_commercial_reports"
+        assert params["owner_user_id"] == "eq.00000000-0000-0000-0000-000000000001"
+        return [{
+            "report_payload": {
+                "report_metadata": {
+                    "report_id": "00000000-0000-0000-0000-000000000002",
+                    "report_version": "1.0", "period": "2026-11-01_to_2026-11-30",
+                    "data_status": "empty", "minimum_distinct_users": 30,
+                },
+                "executive_kpis": {
+                    "average_ticket_brl": None, "validated_purchase_events": None,
+                    "aggregate_sales_total_brl": None, "stores_included": None,
+                    "distinct_consumers": None,
+                },
+                "product_performance": [],
+                "module_status": {"basket_affinity": "not_supported"},
+                "methodology": {"minimum_distinct_consumers": 30, "limitations": ["Sem dados reais."]},
+                "message": "Sem dados.",
+            }
+        }]
+
+    async def audit(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(main, "_verify_manager_owner", verify_owner)
+    monkeypatch.setattr(main, "_admin_request", admin)
+    monkeypatch.setattr(main, "_write_manager_audit", audit)
+
+    response = asyncio.run(manager_shopper_insights_report_pdf(
+        "00000000-0000-0000-0000-000000000002", "Bearer owner"
+    ))
+
+    assert response.media_type == "application/pdf"
+    assert response.body.startswith(b"%PDF")
+    assert b"Shopper Insights" in response.body

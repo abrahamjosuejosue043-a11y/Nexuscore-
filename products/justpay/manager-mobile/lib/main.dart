@@ -219,6 +219,7 @@ class _ManagerAccessPageState extends State<_ManagerAccessPage> {
           const Text('Módulos administrativos', style: TextStyle(fontSize: 19, color: _navy, fontWeight: FontWeight.w800)),
           const SizedBox(height: 12),
           _ModuleTile(Icons.hub_outlined, 'Central de dados', 'Usuários, compras recebidas, validação e inteligência comercial.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _DataIntelligencePage()))),
+          if (role == 'owner') _ModuleTile(Icons.fact_check_outlined, 'Fila de validação', 'Revisar compras recebidas antes de incluí-las na inteligência comercial.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _PurchaseReviewPage()))),
           _ModuleTile(Icons.people_alt_outlined, 'Usuários', 'Contas consumidoras após o lançamento.', onTap: () => _openModule(context, 'Usuários', Icons.people_alt_outlined)),
           _ModuleTile(Icons.price_check_rounded, 'Catálogo e preços', 'Produtos, lojas e observações de preços.', onTap: () => _openModule(context, 'Catálogo e preços', Icons.price_check_rounded)),
           if (role == 'owner') _ModuleTile(Icons.store_mall_directory_outlined, 'Supermercados e cobertura', 'Cadastro, localização e verificação das lojas participantes.', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _StoresPage()))),
@@ -377,6 +378,164 @@ class _MetricsPageState extends State<_MetricsPage> {
   );
 }
 
+
+
+class _PurchaseReviewPage extends StatefulWidget {
+  const _PurchaseReviewPage({super.key});
+  @override
+  State<_PurchaseReviewPage> createState() => _PurchaseReviewPageState();
+}
+
+class _PurchaseReviewPageState extends State<_PurchaseReviewPage> {
+  late Future<List<dynamic>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  Future<List<dynamic>> _load() async {
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) throw Exception('Sua sessão expirou. Entre novamente.');
+    final response = await http.get(
+      Uri.parse('$_apiBaseUrl/api/manager/purchases/review-queue'),
+      headers: {'Authorization': 'Bearer ${session.accessToken}'},
+    ).timeout(const Duration(seconds: 20));
+    final data = jsonDecode(response.body);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final detail = data is Map ? (data['detail'] ?? 'Não foi possível carregar a fila.') : 'Não foi possível carregar a fila.';
+      throw Exception(detail.toString());
+    }
+    if (data is! Map || data['events'] is! List) throw Exception('Resposta inválida da fila de validação.');
+    return data['events'] as List<dynamic>;
+  }
+
+  Future<void> _review(String eventId, String status) async {
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) return;
+    try {
+      final response = await http.patch(
+        Uri.parse('$_apiBaseUrl/api/manager/purchases/$eventId/review'),
+        headers: {
+          'Authorization': 'Bearer ${session.accessToken}',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'validation_status': status,
+          'review_note': status == 'validated' ? 'Validado pelo Manager.' : 'Rejeitado pelo Manager.',
+        }),
+      ).timeout(const Duration(seconds: 20));
+      final data = jsonDecode(response.body);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final detail = data is Map ? (data['detail'] ?? 'Não foi possível atualizar a compra.') : 'Não foi possível atualizar a compra.';
+        throw Exception(detail.toString());
+      }
+      if (!mounted) return;
+      setState(() => _future = _load());
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(status == 'validated' ? 'Compra validada.' : 'Compra rejeitada.'),
+      ));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+    }
+  }
+
+  String _money(dynamic value) {
+    final number = double.tryParse((value ?? 0).toString()) ?? 0;
+    return 'R\$ ${number.toStringAsFixed(2)}';
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Fila de validação', style: TextStyle(fontWeight: FontWeight.w800)),
+      actions: [IconButton(tooltip: 'Atualizar', onPressed: () => setState(() => _future = _load()), icon: const Icon(Icons.refresh_rounded))],
+    ),
+    body: FutureBuilder<List<dynamic>>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+        if (snapshot.hasError) return Center(child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.cloud_off_rounded, size: 42, color: _blue),
+            const SizedBox(height: 12),
+            const Text('Não foi possível carregar as compras.', style: TextStyle(fontWeight: FontWeight.w800, color: _navy)),
+            const SizedBox(height: 8),
+            Text(snapshot.error.toString(), textAlign: TextAlign.center),
+            const SizedBox(height: 14),
+            FilledButton(onPressed: () => setState(() => _future = _load()), child: const Text('Tentar novamente')),
+          ]),
+        ));
+        final events = snapshot.data ?? [];
+        if (events.isEmpty) return const Center(child: Padding(
+          padding: EdgeInsets.all(28),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.inbox_outlined, size: 48, color: _blue),
+            SizedBox(height: 12),
+            Text('Fila vazia', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: _navy)),
+            SizedBox(height: 6),
+            Text('Quando o JustPay AI enviar compras, os registros pendentes aparecerão aqui para revisão.', textAlign: TextAlign.center),
+          ]),
+        ));
+        return ListView(padding: const EdgeInsets.all(14), children: [
+          Text('${events.length} compras aguardando análise', style: const TextStyle(color: Colors.black54)),
+          const SizedBox(height: 8),
+          ...events.map((raw) {
+            final event = Map<String, dynamic>.from(raw as Map);
+            final store = Map<String, dynamic>.from((event['store'] as Map?) ?? const {});
+            final items = (event['items'] as List?) ?? const [];
+            final eventId = (event['event_id'] ?? '').toString();
+            final itemWidgets = items.map((rawItem) {
+              final item = Map<String, dynamic>.from(rawItem as Map);
+              return Padding(
+                padding: const EdgeInsets.only(top: 7),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: Text('${item['product_name'] ?? 'Produto'} · ${item['quantity'] ?? 1} ${item['unit'] ?? 'un'}', style: const TextStyle(fontSize: 13))),
+                  Text(_money(item['line_total']), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                ]),
+              );
+            }).toList();
+            return Card(
+              elevation: 0,
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Padding(
+                padding: const EdgeInsets.all(15),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text((store['name'] ?? 'Supermercado não identificado').toString(), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _navy)),
+                  Text('${store['city'] ?? ''} · ${store['state'] ?? ''}', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                  const SizedBox(height: 7),
+                  Text('Origem: ${event['source'] ?? 'não informada'} · ${event['occurred_at'] ?? 'data não informada'}', style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                  const Divider(height: 18),
+                  ...itemWidgets,
+                  const Divider(height: 18),
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    const Text('Total informado', style: TextStyle(fontWeight: FontWeight.w700)),
+                    Text(_money(event['total_amount']), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: _blue)),
+                  ]),
+                  const SizedBox(height: 12),
+                  Row(children: [
+                    Expanded(child: OutlinedButton(
+                      onPressed: eventId.isEmpty ? null : () => _review(eventId, 'rejected'),
+                      child: const Text('Rejeitar'),
+                    )),
+                    const SizedBox(width: 10),
+                    Expanded(child: FilledButton(
+                      onPressed: eventId.isEmpty ? null : () => _review(eventId, 'validated'),
+                      child: const Text('Validar compra'),
+                    )),
+                  ]),
+                ]),
+              ),
+            );
+          }),
+        ]);
+      },
+    ),
+  );
+}
 
 class _DataIntelligencePage extends StatefulWidget {
   const _DataIntelligencePage({super.key});

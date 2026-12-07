@@ -32,69 +32,109 @@ O catálogo geográfico contempla os 27 estados e municípios via IBGE. A busca 
 O mapa deve centralizar a geografia selecionada mesmo sem lojas cadastradas. Marcadores devem representar apenas supermercados reais verificados.
 
 ## 5. Implementação da Fase 4.3
-### Banco de dados
-Tabela `public.manager_commercial_history`, criada pela migration `phase_4_3_commercial_history`, com:
-- identificador UUID;
-- início e fim do período;
-- instante da captura;
-- mínimo de consumidores distintos;
-- estado do dado (`available`, `suppressed`, `empty`);
-- indicadores agregados em JSONB;
-- usuário criador associado a `auth.users`.
 
-Há validação de período, objeto JSON, limite mínimo de coorte e índices temporais. RLS está habilitado; acesso direto de `anon` e `authenticated` foi revogado; o backend usa credenciais administrativas somente no servidor.
+### Banco de dados
+Tabela `public.manager_commercial_history`, criada pela migration `phase_4_3_commercial_history`, com identificador UUID, período, instante de captura, coorte mínima, estado do dado, indicadores agregados JSONB e usuário criador.
+
+Migration adicional aplicada e registrada:
+- `20261207192656_phase_4_3_minimum_30_user_cohort`
+
+Validação direta no banco em 7/12/2026:
+- Constraint `manager_commercial_history_minimum_distinct_users_check`: `minimum_distinct_users >= 30`.
+- RLS habilitado na tabela.
+- Acesso de `anon` e `authenticated` à tabela não concedido; backend utiliza credenciais administrativas apenas no servidor.
+- RPC `justpay_manager_commercial_intelligence`: mínimo efetivo de 30 usuários e execução concedida somente a `service_role`; `anon` e `authenticated` não podem executar a função.
+- Migration de coorte 30 aparece no histórico de migrations do Supabase.
 
 ### API
 - `POST /api/manager/commercial-history/snapshots?period_days=90` — período permitido de 7 a 365 dias.
 - `GET /api/manager/commercial-history?limit=30` — lista de históricos.
 - `GET /api/manager/commercial-history/{snapshot_id}` — detalhe do histórico.
+- `GET /api/manager/map/indicators` — indicadores agregados com verificação adicional da coorte no backend.
 
-As rotas são protegidas por verificação de proprietário do Manager e usam a função administrativa do backend.
+A API rebaixa para `suppressed` qualquer resposta marcada como `available` que não comprove pelo menos 30 consumidores distintos. Nesse caso, não retorna lojas, regiões, produtos, quantidade de consumidores nem eventos analisados e não grava snapshot.
 
 ### Interface
-O portal possui ações para registrar uma apuração histórica e consultar apurações anteriores, mostrando período, datas e estado.
+O portal apresenta o limite mínimo de 30 usuários e as ações para registrar/consultar históricos. O código do portal foi publicado junto ao commit mais recente.
 
 ### Proteção contra dados fictícios
-Somente indicadores com estado `available` podem gerar snapshot. Estado `empty` retorna espera por dados reais do JustPay.AI; estado `suppressed` retorna insuficiência de coorte. O portal desabilita o registro quando não há indicadores disponíveis. Não criar snapshots vazios como se fossem históricos válidos.
+Somente indicadores com estado `available` e coorte de pelo menos 30 consumidores podem gerar snapshot. Estado `empty` retorna espera por dados reais; estado `suppressed` retorna insuficiência de coorte. Não criar snapshots vazios como se fossem históricos válidos.
 
-## 6. Últimas alterações publicadas
-- Backend commit `076b92c0b676ff11d0edbd34149885af1eb0eae4` — impede snapshots vazios ou suprimidos.
-- Frontend commit `31f804b00959292a678a2e6d180506babd320dae` — aguarda dados reais antes de registrar histórico.
+## 6. Commits e publicação
+
+Commits relevantes:
+- `076b92c0b676ff11d0edbd34149885af1eb0eae4` — impede snapshots vazios ou suprimidos.
+- `bec65bcd2fe8870ae7ec2546dcb027ebbb5bf16f` — visualização detalhada dos snapshots e testes relacionados.
+- `37b4e051a56380950427620a41ee9a4039eb208e` — valida coorte mínima de 30 usuários antes de expor indicadores.
+- `399993c32128884708a3e5b25f445afb534f45e9` — adiciona testes para limites de supressão de coorte.
 
 **Render verificado em 7/12/2026:**
-- Backend `srv-dc96j58m7kps73fhi180`: deploy `dep-dcbg6pmc6qcc73c6qjlg`, status `live`.
-- Portal `srv-dcb1ik68bjmc73br8rfg`: deploy `dep-dcbg6s7n46os73f01f8g`, status `live`.
+- Backend `srv-dc96j58m7kps73fhi180`: deploy do commit `399993c`, ID `dep-dcbghtuc6qcc73c7gnp0`, status `live`; build e deploy concluídos com sucesso.
+- Portal `srv-dcb1ik68bjmc73br8rfg`: deploy do commit `399993c`, ID `dep-dcbghtuc6qcc73c7gnug`, status `live`.
 
 Deploy live confirma publicação, não substitui teste funcional autenticado de ponta a ponta.
 
-## 7. Estado atual dos dados
-A última verificação de contexto do projeto indicava ausência de usuários consumidores ativos do JustPay.AI, consentimentos reais, compras registradas e supermercados ativos verificados com coordenadas. Portanto, indicadores comerciais reais ainda não podem ser apresentados. Confirmar esses números diretamente no banco antes de qualquer relatório operacional.
+## 7. Testes automatizados — situação pendente
+GitHub Actions:
+- Workflow **JustPay backend validation**, run `47900734347`, commit `399993c`: permanece `queued`, sem jobs criados. Não há resultado de testes.
+- Workflow **JustPay Manager Web build**, run `47901056940`, mesmo commit: terminou com `startup_failure`, também sem jobs criados. Isso não demonstra falha de compilação do código.
+- Um build anterior do portal, commit `8a84d5f053d52236961e03157efd141c24575380`, terminou com sucesso.
+- Tentativa de repetir o workflow do portal foi recusada pela API do GitHub (`403 workflow run cannot be retried`). A conexão GitHub disponível nesta sessão permite leitura e alguns tipos de escrita, mas não oferece ação de dispatch manual de workflow.
 
-## 8. LGPD e integridade
-- Coleta voluntária e consentimento específico por finalidade.
-- Permitir revogação do consentimento.
-- Separar análises agregadas de dados detalhados.
-- Não expor recibos nem históricos individuais identificáveis.
-- Aplicar controles anti-reidentificação; coorte mínima de 10 não garante anonimização isoladamente.
-- Não coletar trajetos de localização para inteligência comercial.
-- Usar localização somente durante o uso do aplicativo.
-- Não inferir estabelecimento pela proximidade; associar compra a `store_id` somente quando a loja verificada for selecionada pelo consumidor.
-- Nunca expor `service_role` no frontend.
+**Conclusão:** os testes do commit `399993c` ainda não foram executados/confirmados. Não declarar a suíte aprovada até existir um resultado efetivo.
 
-## 9. Pendências para concluir 4.3
-1. Validar estrutura, RLS e contagens da tabela no Supabase.
-2. Testar os endpoints com sessão autorizada de proprietário do Manager.
-3. Testar explicitamente os estados `empty` e `suppressed`, confirmando que nenhum snapshot é criado.
-4. Testar o fluxo `available` com dados sintéticos apenas em ambiente de teste isolado, nunca em produção.
-5. Implementar/validar visualização de série histórica a partir dos snapshots armazenados.
-6. Avaliar captura periódica automática, que só deverá gravar quando houver indicadores reais disponíveis.
-7. Executar testes automatizados e de integração.
+## 8. Estado real dos dados — verificado no Supabase
+Consulta agregada direta em 7/12/2026:
+- Eventos de compra: **0**.
+- Compras validadas: **0**.
+- Consumidores distintos elegíveis para análise agregada: **0**.
+- Snapshots em `manager_commercial_history`: **0**.
 
-## 10. Infraestrutura de referência
+Esse estado é esperado enquanto não houver dados reais do JustPay.AI. Não preencher produção com dados fictícios. O motor deve retornar `empty` até haver dados válidos e consentidos.
+
+## 9. Revisão de segurança Supabase
+Advisors consultados em 7/12/2026:
+- RLS sem políticas na tabela de históricos: alerta informativo coerente com o modelo atual de acesso exclusivo via backend/service_role; manter assim enquanto não houver requisito de acesso direto do cliente.
+- `justpay_manager_is_owner()` é SECURITY DEFINER e executável por `authenticated`; a função retorna apenas um booleano para o usuário autenticado corrente e é usada para verificar associação de proprietário. Manter sob revisão; não remover o grant sem avaliar impacto no fluxo de autenticação do Manager.
+- Proteção contra senhas vazadas do Supabase Auth está desativada; recomendação de endurecimento para a configuração de autenticação.
+
+Não foi aplicada alteração automática de segurança nesta revisão, para evitar quebrar autenticação ou acesso administrativo.
+
+## 10. Requisitos Shopper Insights B2B recebidos
+A especificação futura do motor B2B contempla:
+- Demografia e frequência de compra agregadas.
+- Afinidade de cesta, regras de associação e Share of Wallet.
+- Elasticidade, efeito promocional e canibalização de marcas.
+- Jornada temporal, missão de compra e geografia agregada.
+- Churn e fidelidade com inferência somente agregada.
+- KPIs como Lift, Confidence, ATV, penetração e índice de migração.
+
+Diretrizes de arquitetura a preservar:
+- K-Anonymity mínimo de 30 consumidores distintos por grupo/segmento publicado, com supressão adicional quando houver risco de reidentificação.
+- EAN/GTIN como identificador de catálogo; dicionário de normalização para itens pesáveis sem EAN.
+- Chave de acesso NFC-e de 44 dígitos como identificador único de recibos, com deduplicação atômica.
+- Identificadores pessoais isolados do Data Warehouse; hash irreversível e atributos demográficos agrupados.
+- Share of Wallet só pode ser apresentado quando houver histórico multi-rede autorizado e cobertura suficiente.
+- Elasticidade não deve ser descrita como causal sem dados de preço, promoção, quantidade, disponibilidade e controles de sazonalidade.
+- Não armazenar endereço residencial exato nem trajetos; geografia apenas agregada e com base legal/finalidade adequada.
+- Não inferir migração individual para concorrente.
+- Distinguir `available`, `suppressed`, `empty`, `insufficient_coverage` e `not_supported` conforme maturidade de cada indicador.
+
+Esses módulos ainda não devem ser considerados implementados; esta seção registra requisitos de produto e arquitetura para as fases seguintes.
+
+## 11. Pendências para concluir 4.3
+1. Resolver a indisponibilidade de execução dos workflows do GitHub Actions e obter resultados efetivos de testes.
+2. Executar testes funcionais autenticados do Manager, especialmente criação/listagem/detalhe de snapshots e supressão de coortes abaixo de 30.
+3. Validar portal no navegador com filtros, mapa, estados vazios e histórico.
+4. Implementar/validar visualização de série histórica a partir dos snapshots armazenados.
+5. Avaliar captura periódica automática, que só deverá gravar quando houver indicadores reais disponíveis.
+6. Revalidar a segurança e a experiência administrativa após os testes.
+
+## 12. Infraestrutura de referência
 - Supabase project: `arqkeckbndgtjuzsdbyd`
 - Supabase URL: `https://arqkeckbndgtjuzsdbyd.supabase.co`
 - Backend: `https://justpay-ai-api-cs2f.onrender.com`
 - Portal: `https://justpay-manager-portal.onrender.com`
-- Arquivos principais: `products/justpay/backend/main.py`, `products/justpay/manager/src/SupermarketMap.jsx`, `products/justpay/manager/src/App.jsx`, `products/justpay/manager/src/styles.css`.
+- Arquivos principais: `products/justpay/backend/main.py`, `products/justpay/backend/test_ai_gateway.py`, `products/justpay/manager/src/SupermarketMap.jsx`, `products/justpay/manager/src/App.jsx`, `products/justpay/manager/src/styles.css`.
 
-**Ponto de retomada:** Fase 4.3/8 — validação funcional e construção da consulta/visualização histórica. Não avançar para 4.4 até validação e aceite de 4.3.
+**Ponto de retomada:** Fase 4.3/8 — concluir testes automatizados e funcionais, validar histórico no portal e fechar a documentação. Não avançar para 4.4 antes da validação e do aceite de 4.3.

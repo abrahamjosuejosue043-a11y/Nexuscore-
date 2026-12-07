@@ -8,6 +8,68 @@ const suggestions = [
   "Quais são os próximos pontos críticos do projeto?"
 ];
 
+
+function CopilotReport({ report }) {
+  const meta = report?.report_metadata || {};
+  const kpis = report?.executive_kpis || {};
+  const products = Array.isArray(report?.product_performance) ? report.product_performance.slice(0, 6) : [];
+  const money = (value) => typeof value === "number"
+    ? value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+    : "—";
+  const maxQuantity = Math.max(1, ...products.map((p) => Number(p.quantity_total) || 0));
+  async function download(kind) {
+    const { data } = await supabase.auth.getSession();
+    const token = data?.session?.access_token;
+    if (!token) return;
+    const url = `${API_BASE}/api/manager/reports/shopper-insights/${meta.report_id}/${kind === "pdf" ? "pdf" : "json"}`;
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) return;
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = `justpay-shopper-insights-${meta.report_id}.${kind}`;
+    anchor.click();
+    URL.revokeObjectURL(objectUrl);
+  }
+  return (
+    <div className="copilot-report-result">
+      <div className="copilot-report-heading">
+        <strong>Shopper Insights B2B · v{meta.report_version || "2.0"}</strong>
+        <span>{meta.period || "Período consultado"} · {meta.data_status || "sem dados"}</span>
+      </div>
+      <div className="copilot-report-kpis">
+        <div><small>Vendas agregadas</small><b>{money(kpis.aggregate_sales_total_brl)}</b></div>
+        <div><small>Ticket médio</small><b>{money(kpis.average_ticket_brl)}</b></div>
+        <div><small>Compras validadas</small><b>{kpis.validated_purchase_events ?? "—"}</b></div>
+        <div><small>Consumidores</small><b>{kpis.distinct_consumers ?? "—"}</b></div>
+      </div>
+      {products.length > 0 && (
+        <div className="copilot-report-products">
+          <strong>Produtos em destaque por volume</strong>
+          {products.map((product, index) => (
+            <div className="copilot-report-product" key={`${product.product}-${index}`}>
+              <span>{product.product || "Produto"}</span>
+              <div><i style={{ width: `${Math.max(2, (Number(product.quantity_total) || 0) / maxQuantity * 100)}%` }} /></div>
+              <b>{product.quantity_total ?? "—"}</b>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="copilot-report-modules">
+        {Object.entries(report?.module_status || {}).map(([name, status]) => (
+          <span key={name}>{name.replaceAll("_", " ")}: {status}</span>
+        ))}
+      </div>
+      <div className="copilot-report-actions">
+        <button type="button" onClick={() => download("pdf")}>Baixar PDF</button>
+        <button type="button" onClick={() => download("json")}>Exportar JSON</button>
+      </div>
+      <small>Somente dados agregados. Coortes abaixo do mínimo são suprimidas.</small>
+    </div>
+  );
+}
+
 export default function ManagerCopilot() {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
@@ -108,6 +170,7 @@ export default function ManagerCopilot() {
           <article className={`copilot-message copilot-message--${item.role}`} key={`${item.role}-${index}`}>
             <span>{item.role === "user" ? "Você" : "Copilot"}</span>
             <p>{item.content}</p>
+            {item.role === "assistant" && item.report && <CopilotReport report={item.report} />}
             {item.role === "assistant" && item.provider && (
               <small>{item.provider} · {Number.isFinite(item.latencyMs) ? `${item.latencyMs} ms` : "resposta concluída"} · {item.metricsCount ?? 0} indicadores consultados</small>
             )}

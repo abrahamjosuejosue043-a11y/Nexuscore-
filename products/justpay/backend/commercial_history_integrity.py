@@ -9,7 +9,7 @@ from fastapi import APIRouter, Header
 router = APIRouter()
 MINIMUM_COHORT = 30
 _ALLOWED_TOP = {"period_start", "period_end", "stores", "regions", "cities", "city_brands", "products", "distinct_consumers", "events_analyzed", "minimum_distinct_users", "data_status", "message"}
-_ALLOWED_GROUP = {"store_id", "store_name", "brand", "city", "state", "latitude", "longitude", "distinct_users", "validated_purchase_events", "aggregate_sales_total_brl", "last_purchase_at", "stores_with_data", "product_name", "category", "quantity_total", "average_unit_price_brl", "price_band_low_brl", "price_band_high_brl"}
+_ALLOWED_GROUP = {"store_id", "store_name", "brand", "city", "state", "region", "latitude", "longitude", "distinct_users", "validated_purchase_events", "aggregate_sales_total_brl", "last_purchase_at", "stores_with_data", "product_name", "category", "quantity_total", "average_unit_price_brl", "price_band_low_brl", "price_band_high_brl"}
 _FORBIDDEN_PARTS = ("user_id", "consumer_id", "email", "phone", "receipt_fingerprint", "receipt_image", "account_id", "household_id")
 
 def _parse_datetime(value):

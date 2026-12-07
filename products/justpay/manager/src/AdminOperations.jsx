@@ -12,6 +12,18 @@ export default function AdminOperations({ role }) {
   const [queue, setQueue] = useState([]);
   const [financeRows, setFinanceRows] = useState([]);
   const [auditRows, setAuditRows] = useState([]);
+  const [partners, setPartners] = useState([]);
+  const [catalogItems, setCatalogItems] = useState([]);
+  const [partnerName, setPartnerName] = useState("");
+  const [partnerContact, setPartnerContact] = useState("");
+  const [partnerEmail, setPartnerEmail] = useState("");
+  const [partnerCity, setPartnerCity] = useState("");
+  const [partnerState, setPartnerState] = useState("");
+  const [catalogName, setCatalogName] = useState("");
+  const [catalogSku, setCatalogSku] = useState("");
+  const [catalogCategory, setCatalogCategory] = useState("Geral");
+  const [catalogUnit, setCatalogUnit] = useState("un");
+  const [catalogPrice, setCatalogPrice] = useState("");
   const [financeType, setFinanceType] = useState("expense");
   const [financeCategory, setFinanceCategory] = useState("");
   const [financeDescription, setFinanceDescription] = useState("");
@@ -91,6 +103,30 @@ export default function AdminOperations({ role }) {
     finally { setLoading(false); }
   }, []);
 
+  const loadPartners = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const { data, error: queryError } = await supabase.from("manager_store_partners")
+        .select("id,name,contact_name,email,phone,city,state,status,created_at")
+        .order("created_at", { ascending: false }).limit(200);
+      if (queryError) throw queryError;
+      setPartners(data || []);
+    } catch (err) { setError(err.message || "Falha ao carregar parceiros."); }
+    finally { setLoading(false); }
+  }, []);
+
+  const loadCatalog = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const { data, error: queryError } = await supabase.from("manager_catalog_items")
+        .select("id,name,sku,category,unit,reference_price,status,created_at")
+        .order("created_at", { ascending: false }).limit(200);
+      if (queryError) throw queryError;
+      setCatalogItems(data || []);
+    } catch (err) { setError(err.message || "Falha ao carregar catálogo."); }
+    finally { setLoading(false); }
+  }, []);
+
   useEffect(() => {
     if (role !== "owner") return;
     if (tab === "overview") loadOverview();
@@ -98,7 +134,47 @@ export default function AdminOperations({ role }) {
     if (tab === "review") loadQueue();
     if (tab === "finance") loadFinance();
     if (tab === "audit") loadAudit();
-  }, [tab, role, loadOverview, loadMembers, loadQueue, loadFinance, loadAudit]);
+    if (tab === "partners") loadPartners();
+    if (tab === "catalog") loadCatalog();
+  }, [tab, role, loadOverview, loadMembers, loadQueue, loadFinance, loadAudit, loadPartners, loadCatalog]);
+
+  async function createPartner(event) {
+    event.preventDefault(); setBusyId("partner"); setError(""); setNotice("");
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const userId = sessionData?.session?.user?.id;
+      if (!userId) throw new Error("Sessão expirada.");
+      const { error: insertError } = await supabase.from("manager_store_partners").insert({
+        name: partnerName.trim(), contact_name: partnerContact.trim(), email: partnerEmail.trim(),
+        city: partnerCity.trim(), state: partnerState.trim().toUpperCase(), status: "prospect", created_by: userId,
+      });
+      if (insertError) throw insertError;
+      setNotice("Parceiro cadastrado como prospect.");
+      setPartnerName(""); setPartnerContact(""); setPartnerEmail(""); setPartnerCity(""); setPartnerState("");
+      await loadPartners();
+    } catch (err) { setError(err.message || "Não foi possível cadastrar o parceiro."); }
+    finally { setBusyId(""); }
+  }
+
+  async function createCatalogItem(event) {
+    event.preventDefault(); setBusyId("catalog"); setError(""); setNotice("");
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const userId = sessionData?.session?.user?.id;
+      if (!userId) throw new Error("Sessão expirada.");
+      const price = catalogPrice.trim() ? Number(catalogPrice) : null;
+      if (price !== null && (!Number.isFinite(price) || price < 0)) throw new Error("Preço de referência inválido.");
+      const { error: insertError } = await supabase.from("manager_catalog_items").insert({
+        name: catalogName.trim(), sku: catalogSku.trim() || null, category: catalogCategory.trim() || "Geral",
+        unit: catalogUnit.trim() || "un", reference_price: price, created_by: userId, status: "active",
+      });
+      if (insertError) throw insertError;
+      setNotice("Item cadastrado no catálogo.");
+      setCatalogName(""); setCatalogSku(""); setCatalogPrice("");
+      await loadCatalog();
+    } catch (err) { setError(err.message || "Não foi possível cadastrar o item."); }
+    finally { setBusyId(""); }
+  }
 
   async function createFinanceEntry(event) {
     event.preventDefault(); setBusyId("finance"); setError(""); setNotice("");
@@ -170,7 +246,7 @@ export default function AdminOperations({ role }) {
     return <section className="admin-operations"><h2>Operações administrativas</h2><p className="notice">Este conjunto de operações exige uma sessão de proprietário. Seu perfil atual não possui essa permissão.</p></section>;
   }
 
-  const tabs = [["overview", "Visão geral"], ["review", "Revisão de compras"], ["team", "Equipe e acessos"], ["finance", "Financeiro"], ["audit", "Auditoria"]];
+  const tabs = [["overview", "Visão geral"], ["review", "Revisão de compras"], ["team", "Equipe"], ["catalog", "Catálogo"], ["partners", "Parceiros"], ["finance", "Financeiro"], ["audit", "Auditoria"]];
   const cards = overview ? [
     ["Contas consumidoras", overview.consumer_accounts],
     ["Com consentimento analítico", overview.consenting_consumers],
@@ -186,7 +262,7 @@ export default function AdminOperations({ role }) {
     <section className="admin-operations">
       <div className="admin-operations-heading">
         <div><p className="eyebrow">GESTÃO OPERACIONAL</p><h2>Operações do Manager</h2><p className="muted">Dados reais do backend. Ações administrativas são autenticadas e auditadas.</p></div>
-        <button className="secondary" onClick={() => tab === "overview" ? loadOverview() : tab === "team" ? loadMembers() : tab === "review" ? loadQueue() : tab === "finance" ? loadFinance() : loadAudit()}>Atualizar</button>
+        <button className="secondary" onClick={() => tab === "overview" ? loadOverview() : tab === "team" ? loadMembers() : tab === "review" ? loadQueue() : tab === "finance" ? loadFinance() : tab === "audit" ? loadAudit() : tab === "partners" ? loadPartners() : loadCatalog()}>Atualizar</button>
       </div>
       <nav className="admin-tabs" aria-label="Módulos operacionais">
         {tabs.map(([id, label]) => <button key={id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setError(""); setNotice(""); }}>{label}</button>)}
@@ -226,6 +302,45 @@ export default function AdminOperations({ role }) {
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {tab === "catalog" && !loading && (
+        <div className="admin-list">
+          <div className="admin-list-heading"><h3>Catálogo de produtos</h3><span>{catalogItems.length} itens · limite 200</span></div>
+          <form className="admin-finance-form" onSubmit={createCatalogItem}>
+            <label>Produto<input required value={catalogName} onChange={(e) => setCatalogName(e.target.value)} maxLength={160} placeholder="Nome do produto" /></label>
+            <label>EAN/GTIN ou SKU<input value={catalogSku} onChange={(e) => setCatalogSku(e.target.value)} maxLength={100} placeholder="Código do produto" /></label>
+            <label>Categoria<input value={catalogCategory} onChange={(e) => setCatalogCategory(e.target.value)} maxLength={80} /></label>
+            <label>Unidade<input value={catalogUnit} onChange={(e) => setCatalogUnit(e.target.value)} maxLength={20} /></label>
+            <label>Preço de referência (R$)<input type="number" min="0" step="0.01" value={catalogPrice} onChange={(e) => setCatalogPrice(e.target.value)} /></label>
+            <button type="submit" disabled={busyId === "catalog"}>{busyId === "catalog" ? "Salvando..." : "Adicionar produto"}</button>
+          </form>
+          {!catalogItems.length && <p className="notice">Catálogo vazio. Cadastre produtos para iniciar a normalização e gestão interna.</p>}
+          {catalogItems.map((item) => <article className="admin-record" key={item.id}>
+            <div className="admin-record-main"><strong>{item.name}</strong><span>{item.category} · {item.sku || "Sem EAN/SKU"} · {item.unit}</span><small>{item.status === "active" ? "Ativo" : item.status}</small></div>
+            <strong className="admin-record-total">{item.reference_price == null ? "Sem preço" : money(item.reference_price)}</strong>
+          </article>)}
+          <p className="admin-footnote">O preço de referência é um dado interno de catálogo, não preço de prateleira observado. Observações reais de preço precisam manter loja, data, origem e validação.</p>
+        </div>
+      )}
+
+      {tab === "partners" && !loading && (
+        <div className="admin-list">
+          <div className="admin-list-heading"><h3>Parceiros comerciais</h3><span>{partners.length} cadastros · limite 200</span></div>
+          <form className="admin-finance-form" onSubmit={createPartner}>
+            <label>Empresa<input required value={partnerName} onChange={(e) => setPartnerName(e.target.value)} maxLength={160} placeholder="Nome da empresa ou rede" /></label>
+            <label>Contato<input value={partnerContact} onChange={(e) => setPartnerContact(e.target.value)} maxLength={120} placeholder="Responsável" /></label>
+            <label>E-mail<input type="email" value={partnerEmail} onChange={(e) => setPartnerEmail(e.target.value)} maxLength={254} placeholder="contato@empresa.com" /></label>
+            <label>Cidade<input value={partnerCity} onChange={(e) => setPartnerCity(e.target.value)} maxLength={100} /></label>
+            <label>UF<input value={partnerState} onChange={(e) => setPartnerState(e.target.value)} maxLength={2} placeholder="SP" /></label>
+            <button type="submit" disabled={busyId === "partner"}>{busyId === "partner" ? "Salvando..." : "Cadastrar prospect"}</button>
+          </form>
+          {!partners.length && <p className="notice">Nenhum parceiro cadastrado.</p>}
+          {partners.map((partner) => <article className="admin-record" key={partner.id}>
+            <div className="admin-record-main"><strong>{partner.name}</strong><span>{[partner.city, partner.state].filter(Boolean).join(" / ")} · {partner.status}</span><small>{partner.contact_name || "Contato não informado"} · {partner.email || "E-mail não informado"}</small></div>
+          </article>)}
+          <p className="admin-footnote">Cadastros iniciam como prospect. A ativação comercial e o compartilhamento de relatórios exigem contratos, finalidade definida e controles LGPD.</p>
         </div>
       )}
 

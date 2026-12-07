@@ -97,7 +97,7 @@ async def manager_shopper_insights_report(
     eligible_events = sum(int(row.get("validated_purchase_events") or 0) for row in stores)
     aggregate_sales = round(sum(float(row.get("aggregate_sales_total_brl") or 0) for row in stores), 2)
     distinct_consumers = None
-    if parsed_store_id and stores and not category:
+    if (parsed_store_id or store_name) and stores and not category:
         distinct_consumers = stores[0]["distinct_users"]
     elif city and not category:
         city_rows = result.get("city_brands" if brand else "cities")

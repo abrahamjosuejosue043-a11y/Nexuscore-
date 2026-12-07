@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from typing import Annotated
 
 from fastapi import APIRouter, Header, HTTPException, Query, Response
 
@@ -7,11 +8,11 @@ router = APIRouter()
 
 @router.get("/api/manager/comparisons")
 async def manager_commercial_comparisons(
-    dimension: str = Query(default="store", pattern="^(store|network|state|region)$"),
-    period_days: int = Query(default=90, ge=7, le=365),
-    category: str | None = Query(default=None, min_length=1, max_length=120),
-    state: str | None = Query(default=None, min_length=2, max_length=2),
-    region: str | None = Query(default=None, min_length=3, max_length=20),
+    dimension: Annotated[str, Query(pattern="^(store|network|state|region)$")] = "store",
+    period_days: Annotated[int, Query(ge=7, le=365)] = 90,
+    category: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
+    state: Annotated[str | None, Query(min_length=2, max_length=2)] = None,
+    region: Annotated[str | None, Query(min_length=3, max_length=20)] = None,
     authorization: str | None = Header(default=None),
     response: Response = None,
 ):

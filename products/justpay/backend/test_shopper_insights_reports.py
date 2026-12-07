@@ -14,8 +14,12 @@ def _patch(monkeypatch, payload):
         calls.append((method, path, body))
         return payload
 
+    async def audit(*_args, **_kwargs):
+        return None
+
     monkeypatch.setattr(main, "_verify_manager_owner", verify_owner)
     monkeypatch.setattr(main, "_admin_request", admin)
+    monkeypatch.setattr(main, "_write_manager_audit", audit)
     return calls
 
 

@@ -46,6 +46,7 @@ export default function SupermarketMap() {
   const [status, setStatus] = useState("loading");
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
   const [regionFilter, setRegionFilter] = useState("");
   const [stateFilter, setStateFilter] = useState("");
   const [geography, setGeography] = useState({ regions: [], states: [], cities: [], brands: [], verified_store_count: 0 });
@@ -205,7 +206,7 @@ export default function SupermarketMap() {
     .map((store) => store.name));
 
   const visibleStores = stores.filter((store) => {
-    const term = search.trim().toLocaleLowerCase("pt-BR");
+    const term = appliedSearch.trim().toLocaleLowerCase("pt-BR");
     const matchesSearch = !term || [store.name, store.brand, store.city, store.state, store.address]
       .some((value) => String(value || "").toLocaleLowerCase("pt-BR").includes(term));
     return matchesSearch
@@ -216,8 +217,14 @@ export default function SupermarketMap() {
       && (!unitFilter || clean(store.name) === unitFilter);
   });
 
+  function applySearch() {
+    setAppliedSearch(search.trim());
+    setSelected(null);
+  }
+
   function resetFilters() {
     setSearch("");
+    setAppliedSearch("");
     setRegionFilter("");
     setStateFilter("");
     setCityFilter("");
@@ -238,7 +245,10 @@ export default function SupermarketMap() {
       const lng = Number(store.longitude);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
       const markerElement = document.createElement("div");
-      markerElement.className = "store-marker";
+      const term = appliedSearch.trim().toLocaleLowerCase("pt-BR");
+      const matchesAppliedSearch = !!term && [store.name, store.brand, store.city, store.state, store.address]
+        .some((value) => String(value || "").toLocaleLowerCase("pt-BR").includes(term));
+      markerElement.className = matchesAppliedSearch ? "store-marker store-marker--match" : "store-marker";
       markerElement.setAttribute("role", "button");
       markerElement.setAttribute("aria-label", store.name || "Supermercado verificado");
       const popup = new maplibregl.Popup({ offset: 18 }).setDOMContent(markerPopup(store));
@@ -248,6 +258,7 @@ export default function SupermarketMap() {
         .addTo(map);
       markerElement.addEventListener("click", () => setSelected(store));
       markersLayer.current.push(marker);
+      if (matchesAppliedSearch && visibleStores.length === 1) popup.addTo(map);
       bounds.push([lng, lat]);
     });
     if (bounds.length === 1) map.flyTo({ center: bounds[0], zoom: 12, essential: true });
@@ -258,7 +269,7 @@ export default function SupermarketMap() {
     } else {
       map.flyTo({ center: [-51.9, -14.2], zoom: 4, essential: true });
     }
-  }, [visibleStores]);
+  }, [visibleStores, appliedSearch]);
 
   return (
     <section className="map-section">
@@ -268,7 +279,10 @@ export default function SupermarketMap() {
           <h2>Mapa de supermercados</h2>
           <p className="muted">Unidades ativas com cadastro e localização verificados.</p>
         </div>
-        <input className="map-search" aria-label="Buscar supermercado" placeholder="Buscar rede, cidade ou unidade" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <form className="map-search-form" role="search" onSubmit={(event) => { event.preventDefault(); applySearch(); }}>
+          <input className="map-search" aria-label="Buscar supermercado" placeholder="Buscar rede, cidade ou unidade" value={search} onChange={(event) => setSearch(event.target.value)} />
+          <button type="submit" className="primary map-search-button">Buscar</button>
+        </form>
       </div>
 
       <div className="map-period-filter">
@@ -320,7 +334,7 @@ export default function SupermarketMap() {
         <button type="button" className="secondary map-reset" onClick={resetFilters}>Limpar filtros</button>
       </div>
       {cityCatalogStatus === "error" && stateFilter && <p className="map-message">Não foi possível carregar a lista oficial de municípios. Tente selecionar o estado novamente.</p>}
-      <p className="map-filter-count">{visibleStores.length} unidade(s) correspondem aos filtros</p>
+      <p className="map-filter-count">{visibleStores.length} unidade(s) correspondem aos filtros{appliedSearch ? ` · busca aplicada: “${appliedSearch}”` : ""}</p>
       <div className="regional-overview" aria-label="Cobertura regional de supermercados verificados">
         <div className="regional-overview-heading"><strong>Estrutura regional do Brasil</strong><span>{geography.verified_store_count || 0} unidades verificadas</span></div>
         <div className="regional-overview-grid">

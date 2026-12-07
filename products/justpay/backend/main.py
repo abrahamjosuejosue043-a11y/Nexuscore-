@@ -57,6 +57,7 @@ async def ai_assistant(payload: AssistantRequest, authorization: str | None = He
 
 class ManagerCopilotRequest(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
+    conversation_id: str = Field(min_length=36, max_length=36)
 
 @app.get("/api/manager/metrics")
 async def manager_metrics(authorization: str | None = Header(default=None)):
@@ -68,8 +69,23 @@ async def manager_metrics(authorization: str | None = Header(default=None)):
 async def manager_copilot(payload: ManagerCopilotRequest, authorization: str | None = Header(default=None)):
     """Private administrative copilot; backend verifies owner membership."""
     from ai_gateway import manager_copilot_reply
-    return await manager_copilot_reply(message=payload.message, authorization=authorization)
+    return await manager_copilot_reply(message=payload.message, authorization=authorization, conversation_id=payload.conversation_id)
 
+
+
+@app.get("/api/manager/copilot/history")
+async def manager_copilot_history(conversation_id: str = Query(..., min_length=36, max_length=36), authorization: str | None = Header(default=None)):
+    """Retrieve the authenticated owner's persisted Copilot conversation."""
+    from ai_gateway import _verify_manager_owner, _copilot_db_request
+    user_id = await _verify_manager_owner(authorization)
+    if not re.fullmatch(r"[0-9a-fA-F-]{36}", conversation_id):
+        raise HTTPException(status_code=422, detail="Identificador de conversa inválido.")
+    rows = await _copilot_db_request("GET", params={
+        "select": "role,content,provider,model,created_at",
+        "owner_user_id": f"eq.{user_id}", "conversation_id": f"eq.{conversation_id}",
+        "order": "created_at.asc", "limit": "40"
+    })
+    return {"messages": rows, "count": len(rows)}
 
 @app.get("/api/manager/stores/map")
 async def manager_stores_map(authorization: str | None = Header(default=None), response: Response = None):

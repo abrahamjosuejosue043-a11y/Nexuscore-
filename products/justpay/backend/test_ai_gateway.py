@@ -268,3 +268,78 @@ def test_manager_regional_geography_returns_all_brazilian_states_and_only_verifi
     assert result["brands"] == ["Rede A", "Rede B"]
     assert calls[0][2]["active"] == "eq.true"
     assert calls[0][2]["verification_status"] == "eq.verified"
+
+
+def test_commercial_snapshot_does_not_persist_empty_or_suppressed_data(monkeypatch):
+    import asyncio
+    import main
+    import pytest
+
+    async def verify_owner(_authorization):
+        return "00000000-0000-0000-0000-000000000001"
+
+    for data_status, expected_status in [
+        ("empty", "waiting_for_consumer_data"),
+        ("suppressed", "insufficient_anonymous_cohort"),
+    ]:
+        calls = []
+
+        async def admin(method, path, *, params=None, body=None):
+            calls.append((method, path, body))
+            return {
+                "data_status": data_status,
+                "stores": [],
+                "regions": [],
+                "products": [],
+            }
+
+        monkeypatch.setattr(main, "_verify_manager_owner", verify_owner)
+        monkeypatch.setattr(main, "_admin_request", admin)
+        result = asyncio.run(main.manager_create_commercial_snapshot(90, "Bearer owner"))
+
+        assert result["status"] == expected_status
+        assert result["saved"] is False
+        assert len(calls) == 1
+        assert calls[0][1] == "/rest/v1/rpc/justpay_manager_commercial_intelligence"
+        assert all(call[1] != "/rest/v1/manager_commercial_history" for call in calls)
+
+
+def test_commercial_snapshot_persists_only_available_aggregates(monkeypatch):
+    import asyncio
+    import main
+
+    async def verify_owner(_authorization):
+        return "00000000-0000-0000-0000-000000000001"
+
+    calls = []
+
+    async def admin(method, path, *, params=None, body=None):
+        calls.append((method, path, body))
+        if path.endswith("/rpc/justpay_manager_commercial_intelligence"):
+            return {
+                "data_status": "available",
+                "stores": [{"store_id": "store-1"}],
+                "regions": [{"state": "SP"}],
+                "products": [{"product_name": "Arroz"}],
+                "distinct_consumers": 12,
+                "events_analyzed": 24,
+            }
+        return [{
+            "id": "00000000-0000-0000-0000-000000000099",
+            "period_start": "2026-09-08T00:00:00+00:00",
+            "period_end": "2026-12-07T00:00:00+00:00",
+            "captured_at": "2026-12-07T00:00:00+00:00",
+            "data_status": "available",
+            "minimum_distinct_users": 10,
+        }]
+
+    monkeypatch.setattr(main, "_verify_manager_owner", verify_owner)
+    monkeypatch.setattr(main, "_admin_request", admin)
+    result = asyncio.run(main.manager_create_commercial_snapshot(90, "Bearer owner"))
+
+    assert result["status"] == "saved"
+    assert result["snapshot"]["data_status"] == "available"
+    insert = [call for call in calls if call[1] == "/rest/v1/manager_commercial_history"]
+    assert len(insert) == 1
+    assert insert[0][2]["minimum_distinct_users"] == 10
+    assert insert[0][2]["indicators"]["distinct_consumers"] == 12

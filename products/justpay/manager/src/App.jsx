@@ -5,13 +5,10 @@ import ManagerCopilot from "./ManagerCopilot.jsx";
 import AdminOperations from "./AdminOperations.jsx";
 
 const modules = [
-  ["Visão geral", "Indicadores agregados da plataforma"],
-  ["Usuários", "Contas e estado de acesso, sem expor dados privados de compras"],
-  ["Catálogo e preços", "Qualidade, atualização e validação dos preços"],
-  ["Relatórios", "Estatísticas coletivas e relatórios comerciais"],
-  ["Financeiro", "Contribuições confirmadas, receitas e despesas"],
-  ["Equipe e permissões", "Acesso administrado pelo proprietário"],
-  ["Auditoria e segurança", "Histórico de ações administrativas"]
+  ["Catálogo e preços", "Cadastro, normalização EAN/GTIN, histórico e qualidade de preços"],
+  ["Relatórios Shopper Insights B2B", "Motor analítico, contrato JSON, metodologia e exportação PDF"],
+  ["Parceiros comerciais", "Cadastro, relacionamento, status e controles por parceiro"],
+  ["Configurações e integrações", "Ambientes, integrações, alertas e governança operacional"]
 ];
 
 export default function App() {
@@ -110,7 +107,7 @@ export default function App() {
       <SupermarketMap />
       <AdminOperations role={membership.role} />
       <details className="planned-modules">
-        <summary>Módulos da plataforma <span>Estrutura em implantação</span></summary>
+        <summary>Próximos módulos em desenvolvimento <span>Escopo ainda pendente</span></summary>
         <section className="module-grid">
           {modules.map(([title, description]) => (
             <article className="module-card" key={title}>

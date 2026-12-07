@@ -218,3 +218,27 @@ GitHub Actions ainda não apresentou execução efetiva dos testes para os commi
 **Implementação da API e interface: entregue. Testes automatizados e build: aprovados. Deploy do portal: live. Deploy do backend: build concluído e aplicação iniciada, aguardando confirmação final do rollout.**
 
 A Fase 4.4 ainda **não está encerrada**: falta confirmar o estado final do deploy do backend e realizar uma consulta autenticada ponta a ponta no portal. A ausência de compras reais continua sendo um estado vazio esperado; não bloqueia a arquitetura e não autoriza a geração de números fictícios.
+
+
+## 15. Validação complementar da Fase 4.4 — atualização 07/12/2026
+
+### Cobertura por cidade e rede/bandeira
+- O seletor da interface inclui supermercado, rede/bandeira, estado, cidade e região.
+- A rota de comparações aplica filtros compartilhados de estado, cidade, região e bandeira.
+- O backend calcula cidade a partir das coortes próprias do warehouse; não soma consumidores distintos de lojas, evitando dupla contagem.
+- Quando a dimensão cidade é combinada com bandeira, usa o conjunto agregado específico `city_brands`.
+- A migration `20261207204328_justpay_manager_city_comparisons.sql` foi aplicada no Supabase e adiciona os agregados de cidade e cidade/bandeira com supressão abaixo de 30 consumidores distintos.
+- A suíte `test_commercial_comparisons.py` contém testes de filtros cidade/bandeira, comparação de cidade e supressão de coorte inferior a 30.
+
+### CI e publicação verificados
+- GitHub Actions, run `47916413750`: job `backend-tests` concluído com sucesso; job `manager-web-build` concluído com sucesso.
+- Backend Render: deploy `dep-dcbhkl29kfcc73ag4ic0`, commit `219d361c802907fa9d1c1e9c82c93efaf8ec0622`, status `live`.
+- Portal Render: deploy `dep-dcbhp4brbkrc739dltc0`, commit `3ebf5306771f7530e02a73320d7d0f0057000d46`, status `live`.
+- Portal e backend permanecem vinculados à branch `feature/justpay-foundation`.
+
+### Critério ainda pendente para encerrar 4.4
+A implementação, os testes automatizados e os deploys estão aprovados. Ainda falta executar uma sessão autenticada real no Manager e confirmar a chamada ponta a ponta de `GET /api/manager/comparisons`, alternando as dimensões e filtros na interface. Os logs consultados nesta verificação não forneceram evidência suficiente de uma chamada autenticada recente; portanto, não declarar o E2E concluído.
+
+O estado dos dados de produção continua sem amostra real elegível. A interface deve apresentar estado vazio/insuficiência de cobertura até existirem compras validadas e consentidas; isso não é motivo para preencher o banco com dados sintéticos.
+
+**Status atualizado:** Fase 4.4 — implementação entregue, CI aprovado, backend e portal publicados; validação E2E autenticada pendente. Não iniciar a Fase 4.5 até concluir esse último critério.

@@ -24,6 +24,13 @@ export default function AdminOperations({ role }) {
   const [catalogCategory, setCatalogCategory] = useState("Geral");
   const [catalogUnit, setCatalogUnit] = useState("un");
   const [catalogPrice, setCatalogPrice] = useState("");
+  const [report, setReport] = useState(null);
+  const [reportPeriod, setReportPeriod] = useState("90");
+  const [reportState, setReportState] = useState("");
+  const [reportRegion, setReportRegion] = useState("");
+  const [reportCity, setReportCity] = useState("");
+  const [reportBrand, setReportBrand] = useState("");
+  const [reportCategory, setReportCategory] = useState("");
   const [financeType, setFinanceType] = useState("expense");
   const [financeCategory, setFinanceCategory] = useState("");
   const [financeDescription, setFinanceDescription] = useState("");
@@ -137,6 +144,33 @@ export default function AdminOperations({ role }) {
     if (tab === "partners") loadPartners();
     if (tab === "catalog") loadCatalog();
   }, [tab, role, loadOverview, loadMembers, loadQueue, loadFinance, loadAudit, loadPartners, loadCatalog]);
+
+  async function generateReport() {
+    setBusyId("report"); setError(""); setNotice("");
+    try {
+      const params = new URLSearchParams({ period_days: reportPeriod });
+      if (reportState.trim()) params.set("state", reportState.trim().toUpperCase());
+      if (reportRegion.trim()) params.set("region", reportRegion.trim());
+      if (reportCity.trim()) params.set("city", reportCity.trim());
+      if (reportBrand.trim()) params.set("brand", reportBrand.trim());
+      if (reportCategory.trim()) params.set("category", reportCategory.trim());
+      const result = await request(`/api/manager/reports/shopper-insights?${params.toString()}`);
+      setReport(result);
+      setNotice(result.message || "Relatório gerado.");
+    } catch (err) { setError(err.message || "Falha ao gerar relatório."); }
+    finally { setBusyId(""); }
+  }
+
+  function downloadReportJson() {
+    if (!report) return;
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `justpay-shopper-insights-${report.report_metadata?.report_id || "report"}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
 
   async function createPartner(event) {
     event.preventDefault(); setBusyId("partner"); setError(""); setNotice("");
@@ -255,7 +289,7 @@ export default function AdminOperations({ role }) {
     return <section className="admin-operations"><h2>Operações administrativas</h2><p className="notice">Este conjunto de operações exige uma sessão de proprietário. Seu perfil atual não possui essa permissão.</p></section>;
   }
 
-  const tabs = [["overview", "Visão geral"], ["review", "Revisão de compras"], ["team", "Equipe"], ["catalog", "Catálogo"], ["partners", "Parceiros"], ["finance", "Financeiro"], ["audit", "Auditoria"]];
+  const tabs = [["overview", "Visão geral"], ["review", "Revisão de compras"], ["team", "Equipe"], ["catalog", "Catálogo"], ["partners", "Parceiros"], ["reports", "Relatórios B2B"], ["finance", "Financeiro"], ["audit", "Auditoria"]];
   const cards = overview ? [
     ["Contas consumidoras", overview.consumer_accounts],
     ["Com consentimento analítico", overview.consenting_consumers],
@@ -271,7 +305,7 @@ export default function AdminOperations({ role }) {
     <section className="admin-operations">
       <div className="admin-operations-heading">
         <div><p className="eyebrow">GESTÃO OPERACIONAL</p><h2>Operações do Manager</h2><p className="muted">Dados reais do backend. Revisões e alterações administrativas críticas possuem autenticação e trilha de auditoria.</p></div>
-        <button className="secondary" onClick={() => tab === "overview" ? loadOverview() : tab === "team" ? loadMembers() : tab === "review" ? loadQueue() : tab === "finance" ? loadFinance() : tab === "audit" ? loadAudit() : tab === "partners" ? loadPartners() : loadCatalog()}>Atualizar</button>
+        <button className="secondary" onClick={() => tab === "overview" ? loadOverview() : tab === "team" ? loadMembers() : tab === "review" ? loadQueue() : tab === "finance" ? loadFinance() : tab === "audit" ? loadAudit() : tab === "partners" ? loadPartners() : tab === "catalog" ? loadCatalog() : tab === "reports" ? generateReport() : loadAudit()}>Atualizar</button>
       </div>
       <nav className="admin-tabs" aria-label="Módulos operacionais">
         {tabs.map(([id, label]) => <button key={id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setError(""); setNotice(""); }}>{label}</button>)}
@@ -311,6 +345,40 @@ export default function AdminOperations({ role }) {
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {tab === "reports" && !loading && (
+        <div className="admin-list">
+          <div className="admin-list-heading"><h3>Shopper Insights B2B</h3><span>Relatório analítico v1.0</span></div>
+          <div className="admin-finance-form">
+            <label>Período<select value={reportPeriod} onChange={(e) => setReportPeriod(e.target.value)}><option value="30">30 dias</option><option value="90">90 dias</option><option value="180">180 dias</option><option value="365">365 dias</option></select></label>
+            <label>UF<input value={reportState} onChange={(e) => setReportState(e.target.value)} maxLength={2} placeholder="SP" /></label>
+            <label>Região<input value={reportRegion} onChange={(e) => setReportRegion(e.target.value)} maxLength={20} placeholder="Sudeste" /></label>
+            <label>Cidade<input value={reportCity} onChange={(e) => setReportCity(e.target.value)} maxLength={120} placeholder="Campinas" /></label>
+            <label>Bandeira<input value={reportBrand} onChange={(e) => setReportBrand(e.target.value)} maxLength={120} placeholder="Rede" /></label>
+            <label>Categoria<input value={reportCategory} onChange={(e) => setReportCategory(e.target.value)} maxLength={120} placeholder="Mercearia" /></label>
+            <button type="button" disabled={busyId === "report"} onClick={generateReport}>{busyId === "report" ? "Gerando..." : "Gerar relatório"}</button>
+          </div>
+          {!report && <p className="notice">Selecione os filtros e gere uma apuração. O motor usa somente compras validadas, consentidas e grupos com pelo menos 30 consumidores distintos.</p>}
+          {report && <>
+            <div className="admin-report-summary">
+              <div><span>Status da apuração</span><strong>{report.report_metadata?.data_status || "—"}</strong></div>
+              <div><span>Compras incluídas</span><strong>{report.report_metadata?.sample_size_receipts == null ? "—" : number(report.report_metadata.sample_size_receipts)}</strong></div>
+              <div><span>Consumidores no recorte</span><strong>{report.report_metadata?.sample_size_consumers == null ? "—" : number(report.report_metadata.sample_size_consumers)}</strong></div>
+              <div><span>Supermercados incluídos</span><strong>{report.executive_kpis?.stores_included == null ? "—" : number(report.executive_kpis.stores_included)}</strong></div>
+              <div><span>Ticket médio</span><strong>{report.executive_kpis?.average_ticket_brl == null ? "—" : money(report.executive_kpis.average_ticket_brl)}</strong></div>
+              <div><span>Vendas agregadas incluídas</span><strong>{report.executive_kpis?.aggregate_sales_total_brl == null ? "—" : money(report.executive_kpis.aggregate_sales_total_brl)}</strong></div>
+            </div>
+            <p className="admin-footnote">{report.message} Período: {report.report_metadata?.period}. Amostra mínima: {report.report_metadata?.minimum_distinct_users} consumidores.</p>
+            <div className="admin-list-heading"><h4>Desempenho de produtos</h4><button className="secondary" onClick={downloadReportJson}>Exportar JSON</button></div>
+            {!report.product_performance?.length && <p className="notice">Sem dados de produtos elegíveis neste recorte.</p>}
+            {(report.product_performance || []).map((item, index) => <article className="admin-record" key={index}>
+              <div className="admin-record-main"><strong>{item.product}</strong><span>{item.category} · {item.store}</span><small>{number(item.distinct_consumers)} consumidores elegíveis · quantidade {item.quantity_total}</small></div>
+              <strong className="admin-record-total">{item.average_unit_price_brl == null ? "—" : money(item.average_unit_price_brl)}</strong>
+            </article>)}
+            <p className="admin-footnote">Afinidade de cesta, Share of Wallet, elasticidade, canibalização, mapa temporal, churn e migração permanecem explicitamente indisponíveis nesta versão do motor. Não são estimados nem simulados.</p>
+          </>}
         </div>
       )}
 

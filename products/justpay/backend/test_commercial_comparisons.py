@@ -105,7 +105,7 @@ def test_region_comparison_groups_state_rows_and_respects_category_coverage(monk
     category_result = asyncio.run(main.manager_commercial_comparisons(
         dimension="region", period_days=90, category="Mercearia", authorization="Bearer owner"
     ))
-    assert category_result["data_status"] == "insufficient_coverage"
+    assert category_result["data_status"] == "not_supported"
     assert category_result["comparisons"] == []
 
 

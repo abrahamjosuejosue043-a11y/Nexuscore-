@@ -520,9 +520,9 @@ export default function SupermarketMap() {
         <label>Rede / bandeira
           <select value={brandFilter} onChange={(event) => { setBrandFilter(event.target.value); setUnitFilter(""); }}>
             <option value="">Todas as redes</option>
-            {brands.length === 0 && <option value="" disabled>Sem redes cadastradas</option>}
             {brands.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
+          {!brands.length && <small className="filter-hint">Disponível após o cadastro e a verificação das redes.</small>}
         </label>
         <label>Unidade
           <select value={unitFilter} onChange={(event) => setUnitFilter(event.target.value)}>
@@ -641,36 +641,17 @@ export default function SupermarketMap() {
               <option value="region">Região</option>
             </select>
           </label>
-          <label>Região
-            <select value={regionFilter} onChange={(event) => { setRegionFilter(event.target.value); setStateFilter(""); setCityFilter(""); setUnitFilter(""); }}>
-              <option value="">Brasil inteiro</option>
-              {(geography.regions?.length ? geography.regions : BRAZIL_REGIONS).map((region) => <option key={region.name} value={region.name}>{region.name}</option>)}
-            </select>
-          </label>
-          <label>Estado
-            <select value={stateFilter} onChange={(event) => { setStateFilter(event.target.value); setCityFilter(""); setUnitFilter(""); }}>
-              <option value="">Todos os estados</option>
-              {states.filter((state) => !regionFilter || state.region === regionFilter).map((state) => <option key={state.code} value={state.code}>{state.name} ({state.code})</option>)}
-            </select>
-          </label>
-          <label>Cidade
-            <select value={cityFilter} onChange={(event) => setCityFilter(event.target.value)} disabled={!stateFilter || cityCatalogStatus === "loading" || !cities.length}>
-              <option value="">{!stateFilter ? "Selecione um estado" : cityCatalogStatus === "loading" ? "Carregando municípios…" : "Todas as cidades"}</option>
-              {cities.map((city) => <option key={city.id || city.name} value={city.name}>{city.name}</option>)}
-            </select>
-          </label>
-          <label>Rede / bandeira
-            <select value={brandFilter} onChange={(event) => setBrandFilter(event.target.value)}>
-              <option value="">Todas as redes</option>
-              {brands.map((value) => <option key={value} value={value}>{value}</option>)}
-            </select>
-          </label>
-          <label>Categoria
-            <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} disabled={comparisonDimension !== "store"}>
-              <option value="">Todas as categorias</option>
-              {categories.map((value) => <option key={value} value={value}>{value}</option>)}
-            </select>
-          </label>
+          <div className="comparison-filter-summary">
+            <span>Filtros aplicados</span>
+            <strong>{[
+              regionFilter || "Brasil inteiro",
+              stateFilter || null,
+              cityFilter || null,
+              brandFilter || null,
+              categoryFilter || null
+            ].filter(Boolean).join(" · ")}</strong>
+            <small>Altere Região, Estado, Cidade, Rede/Bandeira e Categoria nos filtros gerais acima. As comparações acompanham essas seleções.</small>
+          </div>
           <div><span>Período</span><strong>{periodDays === "365" ? "Últimos 12 meses" : `Últimos ${periodDays} dias`}</strong></div>
         </div>
         {comparisonStatus === "idle" && <p className="map-message">Selecione a dimensão e atualize para consultar os dados autorizados.</p>}

@@ -89,11 +89,11 @@ async def _admin_request(method: str, path: str, *, params=None, body=None):
         raise HTTPException(status_code=502, detail="Resposta inválida do serviço administrativo.") from exc
 
 
-async def _write_manager_audit(actor_id: str, action: str, record_id: str | None, summary: str):
+async def _write_manager_audit(actor_id: str, action: str, record_id: str | None, summary: str, module: str = "Equipe e permissões"):
     await _admin_request(
         "POST",
         "/rest/v1/manager_audit_logs",
-        body={"actor_id": actor_id, "action": action, "module": "Equipe e permissões", "record_id": record_id, "summary": summary},
+        body={"actor_id": actor_id, "action": action, "module": module, "record_id": record_id, "summary": summary},
     )
 
 
@@ -413,6 +413,67 @@ class PurchaseReviewRequest(BaseModel):
     review_note: str = Field(default="", max_length=500)
 
 
+@app.get("/api/manager/purchases/review-queue")
+async def manager_purchase_review_queue(authorization: str | None = Header(default=None), limit: int = 50):
+    """Owner-only queue for operational review; consumer identity is never returned."""
+    await _verify_manager_owner(authorization)
+    limit = max(1, min(int(limit), 100))
+    events = await _admin_request(
+        "GET", "/rest/v1/justpay_purchase_events",
+        params={
+            "select": "id,store_id,occurred_at,source,total_amount,validation_status,created_at",
+            "validation_status": "in.(pending,needs_review)",
+            "order": "created_at.asc",
+            "limit": str(limit),
+        },
+    )
+    if not isinstance(events, list) or not events:
+        return {"events": [], "count": 0}
+
+    event_ids = [str(row["id"]) for row in events if row.get("id")]
+    store_ids = sorted({str(row["store_id"]) for row in events if row.get("store_id")})
+    items = await _admin_request(
+        "GET", "/rest/v1/justpay_purchase_items",
+        params={
+            "select": "event_id,product_name_snapshot,category_snapshot,quantity,unit,unit_price,line_total",
+            "event_id": "in.(" + ",".join(event_ids) + ")",
+            "order": "created_at.asc",
+        },
+    ) if event_ids else []
+    stores = await _admin_request(
+        "GET", "/rest/v1/justpay_stores",
+        params={"select": "id,name,city,state", "id": "in.(" + ",".join(store_ids) + ")"},
+    ) if store_ids else []
+    store_map = {str(row["id"]): row for row in stores if isinstance(row, dict) and row.get("id")}
+    item_map: dict[str, list[dict]] = {}
+    for item in items if isinstance(items, list) else []:
+        item_map.setdefault(str(item.get("event_id")), []).append({
+            "product_name": item.get("product_name_snapshot"),
+            "category": item.get("category_snapshot"),
+            "quantity": item.get("quantity"),
+            "unit": item.get("unit"),
+            "unit_price": item.get("unit_price"),
+            "line_total": item.get("line_total"),
+        })
+    result = []
+    for event in events:
+        store = store_map.get(str(event.get("store_id")), {})
+        result.append({
+            "event_id": event.get("id"),
+            "occurred_at": event.get("occurred_at"),
+            "source": event.get("source"),
+            "total_amount": event.get("total_amount"),
+            "validation_status": event.get("validation_status"),
+            "store": {
+                "name": store.get("name") or "Supermercado não identificado",
+                "city": store.get("city") or "",
+                "state": store.get("state") or "",
+            },
+            "items": item_map.get(str(event.get("id")), []),
+        })
+    return {"events": result, "count": len(result), "limit": limit}
+
+
 @app.patch("/api/manager/purchases/{event_id}/review")
 async def manager_review_purchase(event_id: str, payload: PurchaseReviewRequest, authorization: str | None = Header(default=None)):
     actor_id = await _verify_manager_owner(authorization)
@@ -430,5 +491,6 @@ async def manager_review_purchase(event_id: str, payload: PurchaseReviewRequest,
         body={"validation_status": payload.validation_status},
     )
     await _write_manager_audit(actor_id, "purchase_" + payload.validation_status, event_id,
-                               (payload.review_note.strip() or "Revisão administrativa do registro de compra.")[:500])
+                               (payload.review_note.strip() or "Revisão administrativa do registro de compra.")[:500],
+                               module="Revisão de compras")
     return {"status": "updated", "event_id": event_id, "validation_status": payload.validation_status}

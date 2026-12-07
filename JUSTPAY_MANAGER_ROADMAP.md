@@ -30,8 +30,8 @@ O JustPay Manager será o centro de comando da Innova XR, reunindo:
    - 4.3 Histórico comercial.
    - 4.4 Comparações comerciais.
    - 4.5 Preços, categorias, demanda e consumo agregado.
-5. **Histórico, tabelas e gráficos:** consultas temporais, tendências, visualizações e rastreabilidade.
-6. **Relatórios comerciais:** modelos B2B, geração, exportação, agendamento e controle de acesso.
+5. **Copilot AI como assistente principal:** contexto real dos módulos autorizados, memória persistente, assistência por módulo, respostas fundamentadas e governança de ações. A retificação aprovada pelo proprietário prevalece sobre qualquer numeração anterior.
+6. **Histórico, tabelas, gráficos e relatórios comerciais:** consultas temporais, tendências, visualizações, motor Shopper Insights B2B, exportação e controle de acesso.
 7. **Manager Web e módulos administrativos:** completar a experiência web e decidir módulo a módulo o que manter, reformular, remover ou desenvolver; incluir finanças, operações, equipe, parceiros, segurança, monetização e Copilot.
 8. **Testes, validação e lançamento:** testes integrados, segurança, desempenho, fluxos reais, responsividade e validação Android/APK quando aplicável.
 
@@ -67,7 +67,7 @@ O JustPay Manager será o centro de comando da Innova XR, reunindo:
 - Fase 5: **5.1 implementada**; primeira visualização de 5.3 integrada ao painel de histórico. 5.2, 5.4–5.7 e validação autenticada permanecem pendentes.
 - JustPay.AI: aguardará o encerramento do Manager.
 
-## Fase 5 — Histórico, tabelas e gráficos (início)
+## Registro histórico — Histórico, tabelas e gráficos (capacidade do produto; não é o objetivo central da Fase 5 atual)
 
 ### Estado encontrado na auditoria
 - A tabela `manager_commercial_history` e as rotas de captura, listagem e detalhe de snapshots já existem.
@@ -122,3 +122,39 @@ O JustPay Manager será o centro de comando da Innova XR, reunindo:
 - Mantida a configuração existente de Gemini primário e Groq como fallback; a camada administrativa atual permanece owner-only e somente leitura.
 - O build web do commit `b0ed1c9` concluiu a etapa `manager-web-build` com sucesso. A execução geral também executou testes backend, que apontaram um erro preexistente no import de `Literal` da rota de histórico; o import foi corrigido no commit `f714713`, aguardando confirmação do CI.
 - A interface do Copilot ainda não está declarada como validada em produção; a publicação e a validação autenticada serão registradas após a conclusão dos testes.
+
+
+## Auditoria de execução e critérios de encerramento — 07/12/2026
+
+Esta seção é o registro operacional mais recente e prevalece sobre estados anteriores deste documento quando houver divergência.
+
+### Evidências verificadas
+- Repositório: `abrahamjosuejosue043-a11y/Nexuscore-`, branch `feature/justpay-foundation`.
+- Último commit verificado nesta auditoria: `e898ead1bf288095098d9a0bc1c52b683174beca`.
+- Backend Render: `https://justpay-ai-api-cs2f.onrender.com`; deploy `dep-dcbjnooej7dc73fos0a0` em estado `live`; logs mostram `GET /health` com HTTP 200.
+- Portal Manager Render: `https://justpay-manager-portal.onrender.com`; deploy `dep-dcbjnosi6jtc73a51500` em estado `live`.
+- GitHub Actions para os commits `739ce7e` e `8cd453f`: validação backend e build web concluídos com sucesso. O commit mais recente da expansão de contexto do Copilot ainda deve passar por nova execução de CI.
+- Supabase: tabelas de compras, itens, lojas, consentimentos, catálogo e conversas do Copilot sem registros no momento da auditoria. Existem registros administrativos em auditoria, financeiro, memberships e snapshots; eles não devem ser interpretados como atividade de consumidores.
+- A função comercial aplica compras validadas, consentimento ativo e supressão de grupos com menos de 30 consumidores distintos.
+- O mapa Web já tem filtros geográficos e comerciais, porém não há lojas verificadas suficientes cadastradas para demonstrar cobertura real.
+- A tela Web atual mostra Copilot e mapa; os cartões de Usuários, Catálogo, Relatórios, Financeiro, Equipe e Auditoria ainda estão marcados como módulos em implantação. Não declarar esses módulos como concluídos.
+- A experiência Android possui telas operacionais de visão geral, histórico e revisão de compras, mas ainda requer inventário integral, validação de navegação e teste em dispositivo/APK.
+
+### Trabalho em andamento
+- A memória do Copilot persiste mensagens por proprietário e conversa. Saudações também são gravadas.
+- O Copilot está sendo conectado à visão geral operacional e à função de inteligência comercial, com allowlist de campos e sem acesso a dados pessoais de consumidores. A mudança precisa ser validada por CI e teste autenticado após o deploy.
+- O contexto comercial só pode conter resultados reais e grupos que cumpram a coorte mínima de 30 consumidores distintos.
+
+### Plano obrigatório antes de iniciar o JustPay.AI
+1. Concluir o Copilot: contexto real de visão geral, mapa, indicadores, histórico e relatórios autorizados; memória, recuperação de conversas, fallback e limites; testes contra dados sensíveis e respostas sem evidência.
+2. Concluir a experiência principal Web: dashboard de estado real, navegação e módulos operacionais, sem cartões fictícios de conclusão.
+3. Concluir a gestão operacional: fila de compras, revisão, lojas verificadas, catálogo, consentimentos, equipe/permissões e auditoria.
+4. Concluir inteligência comercial: filtros região/estado/cidade/bandeira/unidade/categoria, comparativos, histórico e séries com coorte mínima de 30.
+5. Implementar o motor de relatórios B2B conforme `JUSTPAY_MANAGER_SHOPPER_INSIGHTS_B2B_SPEC.md`, com JSON versionado, metodologia, cobertura, supressão e exportação PDF.
+6. Concluir módulos financeiros e de parceiros como módulos administrativos secundários, com dados confirmados e permissões próprias.
+7. Validar Android: inventário de telas, navegação, sessão, chamadas autenticadas, layout, build APK e teste real em dispositivo.
+8. Executar testes integrados e revisão de segurança/LGPD; resolver avisos críticos; verificar logs, deploys, backups, monitoramento e recuperação.
+9. Fazer aceite final com evidências: CI verde no commit final, deploys live no mesmo commit, endpoints autenticados testados, nenhuma métrica fictícia, controles de privacidade aprovados e checklist de módulos assinado.
+
+### Critério de liberação
+O JustPay.AI consumidor só começa após todos os itens obrigatórios acima estarem concluídos ou formalmente classificados como fora do escopo de lançamento, com aprovação explícita do proprietário. Ausência de dados reais de consumidores não impede concluir a infraestrutura do Manager, mas impede alegar que os relatórios comerciais estão produzindo inteligência de mercado real.

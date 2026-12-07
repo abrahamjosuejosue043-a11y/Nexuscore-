@@ -200,7 +200,7 @@ def test_manager_store_map_requires_owner_and_returns_only_verified_geolocated_s
     assert result["summary"] == {"verified": 2, "mapped": 1, "without_coordinates": 1}
 
 
-def test_manager_map_indicators_requires_owner_and_enforces_ten_user_cohort(monkeypatch):
+def test_manager_map_indicators_requires_owner_and_enforces_thirty_user_cohort(monkeypatch):
     import asyncio
     import main
 
@@ -217,7 +217,7 @@ def test_manager_map_indicators_requires_owner_and_enforces_ten_user_cohort(monk
             "products": [],
             "distinct_consumers": None,
             "events_analyzed": None,
-            "minimum_distinct_users": 10,
+            "minimum_distinct_users": 30,
             "data_status": "empty",
             "message": "Grupos abaixo do limite não são exibidos.",
         }
@@ -229,8 +229,8 @@ def test_manager_map_indicators_requires_owner_and_enforces_ten_user_cohort(monk
 
     assert calls[0][0] == "POST"
     assert calls[0][1] == "/rest/v1/rpc/justpay_manager_commercial_intelligence"
-    assert calls[0][2]["p_minimum_users"] == 10
-    assert result["minimum_distinct_users"] == 10
+    assert calls[0][2]["p_minimum_users"] == 30
+    assert result["minimum_distinct_users"] == 30
     assert result["distinct_consumers"] is None
     assert result["events_analyzed"] is None
     assert result["data_status"] == "empty"
@@ -321,7 +321,7 @@ def test_commercial_snapshot_persists_only_available_aggregates(monkeypatch):
                 "stores": [{"store_id": "store-1"}],
                 "regions": [{"state": "SP"}],
                 "products": [{"product_name": "Arroz"}],
-                "distinct_consumers": 12,
+                "distinct_consumers": 32,
                 "events_analyzed": 24,
             }
         return [{
@@ -330,7 +330,7 @@ def test_commercial_snapshot_persists_only_available_aggregates(monkeypatch):
             "period_end": "2026-12-07T00:00:00+00:00",
             "captured_at": "2026-12-07T00:00:00+00:00",
             "data_status": "available",
-            "minimum_distinct_users": 10,
+            "minimum_distinct_users": 30,
         }]
 
     monkeypatch.setattr(main, "_verify_manager_owner", verify_owner)
@@ -341,5 +341,5 @@ def test_commercial_snapshot_persists_only_available_aggregates(monkeypatch):
     assert result["snapshot"]["data_status"] == "available"
     insert = [call for call in calls if call[1] == "/rest/v1/manager_commercial_history"]
     assert len(insert) == 1
-    assert insert[0][2]["minimum_distinct_users"] == 10
+    assert insert[0][2]["minimum_distinct_users"] == 30
     assert insert[0][2]["indicators"]["distinct_consumers"] == 12

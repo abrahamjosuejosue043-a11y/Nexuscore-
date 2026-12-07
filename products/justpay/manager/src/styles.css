@@ -86,3 +86,12 @@
 .comparison-table th{background:#f5f8fa;color:#587080;font-size:10px;text-transform:uppercase;letter-spacing:.35px}
 .comparison-table td{color:#314d60}
 @media(max-width:700px){.comparison-panel{padding:15px}.comparison-heading{align-items:stretch;flex-direction:column}.comparison-heading .primary{width:100%}.comparison-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.comparison-table{min-width:580px}}
+
+.advanced-history{margin:12px 0 16px;border-top:1px solid #e5edf1;border-bottom:1px solid #e5edf1;padding:10px 0}
+.advanced-history summary{cursor:pointer;color:#365a70;font-size:12px;font-weight:700;padding:6px 2px}
+.advanced-history[open] summary{margin-bottom:12px}
+.comparison-controls{grid-template-columns:repeat(4,minmax(0,1fr))}
+.comparison-controls label{display:flex;flex-direction:column;gap:6px}
+.comparison-controls select:disabled{background:#f2f5f7;color:#9aa7af}
+@media(max-width:900px){.comparison-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.comparison-controls{grid-template-columns:1fr}}

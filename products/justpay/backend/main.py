@@ -413,6 +413,70 @@ class PurchaseReviewRequest(BaseModel):
     review_note: str = Field(default="", max_length=500)
 
 
+@app.get("/api/manager/purchases/history")
+async def manager_purchase_history(
+    authorization: str | None = Header(default=None),
+    period_days: int = 30,
+    status: Literal["all", "validated", "rejected", "pending"] = "all",
+    limit: int = 100,
+):
+    """Owner-only operational history. No consumer identifiers or receipt fingerprints are returned."""
+    await _verify_manager_owner(authorization)
+    from datetime import datetime, timedelta, timezone
+    period_days = max(1, min(int(period_days), 365))
+    limit = max(1, min(int(limit), 200))
+    params = {
+        "select": "id,store_id,occurred_at,source,total_amount,validation_status,created_at",
+        "occurred_at": "gte." + (datetime.now(timezone.utc) - timedelta(days=period_days)).isoformat(),
+        "order": "occurred_at.desc",
+        "limit": str(limit),
+    }
+    if status != "all":
+        params["validation_status"] = "eq." + status
+    events = await _admin_request("GET", "/rest/v1/justpay_purchase_events", params=params)
+    if not isinstance(events, list) or not events:
+        return {"events": [], "count": 0, "period_days": period_days, "limit": limit}
+    event_ids = [str(row["id"]) for row in events if row.get("id")]
+    store_ids = sorted({str(row["store_id"]) for row in events if row.get("store_id")})
+    items = await _admin_request(
+        "GET", "/rest/v1/justpay_purchase_items",
+        params={
+            "select": "event_id,product_name_snapshot,category_snapshot,quantity,unit,unit_price,line_total",
+            "event_id": "in.(" + ",".join(event_ids) + ")",
+            "order": "created_at.asc",
+        },
+    ) if event_ids else []
+    stores = await _admin_request(
+        "GET", "/rest/v1/justpay_stores",
+        params={"select": "id,name,city,state", "id": "in.(" + ",".join(store_ids) + ")"},
+    ) if store_ids else []
+    store_map = {str(row["id"]): row for row in stores if isinstance(row, dict) and row.get("id")}
+    item_map: dict[str, list[dict]] = {}
+    for item in items if isinstance(items, list) else []:
+        item_map.setdefault(str(item.get("event_id")), []).append({
+            "product_name": item.get("product_name_snapshot"),
+            "category": item.get("category_snapshot"),
+            "quantity": item.get("quantity"),
+            "unit": item.get("unit"),
+            "unit_price": item.get("unit_price"),
+            "line_total": item.get("line_total"),
+        })
+    result = []
+    for event in events:
+        store = store_map.get(str(event.get("store_id")), {})
+        result.append({
+            "event_id": event.get("id"),
+            "occurred_at": event.get("occurred_at"),
+            "source": event.get("source"),
+            "total_amount": event.get("total_amount"),
+            "validation_status": event.get("validation_status"),
+            "store": {"name": store.get("name") or "Supermercado não identificado",
+                      "city": store.get("city") or "", "state": store.get("state") or ""},
+            "items": item_map.get(str(event.get("id")), []),
+        })
+    return {"events": result, "count": len(result), "period_days": period_days, "limit": limit}
+
+
 @app.get("/api/manager/purchases/review-queue")
 async def manager_purchase_review_queue(authorization: str | None = Header(default=None), limit: int = 50):
     """Owner-only queue for operational review; consumer identity is never returned."""

@@ -13,6 +13,8 @@ app = FastAPI(
     description="Private AI gateway for JustPay consumer and Manager applications.",
 )
 
+# Register static history-series route before the dynamic /{snapshot_id} route below.
+
 origins = [v.strip() for v in os.getenv("CORS_ORIGINS", "").split(",") if v.strip()]
 app.add_middleware(
     CORSMiddleware,

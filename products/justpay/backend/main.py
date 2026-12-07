@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import httpx
@@ -57,7 +57,9 @@ async def manager_copilot(payload: ManagerCopilotRequest, authorization: str | N
 
 
 @app.get("/api/manager/stores/map")
-async def manager_stores_map(authorization: str | None = Header(default=None)):
+async def manager_stores_map(response: Response, authorization: str | None = Header(default=None)):
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
     """Return verified active store locations to authorized Manager owners only."""
     await _verify_manager_owner(authorization)
     rows = await _admin_request(
@@ -90,8 +92,12 @@ async def manager_stores_map(authorization: str | None = Header(default=None)):
 @app.get("/api/manager/map/indicators")
 async def manager_map_indicators(
     period_days: int = Query(default=90, ge=7, le=365),
+    response: Response = None,
     authorization: str | None = Header(default=None),
 ):
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
     """Owner-only commercial indicators; database function enforces minimum cohort suppression."""
     await _verify_manager_owner(authorization)
     period_end = datetime.now(timezone.utc)

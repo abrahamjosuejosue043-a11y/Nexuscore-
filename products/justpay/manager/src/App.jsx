@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { supabase, supabaseConfigured } from "./lib/supabase.js";
 import SupermarketMap from "./SupermarketMap.jsx";
 

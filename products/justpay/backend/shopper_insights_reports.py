@@ -216,8 +216,8 @@ async def manager_shopper_insights_report(
             for row in products
         ],
         "module_status": {
-            "executive_kpis": "not_supported" if category and data_status == "available" else data_status,
-            "product_performance": "available" if products else ("insufficient_coverage" if data_status == "available" else data_status),
+            "executive_kpis": ("ready" if data_status == "available" and not category else ("insufficient_sample" if data_status == "available" else ("empty" if data_status == "empty" else "insufficient_sample"))),
+            "product_performance": ("insufficient_sample" if data_status == "available" else ("empty" if data_status == "empty" else "insufficient_sample")),
             "basket_affinity": "empty" if data_status == "empty" else "insufficient_sample",
             "share_of_wallet": "empty" if data_status == "empty" else "insufficient_sample",
             "price_elasticity": "empty" if data_status == "empty" else "insufficient_sample",
@@ -232,6 +232,8 @@ async def manager_shopper_insights_report(
             "small_cohorts_suppressed": True,
             "sales_total_scope": "Soma dos supermercados incluídos que atendem à coorte mínima; não inclui lojas suprimidas.",
             "average_ticket_formula": "Vendas agregadas incluídas / compras validadas incluídas.",
+            "v2_status_contract": ["ready", "insufficient_sample", "empty"],
+            "product_coverage_rule": "N >= 30 consumidores distintos e M >= 50 transações; M ainda não é retornado pela fonte agregada atual, portanto o módulo permanece insuficiente.",
             "limitations": [
                 "Módulos que exigem linhas NFC-e detalhadas, preços pagos, histórico multi-varejista ou dados demográficos permanecem insuficientes até a ingestão e validação desses campos.",
                 "A ausência de dados não é preenchida com estimativas.",
@@ -479,7 +481,7 @@ async def manager_shopper_insights_report_pdf(
     else:
         story.append(Paragraph("Não há produtos com cobertura suficiente para este recorte.", styles["JPBody"]))
 
-    story.append(Paragraph("Disponibilidade dos módulos", styles["JPSection"]))
+    story.append(Paragraph("Inteligência comercial — contrato v2.0", styles["JPSection"]))
     module_rows = [["Módulo", "Estado"]]
     module_labels = {
         "executive_kpis": "Indicadores executivos",
@@ -492,7 +494,7 @@ async def manager_shopper_insights_report_pdf(
         "churn_and_migration": "Churn e migração",
     }
     for key, label in module_labels.items():
-        module_rows.append([label, safe(module_status.get(key, "not_supported"))])
+        module_rows.append([label, safe(module_status.get(key, "insufficient_sample"))])
     module_table = Table(module_rows, colWidths=[105 * mm, 55 * mm], repeatRows=1)
     module_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#153e5c")),

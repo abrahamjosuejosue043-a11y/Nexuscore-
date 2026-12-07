@@ -38,7 +38,9 @@ def test_report_returns_empty_state_without_inventing_kpis(monkeypatch):
     assert result["executive_kpis"]["average_ticket_brl"] is None
     assert result["executive_kpis"]["aggregate_sales_total_brl"] is None
     assert result["product_performance"] == []
-    assert result["module_status"]["basket_affinity"] == "not_supported"
+    assert result["module_status"]["basket_affinity"] == "empty"
+    assert result["analytics_modules"]["basket_affinity"]["status"] == "empty"
+    assert result["report_metadata"]["report_version"] == "2.0"
     assert calls[0][1] == "/rest/v1/rpc/justpay_manager_commercial_intelligence"
     assert calls[0][2]["p_minimum_users"] == 30
     assert calls[1][0] == "POST"
@@ -202,7 +204,7 @@ def test_report_pdf_export_requires_owner_and_returns_pdf(monkeypatch):
             "report_payload": {
                 "report_metadata": {
                     "report_id": "00000000-0000-0000-0000-000000000002",
-                    "report_version": "1.0", "period": "2026-11-01_to_2026-11-30",
+                    "report_version": "2.0", "period": "2026-11-01_to_2026-11-30",
                     "data_status": "empty", "minimum_distinct_users": 30,
                 },
                 "executive_kpis": {
@@ -211,7 +213,8 @@ def test_report_pdf_export_requires_owner_and_returns_pdf(monkeypatch):
                     "distinct_consumers": None,
                 },
                 "product_performance": [],
-                "module_status": {"basket_affinity": "not_supported"},
+                "module_status": {"basket_affinity": "empty"},
+                "analytics_modules": {"basket_affinity": {"status": "empty", "metrics": {"rules": []}}},
                 "methodology": {"minimum_distinct_consumers": 30, "limitations": ["Sem dados reais."]},
                 "message": "Sem dados.",
             }

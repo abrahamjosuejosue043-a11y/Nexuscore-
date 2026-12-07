@@ -134,7 +134,8 @@ export default function ManagerCopilot() {
         content: payload.answer || "Não recebi uma resposta válida.",
         provider: payload.provider,
         latencyMs: payload.latency_ms,
-        metricsCount: payload.metrics_count
+        metricsCount: payload.metrics_count,
+        report: payload.report || null
       }]);
     } catch (err) {
       setError(err.message || "Falha ao conversar com o Copilot.");

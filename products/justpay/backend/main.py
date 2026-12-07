@@ -56,6 +56,37 @@ async def manager_copilot(payload: ManagerCopilotRequest, authorization: str | N
     return await manager_copilot_reply(message=payload.message, authorization=authorization)
 
 
+@app.get("/api/manager/stores/map")
+async def manager_stores_map(authorization: str | None = Header(default=None)):
+    """Return verified active store locations to authorized Manager owners only."""
+    await _verify_manager_owner(authorization)
+    rows = await _admin_request(
+        "GET",
+        "/rest/v1/justpay_stores",
+        params={
+            "select": "id,name,brand,address,city,state,latitude,longitude,updated_at",
+            "active": "eq.true",
+            "verification_status": "eq.verified",
+            "order": "name.asc",
+            "limit": "1000",
+        },
+    )
+    verified = rows if isinstance(rows, list) else []
+    mapped = [
+        store for store in verified
+        if store.get("latitude") is not None and store.get("longitude") is not None
+    ]
+    return {
+        "stores": mapped,
+        "summary": {
+            "verified": len(verified),
+            "mapped": len(mapped),
+            "without_coordinates": len(verified) - len(mapped),
+        },
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
 def _admin_config():
     base = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
     secret = os.getenv("SUPABASE_SECRET_KEY", "").strip().strip('"').strip("'")

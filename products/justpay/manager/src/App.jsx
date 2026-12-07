@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { supabase, supabaseConfigured } from "./lib/supabase.js";
+import SupermarketMap from "./SupermarketMap.jsx";
 
 const modules = [
   ["Visão geral", "Indicadores agregados da plataforma"],
@@ -103,6 +104,7 @@ export default function App() {
         <h1>Visão geral</h1>
         <p className="muted">A fundação do painel está conectada. Os módulos serão ativados à medida que os serviços e dados forem implementados.</p>
       </section>
+      <SupermarketMap />
       <section className="module-grid">
         {modules.map(([title, description]) => (
           <article className="module-card" key={title}>

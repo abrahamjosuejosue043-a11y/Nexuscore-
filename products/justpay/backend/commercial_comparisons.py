@@ -8,7 +8,7 @@ router = APIRouter()
 
 @router.get("/api/manager/comparisons")
 async def manager_commercial_comparisons(
-    dimension: Annotated[str, Query(pattern="^(store|network|state|region)$")] = "store",
+    dimension: Annotated[str, Query(pattern="^(store|network|state|region|city)$")] = "store",
     period_days: Annotated[int, Query(ge=7, le=365)] = 90,
     category: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
     state: Annotated[str | None, Query(min_length=2, max_length=2)] = None,
@@ -102,7 +102,7 @@ async def manager_commercial_comparisons(
             "message": "Filtros de cidade e bandeira são aplicáveis às comparações por supermercado ou rede; escolha uma dessas dimensões.",
         }
     city_store_ids = None
-    if city:
+    if city and dimension != "city":
         metadata = await main._admin_request(
             "GET",
             "/rest/v1/justpay_stores",
@@ -208,6 +208,42 @@ async def manager_commercial_comparisons(
             row["average_ticket_brl"] = round(row["aggregate_sales_total_brl"] / events, 2) if events else None
             comparisons.append(row)
         comparisons.sort(key=lambda row: (row["aggregate_sales_total_brl"], row["name"] or ""), reverse=True)
+    elif dimension == "city":
+        # City-level unique-consumer counts come directly from the warehouse.
+        # Never sum store-level distinct_users: the same consumer may shop at
+        # multiple stores in one city.
+        city_rows = result.get("city_brands" if brand else "cities")
+        city_rows = city_rows if isinstance(city_rows, list) else []
+        for item in city_rows:
+            if not isinstance(item, dict):
+                continue
+            city_name = str(item.get("city") or "").strip()
+            city_state = str(item.get("state") or "").upper()
+            if not city_name or not city_state:
+                continue
+            if not isinstance(item.get("distinct_users"), int) or item["distinct_users"] < main.MINIMUM_COMMERCIAL_COHORT:
+                continue
+            if state and city_state != state.upper():
+                continue
+            if region and state_to_region.get(city_state, "").casefold() != region.casefold():
+                continue
+            if city and city_name.casefold() != city.strip().casefold():
+                continue
+            if brand and str(item.get("brand") or "").strip().casefold() != brand.strip().casefold():
+                continue
+            events = int(item.get("validated_purchase_events") or 0)
+            sales = float(item.get("aggregate_sales_total_brl") or 0)
+            comparisons.append({
+                "id": f"{city_name}|{city_state}",
+                "name": city_name,
+                "state": city_state,
+                "brand": item.get("brand") if brand else None,
+                "stores_count": int(item.get("stores_with_data") or 0),
+                "validated_purchase_events": events,
+                "aggregate_sales_total_brl": round(sales, 2),
+                "average_ticket_brl": round(sales / events, 2) if events else None,
+            })
+        comparisons.sort(key=lambda row: (row["validated_purchase_events"], row["name"]), reverse=True)
     else:
         selected = [
             row for row in regions if isinstance(row, dict)

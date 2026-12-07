@@ -58,7 +58,7 @@ export default function SupermarketMap() {
   const [categoryFilter, setCategoryFilter] = useState("");
   const [selected, setSelected] = useState(null);
   const [periodDays, setPeriodDays] = useState("90");
-  const [indicators, setIndicators] = useState({ stores: [], regions: [], products: [], distinct_consumers: null, events_analyzed: null, minimum_distinct_users: 10, data_status: "loading" });
+  const [indicators, setIndicators] = useState({ stores: [], regions: [], products: [], distinct_consumers: null, events_analyzed: null, minimum_distinct_users: 30, data_status: "loading" });
   const [indicatorStatus, setIndicatorStatus] = useState("loading");
   const [indicatorError, setIndicatorError] = useState("");
   const [mapUpdatedAt, setMapUpdatedAt] = useState(null);
@@ -524,7 +524,7 @@ export default function SupermarketMap() {
 
       <section className="commercial-indicators" aria-label="Indicadores comerciais agregados">
         <div className="commercial-heading">
-          <div><h3>Inteligência comercial</h3><p>Somente compras validadas e grupos com pelo menos 10 consumidores distintos</p></div>
+          <div><h3>Inteligência comercial</h3><p>Somente compras validadas e grupos com pelo menos 30 consumidores distintos</p></div>
           <span>{indicatorStatus === "ready" ? "Atualizado " + new Date(indicators.updated_at).toLocaleString("pt-BR") : indicatorStatus === "loading" ? "Atualizando…" : "Indisponível"}</span>
         </div>
         <div className="commercial-history-actions">
@@ -568,7 +568,7 @@ export default function SupermarketMap() {
             <div><strong>{indicators.distinct_consumers ?? "—"}</strong><span>Consumidores agregados</span></div>
             <div><strong>{indicators.regions?.length || 0}</strong><span>Estados com dados suficientes</span></div>
           </div>
-          {indicators.data_status === "suppressed" && <p className="map-message">Existem registros validados, mas os grupos ainda não atingem o mínimo de 10 consumidores distintos. Os indicadores permanecem ocultos por privacidade.</p>}
+          {indicators.data_status === "suppressed" && <p className="map-message">Existem registros validados, mas os grupos ainda não atingem o mínimo de 30 consumidores distintos. Os indicadores permanecem ocultos por privacidade.</p>}
           {indicators.data_status === "empty" && <p className="map-message">Ainda não existem compras validadas com consentimento ativo para análise agregada neste período.</p>}
           {!!indicators.regions?.length && !hasNonGeographicFilter && <div className="commercial-region-list">
             <h4>Desempenho por estado</h4>
@@ -597,7 +597,7 @@ export default function SupermarketMap() {
       {status === "ready" && stores.length === 0 && <p className="map-message">Ainda não existem supermercados verificados cadastrados. Os filtros serão preenchidos automaticamente quando unidades reais forem cadastradas e verificadas.</p>}
       {status === "ready" && stores.length > 0 && visibleStores.length === 0 && <p className="map-message">Nenhuma unidade corresponde à combinação atual de filtros. Ajuste ou limpe os filtros.</p>}
       {selected && <div className="selected-store"><strong>{selected.name}</strong><span>{selected.brand} · {[selected.city, selected.state].filter(Boolean).join(" / ")}</span><button type="button" className="secondary" onClick={() => setSelected(null)}>Fechar detalhes</button></div>}
-      <p className="map-footnote">Os filtros geográficos restringem unidades e indicadores regionais. Categoria restringe a lista de preços agregados. Somente dados validados e grupos com pelo menos 10 consumidores distintos são exibidos; filtros sem dados permanecem vazios.</p>
+      <p className="map-footnote">Os filtros geográficos restringem unidades e indicadores regionais. Categoria restringe a lista de preços agregados. Somente dados validados e grupos com pelo menos 30 consumidores distintos são exibidos; filtros sem dados permanecem vazios.</p>
     </section>
   );
 }

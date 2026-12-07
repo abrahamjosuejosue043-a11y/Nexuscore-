@@ -7,6 +7,22 @@ const clean = (value) => String(value || "").trim();
 const uniqueSorted = (values) => [...new Set(values.map(clean).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
 const formatBRL = (value) => Number.isFinite(Number(value)) ? Number(value).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "—";
 
+const BRAZIL_STATES = [
+  ["AC","Acre","Norte"],["AL","Alagoas","Nordeste"],["AP","Amapá","Norte"],["AM","Amazonas","Norte"],
+  ["BA","Bahia","Nordeste"],["CE","Ceará","Nordeste"],["DF","Distrito Federal","Centro-Oeste"],["ES","Espírito Santo","Sudeste"],
+  ["GO","Goiás","Centro-Oeste"],["MA","Maranhão","Nordeste"],["MT","Mato Grosso","Centro-Oeste"],["MS","Mato Grosso do Sul","Centro-Oeste"],
+  ["MG","Minas Gerais","Sudeste"],["PA","Pará","Norte"],["PB","Paraíba","Nordeste"],["PR","Paraná","Sul"],
+  ["PE","Pernambuco","Nordeste"],["PI","Piauí","Nordeste"],["RJ","Rio de Janeiro","Sudeste"],["RN","Rio Grande do Norte","Nordeste"],
+  ["RS","Rio Grande do Sul","Sul"],["RO","Rondônia","Norte"],["RR","Roraima","Norte"],["SC","Santa Catarina","Sul"],
+  ["SP","São Paulo","Sudeste"],["SE","Sergipe","Nordeste"],["TO","Tocantins","Norte"]
+].map(([code,name,region]) => ({code,name,region,verified_stores:0}));
+const BRAZIL_REGIONS = ["Norte","Nordeste","Centro-Oeste","Sudeste","Sul"].map((name) => ({
+  name,
+  states: BRAZIL_STATES.filter((state) => state.region === name).length,
+  verified_stores: 0
+}));
+
+
 function markerPopup(store) {
   const content = document.createElement("div");
   const title = document.createElement("strong");
@@ -158,7 +174,7 @@ export default function SupermarketMap() {
     };
   }, []);
 
-  const states = geography.states || [];
+  const states = geography.states?.length ? geography.states : BRAZIL_STATES;
   const cities = stateFilter
     ? (cityCatalogStatus === "ready" ? cityCatalog : uniqueSorted((geography.cities || [])
       .filter((city) => city.state === stateFilter).map((city) => city.name)))
@@ -235,7 +251,7 @@ export default function SupermarketMap() {
         <label>Região
           <select value={regionFilter} onChange={(event) => { setRegionFilter(event.target.value); setStateFilter(""); setCityFilter(""); setUnitFilter(""); }}>
             <option value="">Todas as regiões</option>
-            {(geography.regions || []).map((region) => <option key={region.name} value={region.name}>{region.name}</option>)}
+            {(geography.regions?.length ? geography.regions : BRAZIL_REGIONS).map((region) => <option key={region.name} value={region.name}>{region.name}</option>)}
           </select>
         </label>
         <label>Estado
@@ -269,7 +285,7 @@ export default function SupermarketMap() {
       <div className="regional-overview" aria-label="Cobertura regional de supermercados verificados">
         <div className="regional-overview-heading"><strong>Estrutura regional do Brasil</strong><span>{geography.verified_store_count || 0} unidades verificadas</span></div>
         <div className="regional-overview-grid">
-          {(geography.regions || []).map((region) => <div key={region.name} className={regionFilter === region.name ? "active" : ""}>
+          {(geography.regions?.length ? geography.regions : BRAZIL_REGIONS).map((region) => <div key={region.name} className={regionFilter === region.name ? "active" : ""}>
             <strong>{region.name}</strong><span>{region.states} estados</span><small>{region.verified_stores} unidades verificadas</small>
           </div>)}
         </div>

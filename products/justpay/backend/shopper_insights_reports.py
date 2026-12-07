@@ -470,7 +470,7 @@ async def manager_shopper_insights_report_pdf(
         styles["JPBody"],
     ))
     for note in methodology.get("limitations", []) if isinstance(methodology.get("limitations"), list) else []:
-        story.append(Paragraph("• " + safe(note), styles["JPBody"]))
+        story.append(Paragraph("- " + safe(note), styles["JPBody"]))
         story.append(Spacer(1, 1.5 * mm))
 
     story.append(Spacer(1, 4 * mm))

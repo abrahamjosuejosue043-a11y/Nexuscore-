@@ -3,8 +3,15 @@
 ## Product direction
 JustPay Manager is the private, responsive administrative command center for the JustPay platform. It must work on mobile and desktop browsers. The consumer JustPay application is a separate product phase and is not assumed to have launched or to have users yet.
 
+## Core identity and data flow
+JustPay Manager is the operational data and commercial-intelligence center for JustPay AI, the consumer application. JustPay AI captures shopping activity with the consumer's participation: product barcode scans and shelf prices, a running basket total, shopping-list changes, receipt capture and reconciliation, and optional location use while the app is open. Subject to explicit purpose-specific consent, validated events flow to the shared backend and are stored for authorized administration, quality control, aggregate analysis, and reporting.
+
+The Manager's primary responsibility is to receive, organize, validate, retain, analyze, and report this consumer-generated data. Its core operating domains are consumer-account totals and activity, purchase events and items, product catalog, stores and geographic coverage, shelf-price observations, receipt reconciliation and discrepancies, aggregate shopping patterns, and commercial reports for approved partners. The Manager is not primarily a bookkeeping application. Internal company finance is a secondary administrative module and must not displace consumer-data operations or commercial intelligence in navigation, roadmap, or product positioning.
+
+The data flow is: JustPay AI capture -> authenticated backend ingestion -> consent and validation checks -> Supabase persistence -> Manager operational review -> privacy-protected aggregate analytics -> authorized partner reports. The Manager may administer individual records for legitimate operational purposes under strict role controls; commercial reporting and Copilot purchase analysis must remain aggregate and de-identified.
+
 ## Current phase: pre-launch operations
-The Manager must distinguish live verified telemetry from empty, unavailable, test, and forecast data. Never fabricate consumers, purchases, revenue, prices, or operational metrics. Pre-launch dashboards focus on service health, deployments, errors, database status, configuration, security, tests, and launch readiness.
+The Manager must distinguish live verified telemetry from empty, unavailable, test, and forecast data. Never fabricate consumers, purchases, revenue, prices, or operational metrics. Before the consumer app produces real activity, dashboards must clearly show zero/empty states and launch-readiness gaps rather than simulated commercial results.
 
 ## Manager modules
 1. Executive overview: verified KPIs, operational status, risks, and priorities.
@@ -21,7 +28,7 @@ The future platform may offer supermarkets commercial reports about purchase pat
 
 Commercial reports must:
 - Use aggregate, de-identified statistics only; do not expose names, emails, account IDs, receipt images, exact household histories, or row-level consumer purchases.
-- Enforce minimum cohort sizes before displaying/exporting a segment (initial engineering default: at least 20 distinct consenting users; privacy review may require a higher threshold).
+- Enforce minimum cohort sizes before displaying/exporting a segment (initial engineering default: at least 10 distinct consenting users; privacy review may require a higher threshold).
 - Suppress small cells and combinations that could enable re-identification, including repeated filters and differencing attacks.
 - Respect purpose limitation, transparency, consent/opt-out records where required, retention limits, and LGPD obligations. Obtain legal/privacy review before any commercial sale.
 - Include methodology, period, geography granularity, sample size band, data freshness, exclusions, and caveats in every PDF.

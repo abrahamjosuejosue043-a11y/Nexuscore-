@@ -293,18 +293,21 @@ async def manager_list_commercial_history(
         "limit": str(limit),
         "offset": str(offset),
     }
-    for field, value, operator, boundary in (
-        ("captured_from", captured_from, "gte", "T00:00:00+00:00"),
-        ("captured_to", captured_to, "lte", "T23:59:59.999999+00:00"),
+    date_filters = []
+    for value, operator, boundary in (
+        (captured_from, "gte", "T00:00:00+00:00"),
+        (captured_to, "lte", "T23:59:59.999999+00:00"),
     ):
         if value:
             try:
                 parsed = datetime.strptime(value, "%Y-%m-%d").date()
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail="Informe datas no formato AAAA-MM-DD.") from exc
-            params[f"captured_at"] = f"{operator}.{parsed.isoformat()}{boundary}"
+            date_filters.append(f"captured_at.{operator}.{parsed.isoformat()}{boundary}")
     if captured_from and captured_to and captured_from > captured_to:
         raise HTTPException(status_code=422, detail="A data inicial não pode ser posterior à data final.")
+    if date_filters:
+        params["and"] = "(" + ",".join(date_filters) + ")"
     if data_status:
         params["data_status"] = f"eq.{data_status}"
 

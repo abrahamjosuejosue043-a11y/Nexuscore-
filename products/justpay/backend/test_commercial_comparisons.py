@@ -1,6 +1,7 @@
 import asyncio
 
 import main
+from commercial_comparisons import manager_commercial_comparisons
 
 
 OWNER_ID = "00000000-0000-0000-0000-000000000001"
@@ -62,7 +63,7 @@ def _patch(monkeypatch, payload):
 def test_store_comparison_returns_only_aggregated_store_metrics(monkeypatch):
     calls = _patch(monkeypatch, _base_result())
 
-    result = asyncio.run(main.manager_commercial_comparisons(
+    result = asyncio.run(manager_commercial_comparisons(
         dimension="store", period_days=90, authorization="Bearer owner"
     ))
 

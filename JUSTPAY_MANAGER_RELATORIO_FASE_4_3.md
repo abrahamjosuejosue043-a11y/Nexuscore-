@@ -262,10 +262,10 @@ O estado dos dados de produção continua sem amostra real elegível. A interfac
 - Advisor de segurança consultado: os avisos retornados são relativos à tabela de histórico sem policy (acesso intencionalmente restrito a service_role), à função preexistente `justpay_manager_is_owner()` e à proteção contra senhas vazadas. Nenhum alerta apontou para a nova RPC nesta consulta. Os avisos existentes devem ser avaliados no hardening geral, sem ampliar permissões de dados analíticos.
 
 ### Pendências da Fase 4.5
-- Aguardar conclusão do CI para backend e frontend.
-- Corrigir eventuais falhas de compilação/testes.
-- Publicar backend e portal após CI aprovado.
-- Validar a interface autenticada e os filtros reais.
+- CI GitHub Actions run `47920245437`: backend tests, compilação dos módulos Python e build do Manager Web concluídos com sucesso.
+- Backend Render publicado: deploy `dep-dcbi2adko24c73acbt20`, commit `1b9bf3538f9f7893d7d30bd5a5603275aeb520a6`, status `live`.
+- Portal Render publicado: deploy `dep-dcbi2sfbvats73d32ji0`, commit `96b04eb51a3635b7a481fd207f594e59176c5e4c`, status `live`.
+- Validação autenticada da interface e dos filtros reais ainda pendente.
 - Expandir os indicadores para tendências temporais e, com cobertura adequada, análises de preço/demanda mais avançadas. Não inferir elasticidade causal sem controles de preço, promoção, disponibilidade/ruptura e sazonalidade.
 
 ### Diretriz global de módulos

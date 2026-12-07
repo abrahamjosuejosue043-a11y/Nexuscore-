@@ -100,12 +100,15 @@ async def manager_shopper_insights_report(
     elif city and not category:
         city_rows = result.get("city_brands" if brand else "cities")
         city_rows = city_rows if isinstance(city_rows, list) else []
-        matching_city = next((row for row in city_rows if isinstance(row, dict)
-                              and _matches(row.get("city"), city)
-                              and (not normalized_state or str(row.get("state") or "").upper() == normalized_state)
-                              and (not brand or _matches(row.get("brand"), brand))), None)
-        if matching_city and int(matching_city.get("distinct_users") or 0) >= main.MINIMUM_COMMERCIAL_COHORT:
-            distinct_consumers = matching_city["distinct_users"]
+        matching_cities = [row for row in city_rows if isinstance(row, dict)
+                           and _matches(row.get("city"), city)
+                           and (not normalized_state or str(row.get("state") or "").upper() == normalized_state)
+                           and (not brand or _matches(row.get("brand"), brand))]
+        # A city name without UF can be ambiguous; never select an arbitrary state.
+        if len(matching_cities) == 1:
+            matching_city = matching_cities[0]
+            if int(matching_city.get("distinct_users") or 0) >= main.MINIMUM_COMMERCIAL_COHORT:
+                distinct_consumers = matching_city["distinct_users"]
     elif normalized_state and not brand and not category:
         region_rows = result.get("regions") if isinstance(result.get("regions"), list) else []
         matching_state = next((row for row in region_rows if isinstance(row, dict)

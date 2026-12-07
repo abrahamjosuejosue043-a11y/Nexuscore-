@@ -89,7 +89,9 @@ export default function SupermarketMap() {
       const lat = Number(store.latitude);
       const lng = Number(store.longitude);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-      const marker = L.marker([lat, lng]).addTo(markersLayer.current);
+      const marker = L.marker([lat, lng], {
+        icon: L.divIcon({ className: "", html: '<span class="store-marker"></span>', iconSize: [18, 18], iconAnchor: [9, 9] })
+      }).addTo(markersLayer.current);
       marker.bindPopup(markerPopup(store));
       marker.on("click", () => setSelected(store));
       bounds.push([lat, lng]);

@@ -4,13 +4,6 @@ const SupermarketMap = lazy(() => import("./SupermarketMap.jsx"));
 import ManagerCopilot from "./ManagerCopilot.jsx";
 import AdminOperations from "./AdminOperations.jsx";
 
-const modules = [
-  ["Catálogo e preços", "Cadastro, normalização EAN/GTIN, histórico e qualidade de preços"],
-  ["Relatórios Shopper Insights B2B", "Motor analítico, contrato JSON, metodologia e exportação PDF"],
-  ["Parceiros comerciais", "Cadastro, relacionamento, status e controles por parceiro"],
-  ["Configurações e integrações", "Ambientes, integrações, alertas e governança operacional"]
-];
-
 export default function App() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -106,18 +99,6 @@ export default function App() {
       <ManagerCopilot />
       <Suspense fallback={<section className="map-section"><p className="muted">Carregando mapa e inteligência geográfica...</p></section>}><SupermarketMap /></Suspense>
       <AdminOperations role={membership.role} />
-      <details className="planned-modules">
-        <summary>Próximos módulos em desenvolvimento <span>Escopo ainda pendente</span></summary>
-        <section className="module-grid">
-          {modules.map(([title, description]) => (
-            <article className="module-card" key={title}>
-              <h2>{title}</h2>
-              <p>{description}</p>
-              <span className="status">Em implantação</span>
-            </article>
-          ))}
-        </section>
-      </details>
       <p className="footnote dashboard-note">O painel apresenta somente informações disponíveis e verificadas. Métricas sem dados permanecem vazias.</p>
     </main>
   );

@@ -278,6 +278,11 @@ async def manager_shopper_insights_report_detail(
     )
     if not isinstance(rows, list) or not rows:
         raise HTTPException(status_code=404, detail="Relatório não encontrado.")
+    await main._write_manager_audit(
+        owner_id, "view", normalized_report_id,
+        "Relatório Shopper Insights B2B consultado.",
+        module="Relatórios B2B",
+    )
     return {"report": rows[0]["report_payload"], "metadata": {
         key: rows[0].get(key) for key in (
             "report_id", "report_version", "data_status", "period_start", "period_end", "filters", "created_at"
@@ -500,3 +505,39 @@ async def manager_shopper_insights_report_pdf(
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="justpay-shopper-insights-{normalized_report_id}.pdf"'},
     )
+
+
+
+@router.get("/api/manager/reports/shopper-insights/{report_id}/json")
+async def manager_shopper_insights_report_json(
+    report_id: str,
+    authorization: str | None = Header(default=None),
+):
+    """Export a saved report as JSON and record the export in the audit trail."""
+    import main
+    from uuid import UUID
+    from fastapi import HTTPException
+    from fastapi.responses import JSONResponse
+
+    owner_id = await main._verify_manager_owner(authorization)
+    try:
+        normalized_report_id = str(UUID(report_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Identificador de relatório inválido.") from exc
+    rows = await main._admin_request(
+        "GET", "/rest/v1/manager_commercial_reports",
+        params={
+            "select": "report_payload",
+            "owner_user_id": f"eq.{owner_id}",
+            "report_id": f"eq.{normalized_report_id}",
+            "limit": "1",
+        },
+    )
+    if not isinstance(rows, list) or not rows or not isinstance(rows[0].get("report_payload"), dict):
+        raise HTTPException(status_code=404, detail="Relatório não encontrado.")
+    await main._write_manager_audit(
+        owner_id, "export_json", normalized_report_id,
+        "Relatório Shopper Insights B2B exportado em JSON.",
+        module="Relatórios B2B",
+    )
+    return JSONResponse(content=rows[0]["report_payload"])

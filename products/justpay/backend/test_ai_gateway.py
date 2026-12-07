@@ -318,9 +318,9 @@ def test_commercial_snapshot_persists_only_available_aggregates(monkeypatch):
         if path.endswith("/rpc/justpay_manager_commercial_intelligence"):
             return {
                 "data_status": "available",
-                "stores": [{"store_id": "store-1"}],
-                "regions": [{"state": "SP"}],
-                "products": [{"product_name": "Arroz"}],
+                "stores": [{"store_id": "store-1", "distinct_users": 32}],
+                "regions": [{"state": "SP", "region": "Sudeste", "distinct_users": 32}],
+                "products": [{"product_name": "Arroz", "distinct_users": 32}],
                 "distinct_consumers": 32,
                 "events_analyzed": 24,
             }

@@ -15,10 +15,10 @@ export default function ManagerCopilot() {
   const [error, setError] = useState("");
   const [conversationId] = useState(() => {
     const key = "justpay-manager-copilot-conversation";
-    let id = sessionStorage.getItem(key);
+    let id = localStorage.getItem(key);
     if (!id) {
       id = crypto.randomUUID();
-      sessionStorage.setItem(key, id);
+      localStorage.setItem(key, id);
     }
     return id;
   });

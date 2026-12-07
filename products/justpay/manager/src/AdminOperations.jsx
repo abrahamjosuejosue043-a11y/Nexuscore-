@@ -10,6 +10,13 @@ export default function AdminOperations({ role }) {
   const [overview, setOverview] = useState(null);
   const [members, setMembers] = useState([]);
   const [queue, setQueue] = useState([]);
+  const [financeRows, setFinanceRows] = useState([]);
+  const [auditRows, setAuditRows] = useState([]);
+  const [financeType, setFinanceType] = useState("expense");
+  const [financeCategory, setFinanceCategory] = useState("");
+  const [financeDescription, setFinanceDescription] = useState("");
+  const [financeAmount, setFinanceAmount] = useState("");
+  const [financeDate, setFinanceDate] = useState(new Date().toISOString().slice(0, 10));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -60,12 +67,58 @@ export default function AdminOperations({ role }) {
     finally { setLoading(false); }
   }, [request]);
 
+  const loadFinance = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const { data, error: queryError } = await supabase.from("manager_financial_entries")
+        .select("id,entry_type,category,description,amount,currency,occurred_on,created_at")
+        .order("occurred_on", { ascending: false }).limit(200);
+      if (queryError) throw queryError;
+      setFinanceRows(data || []);
+    } catch (err) { setError(err.message || "Falha ao carregar lançamentos financeiros."); }
+    finally { setLoading(false); }
+  }, []);
+
+  const loadAudit = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const { data, error: queryError } = await supabase.from("manager_audit_logs")
+        .select("id,actor_id,action,module,record_id,summary,created_at")
+        .order("created_at", { ascending: false }).limit(100);
+      if (queryError) throw queryError;
+      setAuditRows(data || []);
+    } catch (err) { setError(err.message || "Falha ao carregar auditoria."); }
+    finally { setLoading(false); }
+  }, []);
+
   useEffect(() => {
     if (role !== "owner") return;
     if (tab === "overview") loadOverview();
     if (tab === "team") loadMembers();
     if (tab === "review") loadQueue();
-  }, [tab, role, loadOverview, loadMembers, loadQueue]);
+    if (tab === "finance") loadFinance();
+    if (tab === "audit") loadAudit();
+  }, [tab, role, loadOverview, loadMembers, loadQueue, loadFinance, loadAudit]);
+
+  async function createFinanceEntry(event) {
+    event.preventDefault(); setBusyId("finance"); setError(""); setNotice("");
+    const amount = Number(financeAmount);
+    if (!Number.isFinite(amount) || amount <= 0) { setError("Informe um valor maior que zero."); setBusyId(""); return; }
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const userId = sessionData?.session?.user?.id;
+      if (!userId) throw new Error("Sessão expirada.");
+      const { error: insertError } = await supabase.from("manager_financial_entries").insert({
+        entry_type: financeType, category: financeCategory.trim(), description: financeDescription.trim(),
+        amount, currency: "BRL", occurred_on: financeDate, created_by: userId,
+      });
+      if (insertError) throw insertError;
+      setNotice("Lançamento financeiro registrado.");
+      setFinanceCategory(""); setFinanceDescription(""); setFinanceAmount("");
+      await loadFinance();
+    } catch (err) { setError(err.message || "Não foi possível registrar o lançamento."); }
+    finally { setBusyId(""); }
+  }
 
   async function inviteMember(event) {
     event.preventDefault(); setBusyId("invite"); setError(""); setNotice("");
@@ -117,7 +170,7 @@ export default function AdminOperations({ role }) {
     return <section className="admin-operations"><h2>Operações administrativas</h2><p className="notice">Este conjunto de operações exige uma sessão de proprietário. Seu perfil atual não possui essa permissão.</p></section>;
   }
 
-  const tabs = [["overview", "Visão geral"], ["review", "Revisão de compras"], ["team", "Equipe e acessos"]];
+  const tabs = [["overview", "Visão geral"], ["review", "Revisão de compras"], ["team", "Equipe e acessos"], ["finance", "Financeiro"], ["audit", "Auditoria"]];
   const cards = overview ? [
     ["Contas consumidoras", overview.consumer_accounts],
     ["Com consentimento analítico", overview.consenting_consumers],
@@ -133,7 +186,7 @@ export default function AdminOperations({ role }) {
     <section className="admin-operations">
       <div className="admin-operations-heading">
         <div><p className="eyebrow">GESTÃO OPERACIONAL</p><h2>Operações do Manager</h2><p className="muted">Dados reais do backend. Ações administrativas são autenticadas e auditadas.</p></div>
-        <button className="secondary" onClick={() => tab === "overview" ? loadOverview() : tab === "team" ? loadMembers() : loadQueue()}>Atualizar</button>
+        <button className="secondary" onClick={() => tab === "overview" ? loadOverview() : tab === "team" ? loadMembers() : tab === "review" ? loadQueue() : tab === "finance" ? loadFinance() : loadAudit()}>Atualizar</button>
       </div>
       <nav className="admin-tabs" aria-label="Módulos operacionais">
         {tabs.map(([id, label]) => <button key={id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setError(""); setNotice(""); }}>{label}</button>)}
@@ -173,6 +226,40 @@ export default function AdminOperations({ role }) {
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {tab === "finance" && !loading && (
+        <div className="admin-list">
+          <div className="admin-list-heading"><h3>Livro financeiro</h3><span>{financeRows.length} lançamentos · limite 200</span></div>
+          <form className="admin-finance-form" onSubmit={createFinanceEntry}>
+            <label>Tipo<select value={financeType} onChange={(e) => setFinanceType(e.target.value)}><option value="expense">Despesa</option><option value="income">Receita</option></select></label>
+            <label>Categoria<input required value={financeCategory} onChange={(e) => setFinanceCategory(e.target.value)} maxLength={80} placeholder="Ex.: infraestrutura" /></label>
+            <label>Descrição<input value={financeDescription} onChange={(e) => setFinanceDescription(e.target.value)} maxLength={500} placeholder="Descrição do lançamento" /></label>
+            <label>Valor (R$)<input required type="number" min="0.01" step="0.01" value={financeAmount} onChange={(e) => setFinanceAmount(e.target.value)} /></label>
+            <label>Data<input required type="date" value={financeDate} onChange={(e) => setFinanceDate(e.target.value)} /></label>
+            <button type="submit" disabled={busyId === "finance"}>{busyId === "finance" ? "Salvando..." : "Registrar lançamento"}</button>
+          </form>
+          {financeRows.length === 0 && <p className="notice">Nenhum lançamento financeiro registrado.</p>}
+          {financeRows.map((row) => {
+            const isTest = /teste|test/i.test(`${row.category} ${row.description}`);
+            return <article className="admin-record" key={row.id}>
+              <div className="admin-record-main"><strong>{row.category} {isTest ? "· Registro de teste" : ""}</strong><span>{row.description || "Sem descrição"} · {row.occurred_on}</span><small>{row.entry_type === "income" ? "Receita registrada" : "Despesa registrada"}</small></div>
+              <strong className="admin-record-total">{row.entry_type === "income" ? "+" : "−"}{money(row.amount)}</strong>
+            </article>;
+          })}
+          <p className="admin-footnote">Lançamentos são registros administrativos, não confirmação bancária nem faturamento auditado. Registros identificados como teste são exibidos separadamente e não devem ser tratados como resultado financeiro real.</p>
+        </div>
+      )}
+
+      {tab === "audit" && !loading && (
+        <div className="admin-list">
+          <div className="admin-list-heading"><h3>Trilha de auditoria</h3><span>{auditRows.length} eventos · limite 100</span></div>
+          {!auditRows.length && <p className="notice">Nenhuma ação de auditoria registrada.</p>}
+          {auditRows.map((row) => <article className="admin-record" key={row.id}>
+            <div className="admin-record-main"><strong>{row.module} · {row.action}</strong><span>{row.summary || "Sem resumo"}</span><small>{new Date(row.created_at).toLocaleString("pt-BR")} · Registro {row.record_id || "sem referência"}</small></div>
+          </article>)}
+          <p className="admin-footnote">A trilha é somente leitura nesta tela. Acesso e alterações seguem as políticas RLS do Supabase.</p>
         </div>
       )}
 

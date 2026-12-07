@@ -143,7 +143,8 @@ def test_category_filter_never_reuses_all_store_sales_as_category_sales(monkeypa
     assert result["report_metadata"]["sample_size_consumers"] is None
     assert result["executive_kpis"]["average_ticket_brl"] is None
     assert result["executive_kpis"]["aggregate_sales_total_brl"] is None
-    assert result["module_status"]["executive_kpis"] == "not_supported"
+    assert result["module_status"]["executive_kpis"] == "insufficient_sample"
+    assert result["analytics_modules"]["executive_kpis"]["status"] == "insufficient_sample"
     assert len(result["product_performance"]) == 1
 
 

@@ -13,6 +13,8 @@ async def manager_commercial_comparisons(
     category: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
     state: Annotated[str | None, Query(min_length=2, max_length=2)] = None,
     region: Annotated[str | None, Query(min_length=3, max_length=20)] = None,
+    city: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
+    brand: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
     authorization: str | None = Header(default=None),
     response: Response = None,
 ):
@@ -90,6 +92,36 @@ async def manager_commercial_comparisons(
     }
 
     comparisons = []
+    if (city or brand) and dimension in {"state", "region"}:
+        return {
+            "dimension": dimension, "data_status": "not_supported",
+            "minimum_distinct_users": main.MINIMUM_COMMERCIAL_COHORT,
+            "period_start": result.get("period_start", period_start.isoformat()),
+            "period_end": result.get("period_end", period_end.isoformat()),
+            "city": city, "brand": brand, "comparisons": [], "count": 0,
+            "message": "Filtros de cidade e bandeira são aplicáveis às comparações por supermercado ou rede; escolha uma dessas dimensões.",
+        }
+    city_store_ids = None
+    if city:
+        metadata = await main._admin_request(
+            "GET",
+            "/rest/v1/justpay_stores",
+            params={
+                "select": "id,city,state,brand",
+                "active": "eq.true",
+                "verification_status": "eq.verified",
+                "city": f"ilike.{city}",
+                "limit": "5000",
+            },
+        )
+        city_store_ids = {
+            str(item.get("id")) for item in metadata
+            if isinstance(item, dict)
+            and str(item.get("city") or "").strip().casefold() == city.strip().casefold()
+            and (not state or str(item.get("state") or "").upper() == state.upper())
+            and (not brand or str(item.get("brand") or "").strip().casefold() == brand.strip().casefold())
+        } if isinstance(metadata, list) else set()
+
     if category_key and dimension != "store":
         return {
             "dimension": dimension, "data_status": "not_supported",
@@ -119,6 +151,10 @@ async def manager_commercial_comparisons(
             if state and store_state != state.upper():
                 continue
             if region and state_to_region.get(store_state, "").casefold() != region.casefold():
+                continue
+            if city_store_ids is not None and store_id not in city_store_ids:
+                continue
+            if brand and str(store.get("brand") or "").strip().casefold() != brand.strip().casefold():
                 continue
             quantity = float(item.get("quantity_total") or 0)
             row = grouped.setdefault(store_id, {
@@ -150,7 +186,12 @@ async def manager_commercial_comparisons(
                 continue
             if region and state_to_region.get(store_state, "").casefold() != region.casefold():
                 continue
-            key = str(item.get("store_id")) if dimension == "store" else str(item.get("brand") or "").strip()
+            store_id = str(item.get("store_id") or "")
+            if city_store_ids is not None and store_id not in city_store_ids:
+                continue
+            if brand and str(item.get("brand") or "").strip().casefold() != brand.strip().casefold():
+                continue
+            key = store_id if dimension == "store" else str(item.get("brand") or "").strip()
             if not key:
                 continue
             row = grouped.setdefault(key, {
@@ -195,7 +236,7 @@ async def manager_commercial_comparisons(
         "period_start": result.get("period_start", period_start.isoformat()),
         "period_end": result.get("period_end", period_end.isoformat()),
         "category": category,
-        "filters": {"state": state.upper() if state else None, "region": region},
+        "filters": {"state": state.upper() if state else None, "region": region, "city": city, "brand": brand},
         "comparisons": comparisons,
         "count": len(comparisons),
         "message": (

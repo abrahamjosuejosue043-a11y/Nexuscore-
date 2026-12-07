@@ -270,3 +270,34 @@ O estado dos dados de produção continua sem amostra real elegível. A interfac
 
 ### Diretriz global de módulos
 O roadmap integral da plataforma foi salvo em `JUSTPAY_MANAGER_ROADMAP.md`. Todos os módulos existentes e planejados deverão passar por inventário com decisão documentada de manter, reformular, remover ou desenvolver. O Manager completo continua sendo pré-requisito para iniciar o JustPay.AI.
+
+
+## 17. Fase 5 — Histórico, tabelas e gráficos (07/12/2026)
+
+### Entrega 5.1 — API de série temporal
+- Criado o módulo `products/justpay/backend/commercial_history_series.py` e registrada a rota `GET /api/manager/commercial-history/series`.
+- A rota exige autenticação e validação do proprietário pelo backend.
+- Consulta snapshots persistidos em `manager_commercial_history`, limita período e quantidade e solicita ordenação cronológica ao banco.
+- A resposta é uma allowlist: data da captura, período, estado de disponibilidade, tamanho mínimo da coorte e métricas agregadas autorizadas.
+- Não retorna o JSON bruto do snapshot, nomes de produtos, IDs de consumidores ou outros campos arbitrários.
+- Registros `empty`, `suppressed`, `insufficient_coverage` e `not_supported` não geram valores de gráfico. Snapshots declarados disponíveis são revalidados contra a coorte mínima de 30.
+
+### Primeira visualização
+- Integrado ao painel “Histórico e ferramentas avançadas” o botão “Carregar evolução”.
+- Criado gráfico SVG nativo da evolução de compras validadas, sem adicionar dependência externa.
+- A linha só aparece com pelo menos duas apurações reais elegíveis; estados vazios ou suprimidos são omitidos, sem interpolação.
+- Ticket médio não foi incluído: o snapshot atual não o persiste como métrica independente confiável.
+
+### Testes e publicação
+- Testes novos em `test_commercial_history_series.py`: allowlist de métricas, proteção contra coorte insuficiente, estados sem dados e resposta vazia.
+- GitHub Actions backend run `47921876613`: sucesso, 33 testes aprovados.
+- GitHub Actions Manager Web run `47922123443`: build e backend tests concluídos com sucesso.
+- Backend Render deploy `dep-dcbi6fp0u2ec73efl9vg`, commit `1d446613f296338eaecacef4f33de5044792b60f`: `live`.
+- Portal Render deploy `dep-dcbi73el5mhc73a0klbg`, commit `5ad52acc6b8f9b6b4e9f806cde277b4577f43e9a`: `live`.
+
+### Pendências para fechamento da Fase 5
+- Validar a rota e o gráfico em sessão autenticada real do proprietário.
+- Completar integridade histórica: coerência de períodos, duplicidades e validação dos payloads persistidos.
+- Desenvolver tabela histórica com filtros e estados de cobertura.
+- Ampliar as séries apenas para métricas que estejam efetivamente armazenadas e sejam estatisticamente válidas.
+- Validar experiência desktop e Android. A Fase 5 não está concluída.

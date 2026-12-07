@@ -25,6 +25,7 @@ export default function AdminOperations({ role }) {
   const [catalogUnit, setCatalogUnit] = useState("un");
   const [catalogPrice, setCatalogPrice] = useState("");
   const [report, setReport] = useState(null);
+  const [reportHistory, setReportHistory] = useState([]);
   const [reportPeriod, setReportPeriod] = useState("90");
   const [reportState, setReportState] = useState("");
   const [reportRegion, setReportRegion] = useState("");
@@ -158,6 +159,25 @@ export default function AdminOperations({ role }) {
       setReport(result);
       setNotice(result.message || "Relatório gerado.");
     } catch (err) { setError(err.message || "Falha ao gerar relatório."); }
+    finally { setBusyId(""); }
+  }
+
+  async function loadReportHistory() {
+    setBusyId("report-history"); setError("");
+    try {
+      const result = await request("/api/manager/reports/shopper-insights/history?limit=30");
+      setReportHistory(Array.isArray(result.reports) ? result.reports : []);
+    } catch (err) { setError(err.message || "Falha ao carregar histórico de relatórios."); }
+    finally { setBusyId(""); }
+  }
+
+  async function openSavedReport(reportId) {
+    setBusyId(reportId); setError(""); setNotice("");
+    try {
+      const result = await request(`/api/manager/reports/shopper-insights/${encodeURIComponent(reportId)}`);
+      setReport(result.report);
+      setNotice("Relatório recuperado do histórico.");
+    } catch (err) { setError(err.message || "Falha ao recuperar relatório."); }
     finally { setBusyId(""); }
   }
 
@@ -359,6 +379,13 @@ export default function AdminOperations({ role }) {
             <label>Bandeira<input value={reportBrand} onChange={(e) => setReportBrand(e.target.value)} maxLength={120} placeholder="Rede" /></label>
             <label>Categoria<input value={reportCategory} onChange={(e) => setReportCategory(e.target.value)} maxLength={120} placeholder="Mercearia" /></label>
             <button type="button" disabled={busyId === "report"} onClick={generateReport}>{busyId === "report" ? "Gerando..." : "Gerar relatório"}</button>
+          </div>
+          <div className="admin-report-history">
+            <button type="button" className="secondary" disabled={busyId === "report-history"} onClick={loadReportHistory}>{busyId === "report-history" ? "Carregando histórico..." : "Carregar histórico salvo"}</button>
+            {reportHistory.map((saved) => <div className="admin-report-history-row" key={saved.report_id}>
+              <span><strong>{saved.data_status}</strong> · {saved.period_start ? new Date(saved.period_start).toLocaleDateString("pt-BR") : "—"} a {saved.period_end ? new Date(saved.period_end).toLocaleDateString("pt-BR") : "—"}</span>
+              <button className="secondary" disabled={busyId === saved.report_id} onClick={() => openSavedReport(saved.report_id)}>Abrir</button>
+            </div>)}
           </div>
           {!report && <p className="notice">Selecione os filtros e gere uma apuração. O motor usa somente compras validadas, consentidas e grupos com pelo menos 30 consumidores distintos.</p>}
           {report && <>

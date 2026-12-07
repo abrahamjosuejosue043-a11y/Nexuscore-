@@ -942,3 +942,7 @@ app.include_router(commercial_comparisons_router)
 from commercial_indicators import router as commercial_indicators_router
 app.include_router(commercial_indicators_router)
 
+
+
+from shopper_insights_reports import router as shopper_insights_reports_router
+app.include_router(shopper_insights_reports_router)

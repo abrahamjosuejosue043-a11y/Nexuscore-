@@ -168,7 +168,7 @@ async def manager_shopper_insights_report(
         "temporal_heatmap": [],
         "analytics_modules": {
             "executive_kpis": {
-                "status": "ready" if data_status == "available" else ("empty" if data_status == "empty" else "insufficient_sample"),
+                "status": ("insufficient_sample" if category else "ready") if data_status == "available" else ("empty" if data_status == "empty" else "insufficient_sample"),
                 "metrics": {
                     "average_ticket_brl": average_ticket,
                     "purchase_frequency_per_consumer": None,

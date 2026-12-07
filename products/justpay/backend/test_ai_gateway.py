@@ -168,3 +168,33 @@ def test_duplicate_purchase_response_is_idempotent(monkeypatch):
     assert result["status"] == "duplicate"
     assert result["duplicate"] is True
     assert result["items_received"] == 0
+
+
+def test_manager_store_map_requires_owner_and_returns_only_verified_geolocated_stores(monkeypatch):
+    import asyncio
+    import main
+
+    calls = []
+
+    async def verify_owner(_authorization):
+        return "00000000-0000-0000-0000-000000000001"
+
+    async def admin(method, path, *, params=None, body=None):
+        calls.append((method, path, params))
+        return [
+            {"id": "1", "name": "Loja com coordenadas", "brand": "Rede A", "latitude": -23.5, "longitude": -46.6},
+            {"id": "2", "name": "Loja sem coordenadas", "brand": "Rede B", "latitude": None, "longitude": None},
+        ]
+
+    monkeypatch.setattr(main, "_verify_manager_owner", verify_owner)
+    monkeypatch.setattr(main, "_admin_request", admin)
+
+    result = asyncio.run(main.manager_stores_map("Bearer test"))
+
+    assert len(calls) == 1
+    assert calls[0][1] == "/rest/v1/justpay_stores"
+    assert calls[0][2]["active"] == "eq.true"
+    assert calls[0][2]["verification_status"] == "eq.verified"
+    assert len(result["stores"]) == 1
+    assert result["stores"][0]["id"] == "1"
+    assert result["summary"] == {"verified": 2, "mapped": 1, "without_coordinates": 1}

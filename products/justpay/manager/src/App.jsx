@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { Suspense, lazy, useState } from "react";
 import { supabase, supabaseConfigured } from "./lib/supabase.js";
-import SupermarketMap from "./SupermarketMap.jsx";
+const SupermarketMap = lazy(() => import("./SupermarketMap.jsx"));
 import ManagerCopilot from "./ManagerCopilot.jsx";
 import AdminOperations from "./AdminOperations.jsx";
 
@@ -104,7 +104,7 @@ export default function App() {
         <p className="muted">Seu assistente principal para analisar a plataforma, consultar indicadores autorizados e acompanhar a inteligência comercial.</p>
       </section>
       <ManagerCopilot />
-      <SupermarketMap />
+      <Suspense fallback={<section className="map-section"><p className="muted">Carregando mapa e inteligência geográfica...</p></section>}><SupermarketMap /></Suspense>
       <AdminOperations role={membership.role} />
       <details className="planned-modules">
         <summary>Próximos módulos em desenvolvimento <span>Escopo ainda pendente</span></summary>

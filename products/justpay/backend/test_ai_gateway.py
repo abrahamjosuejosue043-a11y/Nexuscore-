@@ -443,3 +443,45 @@ def test_manager_copilot_persists_greeting_exchange(monkeypatch):
     assert calls[1][0] == "POST"
     assert calls[1][2]["role"] == "assistant"
     assert calls[1][2]["model"] == "greeting"
+
+
+def test_copilot_operational_context_uses_only_aggregate_allowlisted_data(monkeypatch):
+    import asyncio
+    import main
+    from ai_gateway import _manager_copilot_operational_context
+
+    async def admin(method, path, *, params=None, body=None):
+        if path.endswith("justpay_manager_platform_overview"):
+            return {
+                "consumer_accounts": 12,
+                "purchase_events_validated": 80,
+                "private_email": "must-not-leak@example.com",
+            }
+        if path.endswith("justpay_manager_commercial_intelligence"):
+            assert body["p_minimum_users"] == 30
+            return {
+                "data_status": "available",
+                "distinct_consumers": 35,
+                "events_analyzed": 80,
+                "minimum_distinct_users": 30,
+                "stores": [{
+                    "store_name": "Loja Centro", "brand": "Rede A", "city": "Campinas",
+                    "state": "SP", "distinct_users": 35, "validated_purchase_events": 80,
+                    "aggregate_sales_total_brl": 4200.0, "private_user_id": "must-not-leak",
+                }],
+                "products": [{
+                    "product_name": "Arroz", "category": "Mercearia", "distinct_users": 31,
+                    "average_unit_price_brl": 25.5, "consumer_email": "must-not-leak@example.com",
+                }],
+                "private_receipt": "must-not-leak",
+            }
+        raise AssertionError(path)
+
+    monkeypatch.setattr(main, "_admin_request", admin)
+    result = asyncio.run(_manager_copilot_operational_context())
+
+    assert "Loja Centro" in result
+    assert "4200.0" in result
+    assert "Arroz" in result
+    assert "must-not-leak" not in result
+    assert "private_email" not in result

@@ -43,8 +43,8 @@ def test_report_returns_empty_state_without_inventing_kpis(monkeypatch):
     assert calls[0][2]["p_minimum_users"] == 30
     assert calls[1][0] == "POST"
     assert calls[1][1] == "/rest/v1/manager_commercial_reports"
-    assert calls[1][3]["owner_user_id"] == "00000000-0000-0000-0000-000000000001"
-    assert calls[1][3]["report_payload"]["report_metadata"]["report_id"] == result["report_metadata"]["report_id"]
+    assert calls[1][2]["owner_user_id"] == "00000000-0000-0000-0000-000000000001"
+    assert calls[1][2]["report_payload"]["report_metadata"]["report_id"] == result["report_metadata"]["report_id"]
 
 
 def test_report_uses_only_verified_cohort_safe_store_and_product_rows(monkeypatch):

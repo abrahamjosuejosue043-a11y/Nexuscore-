@@ -16,6 +16,8 @@ app = FastAPI(
 # Static /series route must precede the dynamic /{snapshot_id} route.
 from commercial_history_series import router as commercial_history_series_router
 app.include_router(commercial_history_series_router)
+from commercial_history_integrity import router as commercial_history_integrity_router
+app.include_router(commercial_history_integrity_router)
 
 # Register static history-series route before the dynamic /{snapshot_id} route below.
 
@@ -223,6 +225,8 @@ async def manager_create_commercial_snapshot(
         "period_end": result.get("period_end", period_end.isoformat()),
         "stores": result.get("stores", []) if isinstance(result.get("stores"), list) else [],
         "regions": result.get("regions", []) if isinstance(result.get("regions"), list) else [],
+        "cities": result.get("cities", []) if isinstance(result.get("cities"), list) else [],
+        "city_brands": result.get("city_brands", []) if isinstance(result.get("city_brands"), list) else [],
         "products": result.get("products", []) if isinstance(result.get("products"), list) else [],
         "distinct_consumers": result.get("distinct_consumers"),
         "events_analyzed": result.get("events_analyzed"),

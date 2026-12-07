@@ -27,6 +27,7 @@ async def manager_shopper_insights_report(
     region: Annotated[str | None, Query(min_length=3, max_length=20)] = None,
     city: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
     brand: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
+    store_name: Annotated[str | None, Query(min_length=2, max_length=160)] = None,
     store_id: Annotated[str | None, Query(min_length=36, max_length=36)] = None,
     category: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
     authorization: str | None = Header(default=None),
@@ -77,6 +78,7 @@ async def manager_shopper_insights_report(
         and (not region or _matches(_STATE_REGIONS.get(str(row.get("state") or "").upper()), region))
         and _matches(row.get("city"), city)
         and _matches(row.get("brand"), brand)
+        and (not store_name or store_name.strip().casefold() in str(row.get("store_name") or "").casefold())
         and (not parsed_store_id or str(row.get("store_id")) == parsed_store_id)
     ]
 
@@ -137,7 +139,7 @@ async def manager_shopper_insights_report(
     report_id = str(uuid4())
     filters = {
         "state": normalized_state, "region": region, "city": city,
-        "brand": brand, "store_id": parsed_store_id, "category": category,
+        "brand": brand, "store_name": store_name, "store_id": parsed_store_id, "category": category,
     }
     report = {
         "report_metadata": {

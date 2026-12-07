@@ -406,7 +406,7 @@ async def manager_copilot_reply(message: str, authorization: Optional[str], conv
     """Owner-only administrative copilot with read-only access to verified aggregate KPIs."""
     user_id = await _verify_manager_owner(authorization)
     _enforce_rate_limit(f"manager:{user_id}")
-    if not re.fullmatch(r"[0-9a-fA-F-]{36}", conversation_id):
+    if not re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", conversation_id):
         raise HTTPException(status_code=422, detail="Identificador de conversa inválido.")
     normalized_message = re.sub(r"[^a-zà-ÿ0-9 ]", " ", message.lower()).strip()
     if normalized_message in {"oi", "ola", "olá", "bom dia", "boa tarde", "boa noite", "tudo bem", "ola tudo bem", "olá tudo bem"}:

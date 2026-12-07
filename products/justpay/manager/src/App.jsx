@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { supabase, supabaseConfigured } from "./lib/supabase.js";
 import SupermarketMap from "./SupermarketMap.jsx";
 import ManagerCopilot from "./ManagerCopilot.jsx";
+import AdminOperations from "./AdminOperations.jsx";
 
 const modules = [
   ["Visão geral", "Indicadores agregados da plataforma"],
@@ -107,6 +108,7 @@ export default function App() {
       </section>
       <ManagerCopilot />
       <SupermarketMap />
+      <AdminOperations role={membership.role} />
       <details className="planned-modules">
         <summary>Módulos da plataforma <span>Estrutura em implantação</span></summary>
         <section className="module-grid">

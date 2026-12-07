@@ -871,3 +871,6 @@ async def manager_review_purchase(event_id: str, payload: PurchaseReviewRequest,
 
 from commercial_comparisons import router as commercial_comparisons_router
 app.include_router(commercial_comparisons_router)
+
+from commercial_indicators import router as commercial_indicators_router
+app.include_router(commercial_indicators_router)

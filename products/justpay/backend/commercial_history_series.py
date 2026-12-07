@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from math import isfinite
 
 from fastapi import APIRouter, Header, Query
 
@@ -8,9 +9,16 @@ _ALLOWED_STATUSES = {"available", "empty", "suppressed", "insufficient_coverage"
 
 
 def _safe_number(value):
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
         return None
     return value
+
+
+def _safe_minimum(value):
+    try:
+        return max(30, int(value or 30))
+    except (TypeError, ValueError, OverflowError):
+        return 30
 
 
 def _snapshot_series_point(row):
@@ -24,7 +32,7 @@ def _snapshot_series_point(row):
         "period_start": row.get("period_start"),
         "period_end": row.get("period_end"),
         "data_status": status,
-        "minimum_distinct_users": max(30, int(row.get("minimum_distinct_users") or 30)),
+        "minimum_distinct_users": _safe_minimum(row.get("minimum_distinct_users")),
         "metrics": None,
     }
 

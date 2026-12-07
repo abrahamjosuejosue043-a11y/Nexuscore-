@@ -137,7 +137,7 @@ Esses módulos ainda não devem ser considerados implementados; esta seção reg
 - Portal: `https://justpay-manager-portal.onrender.com`
 - Arquivos principais: `products/justpay/backend/main.py`, `products/justpay/backend/test_ai_gateway.py`, `products/justpay/manager/src/SupermarketMap.jsx`, `products/justpay/manager/src/App.jsx`, `products/justpay/manager/src/styles.css`.
 
-**Ponto de retomada:** Fase 4.3/8 — concluir testes automatizados e funcionais, validar histórico no portal e fechar a documentação. Não avançar para 4.4 antes da validação e do aceite de 4.3.
+**Ponto de retomada:** Fase 4.3 permanece com pendências próprias de histórico e testes funcionais autenticados. A Fase 4.4 pode avançar em paralelo, pois o JustPay.AI ainda será desenvolvido posteriormente; dados sintéticos ficam restritos aos testes isolados e nunca são inseridos na produção.
 
 
 ## 13. Início da Fase 4.4 — Comparações (7/12/2026)
@@ -181,3 +181,40 @@ GitHub Actions ainda não apresentou execução efetiva dos testes para os commi
 4. Validar comparações de estado/região com grupos elegíveis e ausência de vazamento.
 5. Completar cobertura por categoria e rede quando o warehouse oferecer métricas categorizadas apropriadas.
 6. Validar o fluxo funcional autenticado antes de marcar 4.4 concluída.
+
+
+## 14. Integração visual e validação da Fase 4.4 — atualização 07/12/2026
+
+### Entrega visual
+- `products/justpay/manager/src/SupermarketMap.jsx`: painel **Comparações comerciais** integrado ao portal.
+- Dimensões disponíveis na interface: supermercado, rede/bandeira, estado e região.
+- O painel reaproveita os filtros já existentes de período, estado, região e categoria.
+- Exibe status da consulta, quantidade de grupos, mínimo de privacidade e mensagens para dados vazios ou dimensões ainda não suportadas.
+- Tabela responsiva para indicadores agregados; sem exposição de identificadores ou totais individuais de consumidores.
+- `products/justpay/manager/src/styles.css`: estilos responsivos para telas menores.
+- A consulta é autenticada com o token da sessão Supabase e usa `cache: no-store`.
+
+### Reforço de privacidade no backend
+- `commercial_comparisons.py` agora revalida o mínimo de 30 consumidores em cada linha de supermercado, estado/região e produto, além da verificação da coorte global.
+- Grupos abaixo de 30 ou sem campo de amostra válido são descartados antes de montar as comparações.
+- Rede é calculada somente a partir de unidades elegíveis; consumidores distintos não são somados entre unidades.
+- Categoria continua suportada apenas na dimensão supermercado. Rede/região com categoria retorna `not_supported`, sem estimativas.
+
+### Testes e build
+- Foram adicionados cenários de comparação por supermercado, rede e região, estado vazio, supressão por grupo abaixo de 30 e supressão da coorte global abaixo de 30.
+- Execução GitHub Actions:
+  - Backend validation, run `47910954858`: concluído com sucesso.
+  - Manager Web build, run `47910954886`: concluído com sucesso.
+  - A etapa de testes do workflow do portal registrou `14 passed`.
+  - Build do Manager Web concluído com sucesso.
+- Durante a primeira execução, os testes detectaram chamadas incorretas à função e defaults Query incompatíveis com chamadas diretas. Foram corrigidos; a execução seguinte passou.
+
+### Publicação
+- Portal Render: deploy do commit `15214ca972e5126aeabecfcd8348f5fd42bfa1df` em estado `live`.
+- Backend Render: build do mesmo commit concluído com sucesso; nova instância iniciou a aplicação e registrou `Application startup complete`, com verificações internas `GET /health` respondendo 200. No último estado consultado, o recurso ainda mostrava `update_in_progress`; aguardar o estado final do deploy.
+- O acesso externo direto ao endpoint não pôde ser confirmado nesta sessão. O teste funcional autenticado da rota em produção ainda está pendente.
+
+### Estado real da Fase 4.4
+**Implementação da API e interface: entregue. Testes automatizados e build: aprovados. Deploy do portal: live. Deploy do backend: build concluído e aplicação iniciada, aguardando confirmação final do rollout.**
+
+A Fase 4.4 ainda **não está encerrada**: falta confirmar o estado final do deploy do backend e realizar uma consulta autenticada ponta a ponta no portal. A ausência de compras reais continua sendo um estado vazio esperado; não bloqueia a arquitetura e não autoriza a geração de números fictícios.

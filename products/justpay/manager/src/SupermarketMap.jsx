@@ -65,6 +65,9 @@ export default function SupermarketMap() {
   const [mapTarget, setMapTarget] = useState(null);
   const [mapSearchStatus, setMapSearchStatus] = useState("idle");
   const [mapReady, setMapReady] = useState(false);
+  const [historySnapshots, setHistorySnapshots] = useState([]);
+  const [historyStatus, setHistoryStatus] = useState("idle");
+  const [historyMessage, setHistoryMessage] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -314,6 +317,47 @@ export default function SupermarketMap() {
     }
   }
 
+  async function loadCommercialHistory() {
+    setHistoryStatus("loading");
+    setHistoryMessage("");
+    try {
+      const { data } = await (await import("./lib/supabase.js")).supabase.auth.getSession();
+      const token = data?.session?.access_token;
+      if (!token) throw new Error("Sua sessão expirou. Entre novamente no Manager.");
+      const response = await fetch(`${API_BASE}/api/manager/commercial-history?limit=30`, {
+        headers: { Authorization: `Bearer ${token}` }, cache: "no-store"
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail || "Não foi possível consultar o histórico.");
+      setHistorySnapshots(Array.isArray(payload.snapshots) ? payload.snapshots : []);
+      setHistoryStatus("ready");
+    } catch (err) {
+      setHistoryStatus("error");
+      setHistoryMessage(err.message || "Falha ao consultar o histórico.");
+    }
+  }
+
+  async function captureCommercialSnapshot() {
+    setHistoryStatus("saving");
+    setHistoryMessage("");
+    try {
+      const { data } = await (await import("./lib/supabase.js")).supabase.auth.getSession();
+      const token = data?.session?.access_token;
+      if (!token) throw new Error("Sua sessão expirou. Entre novamente no Manager.");
+      const response = await fetch(`${API_BASE}/api/manager/commercial-history/snapshots?period_days=${periodDays}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail || "Não foi possível registrar o histórico.");
+      setHistoryMessage("Apuração histórica registrada. Status dos dados: " + payload.snapshot.data_status + ".");
+      await loadCommercialHistory();
+    } catch (err) {
+      setHistoryStatus("error");
+      setHistoryMessage(err.message || "Falha ao registrar o histórico.");
+    }
+  }
+
   function resetFilters() {
     setSearch("");
     setAppliedSearch("");
@@ -451,6 +495,21 @@ export default function SupermarketMap() {
           <div><h3>Inteligência comercial</h3><p>Somente compras validadas e grupos com pelo menos 10 consumidores distintos</p></div>
           <span>{indicatorStatus === "ready" ? "Atualizado " + new Date(indicators.updated_at).toLocaleString("pt-BR") : indicatorStatus === "loading" ? "Atualizando…" : "Indisponível"}</span>
         </div>
+        <div className="commercial-history-actions">
+          <button type="button" className="secondary" onClick={loadCommercialHistory} disabled={historyStatus === "loading" || historyStatus === "saving"}>Consultar histórico</button>
+          <button type="button" className="primary" onClick={captureCommercialSnapshot} disabled={historyStatus === "loading" || historyStatus === "saving" || indicatorStatus !== "ready"}>{historyStatus === "saving" ? "Registrando…" : "Registrar apuração histórica"}</button>
+        </div>
+        {historyMessage && <p className="map-message">{historyMessage}</p>}
+        {historyStatus === "error" && <p className="map-message map-error">{historyMessage}</p>}
+        {historySnapshots.length > 0 && <div className="commercial-history-list">
+          <h4>Apurações anteriores</h4>
+          {historySnapshots.map((snapshot) => <div key={snapshot.id}>
+            <strong>{new Date(snapshot.captured_at).toLocaleString("pt-BR")}</strong>
+            <span>Período: {new Date(snapshot.period_start).toLocaleDateString("pt-BR")} – {new Date(snapshot.period_end).toLocaleDateString("pt-BR")}</span>
+            <small>Status: {snapshot.data_status} · mínimo {snapshot.minimum_distinct_users} consumidores</small>
+          </div>)}
+        </div>}
+        {historyStatus === "ready" && historySnapshots.length === 0 && <p className="map-message">Ainda não há apurações históricas registradas.</p>}
         {indicatorStatus === "ready" && <>
           <div className="commercial-stats">
             <div><strong>{indicators.stores?.length || 0}</strong><span>Unidades com amostra segura</span></div>

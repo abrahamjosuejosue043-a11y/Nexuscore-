@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://justpay.ai/schemas/shopper-insights-b2b-v2.schema.json",
+  "title": "JustPay Shopper Insights B2B v2",
+  "type": "object",
+  "required": [
+    "report_schema",
+    "report_metadata",
+    "executive_kpis",
+    "product_performance",
+    "analytics_modules",
+    "module_status",
+    "methodology"
+  ],
+  "properties": {
+    "report_schema": {
+      "const": "justpay-shopper-insights-b2b-v2"
+    },
+    "report_metadata": {
+      "type": "object",
+      "required": [
+        "report_id",
+        "report_version",
+        "data_status",
+        "minimum_distinct_users"
+      ],
+      "properties": {
+        "report_version": {
+          "const": "2.0"
+        },
+        "minimum_distinct_users": {
+          "type": "integer",
+          "minimum": 30
+        },
+        "data_status": {
+          "enum": [
+            "available",
+            "empty",
+            "suppressed",
+            "insufficient_coverage"
+          ]
+        }
+      }
+    },
+    "executive_kpis": {
+      "type": "object",
+      "properties": {
+        "average_ticket_brl": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "validated_purchase_events": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "aggregate_sales_total_brl": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "distinct_consumers": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "product_performance": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "distinct_consumers": {
+            "type": "integer",
+            "minimum": 30
+          },
+          "product": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "analytics_modules": {
+      "type": "object",
+      "required": [
+        "executive_kpis",
+        "product_performance",
+        "basket_affinity",
+        "share_of_wallet",
+        "price_elasticity",
+        "promotion_cannibalization",
+        "temporal_heatmap",
+        "churn_and_migration"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "executive_kpis": {
+          "$ref": "#/$defs/module"
+        },
+        "product_performance": {
+          "$ref": "#/$defs/module"
+        },
+        "basket_affinity": {
+          "$ref": "#/$defs/module"
+        },
+        "share_of_wallet": {
+          "$ref": "#/$defs/module"
+        },
+        "price_elasticity": {
+          "$ref": "#/$defs/module"
+        },
+        "promotion_cannibalization": {
+          "$ref": "#/$defs/module"
+        },
+        "temporal_heatmap": {
+          "$ref": "#/$defs/module"
+        },
+        "churn_and_migration": {
+          "$ref": "#/$defs/module"
+        }
+      }
+    },
+    "module_status": {
+      "type": "object",
+      "additionalProperties": {
+        "enum": [
+          "ready",
+          "insufficient_sample",
+          "empty",
+          "available",
+          "insufficient_coverage"
+        ]
+      }
+    },
+    "methodology": {
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "module": {
+      "type": "object",
+      "required": [
+        "status",
+        "metrics",
+        "coverage"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "ready",
+            "insufficient_sample",
+            "empty"
+          ]
+        },
+        "metrics": {
+          "type": "object"
+        },
+        "coverage": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

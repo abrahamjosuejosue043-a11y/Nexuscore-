@@ -406,3 +406,40 @@ def test_manager_map_hides_available_payload_below_thirty_users(monkeypatch):
     assert result["distinct_consumers"] is None
     assert result["events_analyzed"] is None
 
+
+
+
+def test_manager_copilot_persists_greeting_exchange(monkeypatch):
+    import asyncio
+    import ai_gateway
+
+    calls = []
+
+    async def verify_owner(_authorization):
+        return "00000000-0000-0000-0000-000000000001"
+
+    def rate_limit(_user_id):
+        return None
+
+    async def db_request(method, *, params=None, body=None):
+        calls.append((method, params, body))
+        return []
+
+    monkeypatch.setattr(ai_gateway, "_verify_manager_owner", verify_owner)
+    monkeypatch.setattr(ai_gateway, "_enforce_rate_limit", rate_limit)
+    monkeypatch.setattr(ai_gateway, "_copilot_db_request", db_request)
+
+    result = asyncio.run(ai_gateway.manager_copilot_reply(
+        message="Olá",
+        authorization="Bearer test-token",
+        conversation_id="00000000-0000-0000-0000-000000000002",
+    ))
+
+    assert result["provider"] == "local"
+    assert result["conversation_id"] == "00000000-0000-0000-0000-000000000002"
+    assert len(calls) == 2
+    assert calls[0][0] == "POST"
+    assert calls[0][2]["role"] == "user"
+    assert calls[1][0] == "POST"
+    assert calls[1][2]["role"] == "assistant"
+    assert calls[1][2]["model"] == "greeting"

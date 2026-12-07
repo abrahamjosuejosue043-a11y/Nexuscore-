@@ -3,6 +3,8 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
 const API_BASE = (import.meta.env.VITE_MANAGER_API_URL || "https://justpay-ai-api-cs2f.onrender.com").replace(/\/$/, "");
+const clean = (value) => String(value || "").trim();
+const uniqueSorted = (values) => [...new Set(values.map(clean).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
 
 function markerPopup(store) {
   const content = document.createElement("div");
@@ -27,6 +29,10 @@ export default function SupermarketMap() {
   const [status, setStatus] = useState("loading");
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [stateFilter, setStateFilter] = useState("");
+  const [cityFilter, setCityFilter] = useState("");
+  const [brandFilter, setBrandFilter] = useState("");
+  const [unitFilter, setUnitFilter] = useState("");
   const [selected, setSelected] = useState(null);
 
   useEffect(() => {
@@ -75,11 +81,36 @@ export default function SupermarketMap() {
     };
   }, []);
 
+  const states = uniqueSorted(stores.map((store) => store.state));
+  const cities = uniqueSorted(stores
+    .filter((store) => !stateFilter || clean(store.state) === stateFilter)
+    .map((store) => store.city));
+  const brands = uniqueSorted(stores.map((store) => store.brand));
+  const units = uniqueSorted(stores
+    .filter((store) => (!stateFilter || clean(store.state) === stateFilter)
+      && (!cityFilter || clean(store.city) === cityFilter)
+      && (!brandFilter || clean(store.brand) === brandFilter))
+    .map((store) => store.name));
+
   const visibleStores = stores.filter((store) => {
     const term = search.trim().toLocaleLowerCase("pt-BR");
-    return !term || [store.name, store.brand, store.city, store.state, store.address]
+    const matchesSearch = !term || [store.name, store.brand, store.city, store.state, store.address]
       .some((value) => String(value || "").toLocaleLowerCase("pt-BR").includes(term));
+    return matchesSearch
+      && (!stateFilter || clean(store.state) === stateFilter)
+      && (!cityFilter || clean(store.city) === cityFilter)
+      && (!brandFilter || clean(store.brand) === brandFilter)
+      && (!unitFilter || clean(store.name) === unitFilter);
   });
+
+  function resetFilters() {
+    setSearch("");
+    setStateFilter("");
+    setCityFilter("");
+    setBrandFilter("");
+    setUnitFilter("");
+    setSelected(null);
+  }
 
   useEffect(() => {
     if (!mapInstance.current || !markersLayer.current) return;
@@ -110,6 +141,36 @@ export default function SupermarketMap() {
         </div>
         <input className="map-search" aria-label="Buscar supermercado" placeholder="Buscar rede, cidade ou unidade" value={search} onChange={(event) => setSearch(event.target.value)} />
       </div>
+
+      <div className="map-filters" aria-label="Filtros do mapa">
+        <label>Estado
+          <select value={stateFilter} onChange={(event) => { setStateFilter(event.target.value); setCityFilter(""); setUnitFilter(""); }}>
+            <option value="">Todos os estados</option>
+            {states.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </label>
+        <label>Cidade
+          <select value={cityFilter} onChange={(event) => { setCityFilter(event.target.value); setUnitFilter(""); }} disabled={!cities.length}>
+            <option value="">Todas as cidades</option>
+            {cities.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </label>
+        <label>Rede / bandeira
+          <select value={brandFilter} onChange={(event) => { setBrandFilter(event.target.value); setUnitFilter(""); }} disabled={!brands.length}>
+            <option value="">Todas as redes</option>
+            {brands.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </label>
+        <label>Unidade
+          <select value={unitFilter} onChange={(event) => setUnitFilter(event.target.value)} disabled={!units.length}>
+            <option value="">Todas as unidades</option>
+            {units.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </label>
+        <button type="button" className="secondary map-reset" onClick={resetFilters}>Limpar filtros</button>
+      </div>
+      <p className="map-filter-count">{visibleStores.length} unidade(s) correspondem aos filtros</p>
+
       <div className="map-stats">
         <div><strong>{summary.verified}</strong><span>Unidades verificadas</span></div>
         <div><strong>{summary.mapped}</strong><span>No mapa</span></div>
@@ -118,9 +179,10 @@ export default function SupermarketMap() {
       {status === "loading" && <p className="map-message">Carregando unidades verificadas…</p>}
       {status === "error" && <p className="map-message map-error" role="alert">{error}</p>}
       <div className="map-canvas" ref={mapElement} role="application" aria-label="Mapa interativo de supermercados" />
-      {status === "ready" && stores.length === 0 && <p className="map-message">Ainda não existem supermercados verificados cadastrados. O mapa não exibirá pontos fictícios.</p>}
+      {status === "ready" && stores.length === 0 && <p className="map-message">Ainda não existem supermercados verificados cadastrados. Os filtros serão preenchidos automaticamente quando unidades reais forem cadastradas e verificadas.</p>}
+      {status === "ready" && stores.length > 0 && visibleStores.length === 0 && <p className="map-message">Nenhuma unidade corresponde à combinação atual de filtros. Ajuste ou limpe os filtros.</p>}
       {selected && <div className="selected-store"><strong>{selected.name}</strong><span>{selected.brand} · {[selected.city, selected.state].filter(Boolean).join(" / ")}</span><button type="button" className="secondary" onClick={() => setSelected(null)}>Fechar detalhes</button></div>}
-      <p className="map-footnote">Os marcadores representam estabelecimentos cadastrados, não consumidores nem compras. Dados comerciais serão exibidos somente após validação e agregação adequada.</p>
+      <p className="map-footnote">Os marcadores representam estabelecimentos cadastrados, não consumidores nem compras. Filtros por período e categoria comercial serão ativados na etapa de indicadores, quando houver dados validados disponíveis.</p>
     </section>
   );
 }

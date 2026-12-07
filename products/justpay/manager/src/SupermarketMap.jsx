@@ -67,6 +67,10 @@ export default function SupermarketMap() {
   const [mapSearchStatus, setMapSearchStatus] = useState("idle");
   const [mapReady, setMapReady] = useState(false);
   const [historySnapshots, setHistorySnapshots] = useState([]);
+  const [historyFrom, setHistoryFrom] = useState("");
+  const [historyTo, setHistoryTo] = useState("");
+  const [historyDataStatus, setHistoryDataStatus] = useState("");
+  const [historyCount, setHistoryCount] = useState(0);
   const [historySeries, setHistorySeries] = useState([]);
   const [historySeriesStatus, setHistorySeriesStatus] = useState("idle");
   const [selectedHistorySnapshot, setSelectedHistorySnapshot] = useState(null);
@@ -364,12 +368,17 @@ export default function SupermarketMap() {
       const { data } = await (await import("./lib/supabase.js")).supabase.auth.getSession();
       const token = data?.session?.access_token;
       if (!token) throw new Error("Sua sessão expirou. Entre novamente no Manager.");
-      const response = await fetch(`${API_BASE}/api/manager/commercial-history?limit=30`, {
+      const params = new URLSearchParams({ limit: "100", offset: "0" });
+      if (historyFrom) params.set("captured_from", historyFrom);
+      if (historyTo) params.set("captured_to", historyTo);
+      if (historyDataStatus) params.set("data_status", historyDataStatus);
+      const response = await fetch(`${API_BASE}/api/manager/commercial-history?${params.toString()}`, {
         headers: { Authorization: `Bearer ${token}` }, cache: "no-store"
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.detail || "Não foi possível consultar o histórico.");
       setHistorySnapshots(Array.isArray(payload.snapshots) ? payload.snapshots : []);
+      setHistoryCount(Number(payload.count || 0));
       setHistoryStatus("ready");
     } catch (err) {
       setHistoryStatus("error");
@@ -649,15 +658,39 @@ export default function SupermarketMap() {
           </> : <p className="map-message">São necessárias pelo menos duas apurações reais elegíveis para mostrar uma tendência. Apurações vazias ou suprimidas não são plotadas.</p>}
         </div>}
         {historyStatus === "error" && <p className="map-message map-error">{historyMessage}</p>}
-        {historySnapshots.length > 0 && <div className="commercial-history-list">
-          <h4>Apurações anteriores</h4>
-          {historySnapshots.map((snapshot) => <div key={snapshot.id}>
-            <strong>{new Date(snapshot.captured_at).toLocaleString("pt-BR")}</strong>
-            <span>Período: {new Date(snapshot.period_start).toLocaleDateString("pt-BR")} – {new Date(snapshot.period_end).toLocaleDateString("pt-BR")}</span>
-            <small>Status: {snapshot.data_status} · mínimo {snapshot.minimum_distinct_users} consumidores</small>
-            <button type="button" className="secondary" onClick={() => viewCommercialSnapshot(snapshot.id)} disabled={historyStatus === "loading"}>Ver indicadores desta apuração</button>
-          </div>)}
-        </div>}
+        <div className="commercial-history-browser">
+          <div className="commercial-history-filters">
+            <label>Capturada a partir de
+              <input type="date" value={historyFrom} onChange={(event) => setHistoryFrom(event.target.value)} />
+            </label>
+            <label>Capturada até
+              <input type="date" value={historyTo} onChange={(event) => setHistoryTo(event.target.value)} />
+            </label>
+            <label>Status da apuração
+              <select value={historyDataStatus} onChange={(event) => setHistoryDataStatus(event.target.value)}>
+                <option value="">Todos os status</option>
+                <option value="available">Disponível</option>
+                <option value="suppressed">Suprimida por privacidade</option>
+                <option value="empty">Sem dados</option>
+              </select>
+            </label>
+            <button type="button" className="primary" onClick={loadCommercialHistory} disabled={historyStatus === "loading"}>{historyStatus === "loading" ? "Consultando…" : "Aplicar filtros"}</button>
+            <button type="button" className="secondary" onClick={() => { setHistoryFrom(""); setHistoryTo(""); setHistoryDataStatus(""); }} disabled={historyStatus === "loading"}>Limpar</button>
+          </div>
+          <div className="commercial-history-list-heading"><h4>Histórico de apurações</h4><span>{historyCount} registro(s) encontrados · exibindo até 100</span></div>
+          {historySnapshots.length > 0 ? <div className="comparison-table-wrap">
+            <table className="comparison-table commercial-history-table">
+              <thead><tr><th>Data da captura</th><th>Período analisado</th><th>Status</th><th>Amostra mínima</th><th>Ação</th></tr></thead>
+              <tbody>{historySnapshots.map((snapshot) => <tr key={snapshot.id}>
+                <td>{new Date(snapshot.captured_at).toLocaleString("pt-BR")}</td>
+                <td>{new Date(snapshot.period_start).toLocaleDateString("pt-BR")} – {new Date(snapshot.period_end).toLocaleDateString("pt-BR")}</td>
+                <td>{snapshot.data_status === "available" ? "Disponível" : snapshot.data_status === "suppressed" ? "Suprimida" : "Sem dados"}</td>
+                <td>{snapshot.minimum_distinct_users} consumidores</td>
+                <td><button type="button" className="secondary" onClick={() => viewCommercialSnapshot(snapshot.id)} disabled={historyStatus === "loading" || snapshot.data_status !== "available"}>Abrir</button></td>
+              </tr>)}</tbody>
+            </table>
+          </div> : historyStatus === "ready" ? <p className="map-message">Nenhuma apuração corresponde aos filtros. Tente ampliar o intervalo ou selecionar outro status.</p> : null}
+        </div>
         {selectedHistorySnapshot && <div className="commercial-history-detail">
           <h4>Detalhes da apuração selecionada</h4>
           <p>Capturada em {new Date(selectedHistorySnapshot.captured_at).toLocaleString("pt-BR")} · período de {new Date(selectedHistorySnapshot.period_start).toLocaleDateString("pt-BR")} a {new Date(selectedHistorySnapshot.period_end).toLocaleDateString("pt-BR")}</p>

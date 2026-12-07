@@ -637,6 +637,7 @@ export default function SupermarketMap() {
               <option value="store">Supermercado</option>
               <option value="network">Rede / bandeira</option>
               <option value="state">Estado</option>
+              <option value="city">Cidade</option>
               <option value="region">Região</option>
             </select>
           </label>
@@ -685,13 +686,14 @@ export default function SupermarketMap() {
           {!!comparisonData.comparisons?.length && <div className="comparison-table-wrap">
             <table className="comparison-table">
               <thead><tr>
-                <th>{comparisonDimension === "store" ? "Supermercado" : comparisonDimension === "network" ? "Rede" : comparisonDimension === "state" ? "Estado" : "Região"}</th>
+                <th>{comparisonDimension === "store" ? "Supermercado" : comparisonDimension === "network" ? "Rede" : comparisonDimension === "state" ? "Estado" : comparisonDimension === "city" ? "Cidade" : "Região"}</th>
                 {comparisonDimension === "store" && categoryFilter ? <><th>Preço médio</th><th>Quantidade</th></> : <>
                   {comparisonDimension === "network" && <th>Unidades</th>}
                   {comparisonDimension === "region" && <th>Estados</th>}
+                  {comparisonDimension === "city" && <th>Unidades</th>}
                   <th>Compras validadas</th>
-                  {(comparisonDimension === "store" || comparisonDimension === "network") && <th>Vendas agregadas</th>}
-                  {(comparisonDimension === "store" || comparisonDimension === "network") && <th>Ticket médio</th>}
+                  {(comparisonDimension === "store" || comparisonDimension === "network" || comparisonDimension === "city") && <th>Vendas agregadas</th>}
+                  {(comparisonDimension === "store" || comparisonDimension === "network" || comparisonDimension === "city") && <th>Ticket médio</th>}
                   {comparisonDimension === "state" && <th>Unidades com dados</th>}
                 </>}
               </tr></thead>
@@ -704,9 +706,10 @@ export default function SupermarketMap() {
                   </> : <>
                     {comparisonDimension === "network" && <td>{item.stores_count ?? "—"}</td>}
                     {comparisonDimension === "region" && <td>{item.states_count ?? "—"}</td>}
+                    {comparisonDimension === "city" && <td>{item.stores_count ?? "—"}</td>}
                     <td>{Number(item.validated_purchase_events || 0).toLocaleString("pt-BR")}</td>
-                    {(comparisonDimension === "store" || comparisonDimension === "network") && <td>{formatBRL(item.aggregate_sales_total_brl)}</td>}
-                    {(comparisonDimension === "store" || comparisonDimension === "network") && <td>{formatBRL(item.average_ticket_brl)}</td>}
+                    {(comparisonDimension === "store" || comparisonDimension === "network" || comparisonDimension === "city") && <td>{formatBRL(item.aggregate_sales_total_brl)}</td>}
+                    {(comparisonDimension === "store" || comparisonDimension === "network" || comparisonDimension === "city") && <td>{formatBRL(item.average_ticket_brl)}</td>}
                     {comparisonDimension === "state" && <td>{item.stores_with_data ?? "—"}</td>}
                   </>}
                 </tr>)}

@@ -335,17 +335,26 @@ async def manager_copilot_reply(message: str, authorization: Optional[str], conv
     """Owner-only administrative copilot with read-only access to verified aggregate KPIs."""
     user_id = await _verify_manager_owner(authorization)
     _enforce_rate_limit(f"manager:{user_id}")
+    if not re.fullmatch(r"[0-9a-fA-F-]{36}", conversation_id):
+        raise HTTPException(status_code=422, detail="Identificador de conversa inválido.")
     normalized_message = re.sub(r"[^a-zà-ÿ0-9 ]", " ", message.lower()).strip()
     if normalized_message in {"oi", "ola", "olá", "bom dia", "boa tarde", "boa noite", "tudo bem", "ola tudo bem", "olá tudo bem"}:
+        greeting = "Olá! Estou aqui. Pode me dizer o que você quer analisar ou organizar no JustPay."
+        await _copilot_db_request("POST", body={
+            "owner_user_id": user_id, "conversation_id": conversation_id,
+            "role": "user", "content": message.strip(),
+        })
+        await _copilot_db_request("POST", body={
+            "owner_user_id": user_id, "conversation_id": conversation_id,
+            "role": "assistant", "content": greeting, "provider": "local", "model": "greeting",
+        })
         return {
-            "answer": "Olá! Estou aqui. Pode me dizer o que você quer analisar ou organizar no JustPay.",
-            "provider": "local", "model": "greeting", "latency_ms": 0, "metrics_count": 0,
+            "answer": greeting, "provider": "local", "model": "greeting",
+            "latency_ms": 0, "metrics_count": 0, "conversation_id": conversation_id,
         }
     token = authorization.split(" ", 1)[1].strip()
     base = _secret("SUPABASE_URL").rstrip("/")
     anon = _secret("SUPABASE_ANON_KEY")
-    if not re.fullmatch(r"[0-9a-fA-F-]{36}", conversation_id):
-        raise HTTPException(status_code=422, detail="Identificador de conversa inválido.")
     history = await _copilot_db_request("GET", params={
         "select": "role,content", "owner_user_id": f"eq.{user_id}",
         "conversation_id": f"eq.{conversation_id}", "order": "created_at.desc", "limit": "10"

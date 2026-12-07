@@ -116,3 +116,14 @@
 .filter-hint{display:block;margin-top:4px}
 @media(max-width:900px){.comparison-controls{grid-template-columns:1fr 1fr}}
 @media(max-width:520px){.comparison-controls{grid-template-columns:1fr}.planned-modules>summary{align-items:flex-start;flex-direction:column}.planned-modules>summary span{margin-left:0}}
+
+.commercial-history-chart{margin:14px 0;padding:14px;border:1px solid #e2ebf0;border-radius:12px;background:#fbfdfe}
+.commercial-history-chart-heading,.commercial-history-chart-scale{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.commercial-history-chart-heading strong{font-size:13px;color:#17394d}
+.commercial-history-chart-heading span,.commercial-history-chart-scale{font-size:11px;color:#718592}
+.commercial-history-chart svg{display:block;width:100%;max-height:180px;margin-top:10px;overflow:visible}
+.history-chart-axis{stroke:#b9c9d2;stroke-width:1}
+.history-chart-grid{stroke:#e3ebef;stroke-width:1;stroke-dasharray:4 4}
+.history-chart-line{stroke:#187da0;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.history-chart-dot{fill:#187da0;stroke:#fff;stroke-width:1.5}
+.commercial-history-chart-scale{margin-top:2px}

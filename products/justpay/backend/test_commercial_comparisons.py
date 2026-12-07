@@ -197,3 +197,69 @@ def test_city_and_brand_filters_are_rejected_for_state_or_region_rollups(monkeyp
     assert result["data_status"] == "not_supported"
     assert result["comparisons"] == []
     assert "supermercado ou rede" in result["message"]
+
+
+def test_city_comparison_uses_warehouse_city_cohort_and_brand_slice(monkeypatch):
+    payload = _base_result()
+    payload["cities"] = [
+        {
+            "city": "São Paulo", "state": "SP", "distinct_users": 34,
+            "validated_purchase_events": 70, "stores_with_data": 2,
+            "aggregate_sales_total_brl": 7000.0,
+        },
+        {
+            "city": "Niterói", "state": "RJ", "distinct_users": 29,
+            "validated_purchase_events": 30, "stores_with_data": 1,
+            "aggregate_sales_total_brl": 2500.0,
+        },
+    ]
+    payload["city_brands"] = [
+        {
+            "city": "São Paulo", "state": "SP", "brand": "Rede A",
+            "distinct_users": 32, "validated_purchase_events": 60,
+            "stores_with_data": 2, "aggregate_sales_total_brl": 6000.0,
+        },
+        {
+            "city": "São Paulo", "state": "SP", "brand": "Rede B",
+            "distinct_users": 20, "validated_purchase_events": 10,
+            "stores_with_data": 1, "aggregate_sales_total_brl": 500.0,
+        },
+    ]
+    _patch(monkeypatch, payload)
+
+    result = asyncio.run(manager_commercial_comparisons(
+        dimension="city", period_days=90, state="SP", authorization="Bearer owner"
+    ))
+
+    assert result["data_status"] == "available"
+    assert result["count"] == 1
+    assert result["comparisons"][0]["name"] == "São Paulo"
+    assert result["comparisons"][0]["validated_purchase_events"] == 70
+    assert result["comparisons"][0]["average_ticket_brl"] == 100.0
+
+    brand_result = asyncio.run(manager_commercial_comparisons(
+        dimension="city", period_days=90, brand="Rede A", authorization="Bearer owner"
+    ))
+    assert brand_result["count"] == 1
+    assert brand_result["comparisons"][0]["brand"] == "Rede A"
+    assert brand_result["comparisons"][0]["average_ticket_brl"] == 100.0
+
+
+def test_city_comparison_suppresses_city_cohorts_below_30(monkeypatch):
+    payload = _base_result()
+    payload["cities"] = [
+        {
+            "city": "Niterói", "state": "RJ", "distinct_users": 29,
+            "validated_purchase_events": 30, "stores_with_data": 1,
+            "aggregate_sales_total_brl": 2500.0,
+        }
+    ]
+    payload["city_brands"] = []
+    _patch(monkeypatch, payload)
+
+    result = asyncio.run(manager_commercial_comparisons(
+        dimension="city", period_days=90, authorization="Bearer owner"
+    ))
+
+    assert result["data_status"] == "insufficient_coverage"
+    assert result["comparisons"] == []

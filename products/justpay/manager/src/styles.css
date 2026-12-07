@@ -66,3 +66,23 @@
 
 .map-search-form{display:flex;align-items:center;gap:8px;width:min(100%,430px)}.map-search-form .map-search{flex:1;min-width:0;width:100%}.map-search-button{white-space:nowrap;padding:12px 18px}.store-marker--match{width:22px;height:22px;background:#e07a19;border:4px solid #fff;box-shadow:0 0 0 5px #e07a1940,0 2px 9px #102c4680;z-index:2}
 @media(max-width:650px){.map-search-form{width:100%}.map-search-button{padding:12px 16px}}
+
+
+.comparison-panel{margin:18px 0;padding:20px;background:#fff;border:1px solid #dfe8ed;border-radius:14px}
+.comparison-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.comparison-heading .eyebrow{margin:0 0 7px}
+.comparison-heading h3{margin:0;font-size:19px}
+.comparison-heading p:not(.eyebrow){max-width:720px;margin:7px 0 0;color:#71818c;font-size:12px;line-height:1.5}
+.comparison-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0}
+.comparison-controls label,.comparison-controls>div{display:flex;flex-direction:column;justify-content:end;gap:6px;min-width:0;color:#647887;font-size:11px}
+.comparison-controls select{width:100%;padding:10px;border:1px solid #d6e0e6;border-radius:9px;background:#fff;color:#243e50;font:inherit}
+.comparison-controls>div{padding:9px 11px;background:#f3f7f9;border-radius:9px}
+.comparison-controls strong{overflow-wrap:anywhere;color:#263f50;font-size:12px}
+.comparison-status-line{display:flex;flex-wrap:wrap;gap:16px;margin:12px 0;color:#6f818d;font-size:11px}
+.comparison-status-line strong{color:#24475d}
+.comparison-table-wrap{width:100%;overflow-x:auto}
+.comparison-table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}
+.comparison-table th,.comparison-table td{padding:11px 12px;border-bottom:1px solid #e8eef1;white-space:nowrap}
+.comparison-table th{background:#f5f8fa;color:#587080;font-size:10px;text-transform:uppercase;letter-spacing:.35px}
+.comparison-table td{color:#314d60}
+@media(max-width:700px){.comparison-panel{padding:15px}.comparison-heading{align-items:stretch;flex-direction:column}.comparison-heading .primary{width:100%}.comparison-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.comparison-table{min-width:580px}}

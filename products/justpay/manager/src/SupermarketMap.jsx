@@ -67,6 +67,8 @@ export default function SupermarketMap() {
   const [mapSearchStatus, setMapSearchStatus] = useState("idle");
   const [mapReady, setMapReady] = useState(false);
   const [historySnapshots, setHistorySnapshots] = useState([]);
+  const [historySeries, setHistorySeries] = useState([]);
+  const [historySeriesStatus, setHistorySeriesStatus] = useState("idle");
   const [selectedHistorySnapshot, setSelectedHistorySnapshot] = useState(null);
   const [historyStatus, setHistoryStatus] = useState("idle");
   const [historyMessage, setHistoryMessage] = useState("");
@@ -373,6 +375,25 @@ export default function SupermarketMap() {
     }
   }
 
+  async function loadCommercialHistorySeries() {
+    setHistorySeriesStatus("loading");
+    try {
+      const { data } = await (await import("./lib/supabase.js")).supabase.auth.getSession();
+      const token = data?.session?.access_token;
+      if (!token) throw new Error("Sua sessão expirou. Entre novamente no Manager.");
+      const response = await fetch(`${API_BASE}/api/manager/commercial-history/series?period_days=365&limit=100`, {
+        headers: { Authorization: `Bearer ${token}` }, cache: "no-store"
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail || "Não foi possível carregar a evolução histórica.");
+      setHistorySeries(Array.isArray(payload.points) ? payload.points : []);
+      setHistorySeriesStatus("ready");
+    } catch (err) {
+      setHistorySeriesStatus("error");
+      setHistoryMessage(err.message || "Falha ao carregar a evolução histórica.");
+    }
+  }
+
   async function viewCommercialSnapshot(snapshotId) {
     setHistoryStatus("loading");
     setHistoryMessage("");
@@ -476,6 +497,17 @@ export default function SupermarketMap() {
     }
   }, [visibleStores, appliedSearch, mapTarget, mapReady]);
 
+  const historyChartRows = historySeries
+    .filter((point) => point.data_status === "available" && Number.isFinite(Number(point.metrics?.validated_purchase_events)))
+    .map((point) => ({ ...point, value: Number(point.metrics.validated_purchase_events) }));
+  const historyChartMin = Math.min(...historyChartRows.map((point) => point.value), 0);
+  const historyChartMax = Math.max(...historyChartRows.map((point) => point.value), 1);
+  const historyChartPoints = historyChartRows.map((point, index) => ({
+    x: historyChartRows.length < 2 ? 12 : 12 + index * (376 / (historyChartRows.length - 1)),
+    y: 112 - ((point.value - historyChartMin) / Math.max(1, historyChartMax - historyChartMin)) * 92,
+    ...point
+  }));
+
   return (
     <section className="map-section">
       <div className="map-heading">
@@ -566,9 +598,26 @@ export default function SupermarketMap() {
           <summary>Histórico e ferramentas avançadas</summary>
           <div className="commercial-history-actions">
           <button type="button" className="secondary" onClick={loadCommercialHistory} disabled={historyStatus === "loading" || historyStatus === "saving"}>Consultar histórico</button>
+          <button type="button" className="secondary" onClick={loadCommercialHistorySeries} disabled={historySeriesStatus === "loading"}>{historySeriesStatus === "loading" ? "Carregando evolução…" : "Carregar evolução"}</button>
           <button type="button" className="primary" onClick={captureCommercialSnapshot} disabled={historyStatus === "loading" || historyStatus === "saving" || indicatorStatus !== "ready" || indicators.data_status !== "available"}>{historyStatus === "saving" ? "Registrando…" : "Registrar apuração histórica"}</button>
         </div>
         {historyMessage && <p className="map-message">{historyMessage}</p>}
+        {historySeriesStatus === "error" && <p className="map-message map-error">{historyMessage}</p>}
+        {historySeriesStatus === "ready" && <div className="commercial-history-chart">
+          <div className="commercial-history-chart-heading">
+            <strong>Evolução das compras validadas</strong>
+            <span>{historyChartRows.length} apuração(ões) elegíveis</span>
+          </div>
+          {historyChartRows.length >= 2 ? <>
+            <svg viewBox="0 0 400 132" role="img" aria-label="Gráfico de evolução das compras validadas por apuração histórica">
+              <line x1="12" y1="112" x2="388" y2="112" className="history-chart-axis" />
+              <line x1="12" y1="20" x2="388" y2="20" className="history-chart-grid" />
+              <polyline points={historyChartPoints.map((point) => `${point.x},${point.y}`).join(" ")} className="history-chart-line" fill="none" />
+              {historyChartPoints.map((point) => <circle key={point.id} cx={point.x} cy={point.y} r="3.5" className="history-chart-dot"><title>{new Date(point.captured_at).toLocaleDateString("pt-BR")}: {point.value.toLocaleString("pt-BR")} compras</title></circle>)}
+            </svg>
+            <div className="commercial-history-chart-scale"><span>{historyChartMin.toLocaleString("pt-BR")} compras</span><span>{historyChartMax.toLocaleString("pt-BR")} compras</span></div>
+          </> : <p className="map-message">São necessárias pelo menos duas apurações reais elegíveis para mostrar uma tendência. Apurações vazias ou suprimidas não são plotadas.</p>}
+        </div>}
         {historyStatus === "error" && <p className="map-message map-error">{historyMessage}</p>}
         {historySnapshots.length > 0 && <div className="commercial-history-list">
           <h4>Apurações anteriores</h4>

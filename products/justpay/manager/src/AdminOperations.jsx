@@ -181,6 +181,32 @@ export default function AdminOperations({ role }) {
     finally { setBusyId(""); }
   }
 
+  async function downloadReportPdf() {
+    const reportId = report?.report_metadata?.report_id;
+    if (!reportId) return;
+    setBusyId("report-pdf"); setError("");
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data?.session?.access_token;
+      if (!token) throw new Error("Sessão expirada.");
+      const response = await fetch(`${API_BASE}/api/manager/reports/shopper-insights/${encodeURIComponent(reportId)}/pdf`, {
+        headers: { Authorization: `Bearer ${token}` }, cache: "no-store",
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload.detail || "Falha ao gerar PDF.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `justpay-shopper-insights-${reportId}.pdf`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (err) { setError(err.message || "Falha ao exportar PDF."); }
+    finally { setBusyId(""); }
+  }
+
   function downloadReportJson() {
     if (!report) return;
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json;charset=utf-8" });
@@ -398,7 +424,7 @@ export default function AdminOperations({ role }) {
               <div><span>Vendas agregadas incluídas</span><strong>{report.executive_kpis?.aggregate_sales_total_brl == null ? "—" : money(report.executive_kpis.aggregate_sales_total_brl)}</strong></div>
             </div>
             <p className="admin-footnote">{report.message} Período: {report.report_metadata?.period}. Amostra mínima: {report.report_metadata?.minimum_distinct_users} consumidores.</p>
-            <div className="admin-list-heading"><h4>Desempenho de produtos</h4><button className="secondary" onClick={downloadReportJson}>Exportar JSON</button></div>
+            <div className="admin-list-heading"><h4>Desempenho de produtos</h4><div className="admin-report-export"><button className="secondary" onClick={downloadReportJson}>Exportar JSON</button><button className="secondary" disabled={busyId === "report-pdf"} onClick={downloadReportPdf}>{busyId === "report-pdf" ? "Gerando PDF..." : "Baixar PDF"}</button></div></div>
             {!report.product_performance?.length && <p className="notice">Sem dados de produtos elegíveis neste recorte.</p>}
             {(report.product_performance || []).map((item, index) => <article className="admin-record" key={index}>
               <div className="admin-record-main"><strong>{item.product}</strong><span>{item.category} · {item.store}</span><small>{number(item.distinct_consumers)} consumidores elegíveis · quantidade {item.quantity_total}</small></div>

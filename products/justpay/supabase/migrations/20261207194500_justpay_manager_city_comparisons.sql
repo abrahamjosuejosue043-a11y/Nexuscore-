@@ -174,15 +174,17 @@ product_rows as (
 )
 select jsonb_build_object(
   'stores', sr.items,
-  'regions', rr.items,
-  'products', pr.items,
+   'regions', rr.items,
+   'cities', cr.items,
+   'city_brands', cbr.items,
+   'products', pr.items,
   'distinct_consumers', case when c.distinct_users >= s.min_users then c.distinct_users else null end,
   'events_analyzed', case when c.distinct_users >= s.min_users then c.validated_purchase_events else null end,
   'minimum_distinct_users', s.min_users,
   'period_start', s.period_start,
   'period_end', s.period_end,
   'data_status', case
-    when jsonb_array_length(sr.items) > 0 or jsonb_array_length(rr.items) > 0 or jsonb_array_length(cr.items) > 0 or jsonb_array_length(pr.items) > 0 then 'available'
+    when jsonb_array_length(sr.items) > 0 or jsonb_array_length(rr.items) > 0 or jsonb_array_length(cr.items) > 0 or jsonb_array_length(cbr.items) > 0 or jsonb_array_length(pr.items) > 0 then 'available'
     when c.validated_purchase_events > 0 then 'suppressed'
     else 'empty'
   end,

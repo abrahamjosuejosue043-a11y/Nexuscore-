@@ -33,6 +33,8 @@ export default function SupermarketMap() {
   const [regionFilter, setRegionFilter] = useState("");
   const [stateFilter, setStateFilter] = useState("");
   const [geography, setGeography] = useState({ regions: [], states: [], cities: [], brands: [], verified_store_count: 0 });
+  const [cityCatalog, setCityCatalog] = useState([]);
+  const [cityCatalogStatus, setCityCatalogStatus] = useState("idle");
   const [cityFilter, setCityFilter] = useState("");
   const [brandFilter, setBrandFilter] = useState("");
   const [unitFilter, setUnitFilter] = useState("");
@@ -114,6 +116,33 @@ export default function SupermarketMap() {
   }, [periodDays]);
 
   useEffect(() => {
+    if (!stateFilter) {
+      setCityCatalog([]);
+      setCityCatalogStatus("idle");
+      return undefined;
+    }
+    const controller = new AbortController();
+    setCityCatalog([]);
+    setCityCatalogStatus("loading");
+    fetch(`https://servicodados.ibge.gov.br/api/v1/localidades/estados/${encodeURIComponent(stateFilter)}/municipios?orderBy=nome`, {
+      signal: controller.signal,
+      headers: { Accept: "application/json" }
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error("Catálogo de municípios indisponível.");
+        return response.json();
+      })
+      .then((items) => {
+        setCityCatalog(Array.isArray(items) ? items.map((item) => item.nome).filter(Boolean) : []);
+        setCityCatalogStatus("ready");
+      })
+      .catch((err) => {
+        if (err.name !== "AbortError") setCityCatalogStatus("error");
+      });
+    return () => controller.abort();
+  }, [stateFilter]);
+
+  useEffect(() => {
     if (!mapElement.current || mapInstance.current) return;
     const map = L.map(mapElement.current, { scrollWheelZoom: false }).setView([-14.2, -51.9], 4);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -130,9 +159,10 @@ export default function SupermarketMap() {
   }, []);
 
   const states = geography.states || [];
-  const cities = uniqueSorted((geography.cities || [])
-    .filter((city) => !stateFilter || city.state === stateFilter)
-    .map((city) => city.name));
+  const cities = stateFilter
+    ? (cityCatalogStatus === "ready" ? cityCatalog : uniqueSorted((geography.cities || [])
+      .filter((city) => city.state === stateFilter).map((city) => city.name)))
+    : [];
   const brands = geography.brands || [];
   const units = uniqueSorted(stores
     .filter((store) => (!stateFilter || clean(store.state) === stateFilter)
@@ -215,8 +245,8 @@ export default function SupermarketMap() {
           </select>
         </label>
         <label>Cidade
-          <select value={cityFilter} onChange={(event) => { setCityFilter(event.target.value); setUnitFilter(""); }} disabled={!stateFilter || !cities.length}>
-            <option value="">{stateFilter ? "Todas as cidades" : "Selecione um estado primeiro"}</option>
+          <select value={cityFilter} onChange={(event) => { setCityFilter(event.target.value); setUnitFilter(""); }} disabled={!stateFilter || cityCatalogStatus === "loading" || !cities.length}>
+            <option value="">{!stateFilter ? "Selecione um estado primeiro" : cityCatalogStatus === "loading" ? "Carregando municípios…" : "Todas as cidades"}</option>
             {cities.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
@@ -234,6 +264,7 @@ export default function SupermarketMap() {
         </label>
         <button type="button" className="secondary map-reset" onClick={resetFilters}>Limpar filtros</button>
       </div>
+      {cityCatalogStatus === "error" && stateFilter && <p className="map-message">Não foi possível carregar a lista oficial de municípios. Tente selecionar o estado novamente.</p>}
       <p className="map-filter-count">{visibleStores.length} unidade(s) correspondem aos filtros</p>
       <div className="regional-overview" aria-label="Cobertura regional de supermercados verificados">
         <div className="regional-overview-heading"><strong>Estrutura regional do Brasil</strong><span>{geography.verified_store_count || 0} unidades verificadas</span></div>

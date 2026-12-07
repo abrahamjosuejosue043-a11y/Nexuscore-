@@ -355,6 +355,17 @@ async def consumer_record_purchase(payload: ConsumerPurchaseRequest, authorizati
             "sharing_scope": sharing_scope, "items_received": len(item_rows)}
 
 
+@app.get("/api/manager/overview")
+async def manager_platform_overview(authorization: str | None = Header(default=None)):
+    """Owner-only aggregate operational counts for the JustPay consumer data platform."""
+    await _verify_manager_owner(authorization)
+    result = await _admin_request(
+        "POST", "/rest/v1/rpc/justpay_manager_platform_overview", body={},
+    )
+    if not isinstance(result, dict):
+        raise HTTPException(status_code=502, detail="Resposta inválida ao carregar a visão geral da plataforma.")
+    return result
+
 @app.get("/api/manager/intelligence")
 async def manager_commercial_intelligence(authorization: str | None = Header(default=None)):
     await _verify_manager_owner(authorization)

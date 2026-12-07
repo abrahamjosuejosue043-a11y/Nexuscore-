@@ -22,6 +22,12 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "Cache-Control"],
 )
 
+MINIMUM_COMMERCIAL_COHORT = 30
+
+def _has_minimum_commercial_cohort(result: dict) -> bool:
+    distinct_users = result.get("distinct_consumers") if isinstance(result, dict) else None
+    return isinstance(distinct_users, int) and not isinstance(distinct_users, bool) and distinct_users >= MINIMUM_COMMERCIAL_COHORT
+
 class AssistantRequest(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
     images: list[str] = Field(default_factory=list, max_length=2)
@@ -180,7 +186,7 @@ async def manager_create_commercial_snapshot(
         "POST",
         "/rest/v1/rpc/justpay_manager_commercial_intelligence",
         body={
-            "p_minimum_users": 30,
+            "p_minimum_users": MINIMUM_COMMERCIAL_COHORT,
             "p_period_start": period_start.isoformat(),
             "p_period_end": period_end.isoformat(),
         },
@@ -192,6 +198,8 @@ async def manager_create_commercial_snapshot(
     status = result.get("data_status", "empty")
     if status not in {"available", "suppressed", "empty"}:
         status = "empty"
+    if status == "available" and not _has_minimum_commercial_cohort(result):
+        status = "suppressed"
     if status != "available":
         return {
             "status": "waiting_for_consumer_data" if status == "empty" else "insufficient_anonymous_cohort",
@@ -212,7 +220,7 @@ async def manager_create_commercial_snapshot(
         "products": result.get("products", []) if isinstance(result.get("products"), list) else [],
         "distinct_consumers": result.get("distinct_consumers"),
         "events_analyzed": result.get("events_analyzed"),
-        "minimum_distinct_users": 30,
+        "minimum_distinct_users": MINIMUM_COMMERCIAL_COHORT,
         "data_status": status,
         "message": result.get("message", "Indicadores agregados do período."),
     }
@@ -222,7 +230,7 @@ async def manager_create_commercial_snapshot(
         body={
             "period_start": payload["period_start"],
             "period_end": payload["period_end"],
-            "minimum_distinct_users": 30,
+            "minimum_distinct_users": MINIMUM_COMMERCIAL_COHORT,
             "data_status": status,
             "indicators": payload,
             "created_by": actor_id,
@@ -304,7 +312,7 @@ async def manager_map_indicators(
         "POST",
         "/rest/v1/rpc/justpay_manager_commercial_intelligence",
         body={
-            "p_minimum_users": 30,
+            "p_minimum_users": MINIMUM_COMMERCIAL_COHORT,
             "p_period_start": period_start.isoformat(),
             "p_period_end": period_end.isoformat(),
         },
@@ -313,16 +321,22 @@ async def manager_map_indicators(
         result = result[0]
     if not isinstance(result, dict):
         raise HTTPException(status_code=502, detail="Resposta inválida dos indicadores comerciais.")
+    data_status = result.get("data_status", "empty")
+    if data_status not in {"available", "suppressed", "empty"}:
+        data_status = "empty"
+    if data_status == "available" and not _has_minimum_commercial_cohort(result):
+        data_status = "suppressed"
+    expose_indicators = data_status == "available"
     return {
-        "stores": result.get("stores", []) if isinstance(result.get("stores"), list) else [],
-        "regions": result.get("regions", []) if isinstance(result.get("regions"), list) else [],
-        "products": result.get("products", []) if isinstance(result.get("products"), list) else [],
-        "distinct_consumers": result.get("distinct_consumers"),
-        "events_analyzed": result.get("events_analyzed"),
-        "minimum_distinct_users": result.get("minimum_distinct_users", 30),
+        "stores": result.get("stores", []) if expose_indicators and isinstance(result.get("stores"), list) else [],
+        "regions": result.get("regions", []) if expose_indicators and isinstance(result.get("regions"), list) else [],
+        "products": result.get("products", []) if expose_indicators and isinstance(result.get("products"), list) else [],
+        "distinct_consumers": result.get("distinct_consumers") if expose_indicators else None,
+        "events_analyzed": result.get("events_analyzed") if expose_indicators else None,
+        "minimum_distinct_users": result.get("minimum_distinct_users", MINIMUM_COMMERCIAL_COHORT),
         "period_start": result.get("period_start", period_start.isoformat()),
         "period_end": result.get("period_end", period_end.isoformat()),
-        "data_status": result.get("data_status", "empty"),
+        "data_status": data_status,
         "message": result.get("message", "Sem indicadores comerciais disponíveis."),
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -666,7 +680,7 @@ async def manager_commercial_intelligence(authorization: str | None = Header(def
     await _verify_manager_owner(authorization)
     result = await _admin_request(
         "POST", "/rest/v1/rpc/justpay_manager_commercial_intelligence",
-        body={"p_minimum_users": 30},
+        body={"p_minimum_users": MINIMUM_COMMERCIAL_COHORT},
     )
     if not isinstance(result, dict):
         raise HTTPException(status_code=502, detail="Resposta inválida ao calcular a inteligência comercial.")

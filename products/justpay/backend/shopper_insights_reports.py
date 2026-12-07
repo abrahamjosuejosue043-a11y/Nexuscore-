@@ -112,11 +112,6 @@ async def manager_shopper_insights_report(
                                 and str(row.get("state") or "").upper() == normalized_state), None)
         if matching_state and int(matching_state.get("distinct_users") or 0) >= main.MINIMUM_COMMERCIAL_COHORT:
             distinct_consumers = matching_state["distinct_users"]
-    elif not region and not brand and not category:
-        total = result.get("distinct_consumers")
-        if isinstance(total, int) and not isinstance(total, bool) and total >= main.MINIMUM_COMMERCIAL_COHORT:
-            distinct_consumers = total
-
     data_status = "available" if stores else (
         "suppressed" if result.get("data_status") == "suppressed" else
         "empty" if result.get("data_status") == "empty" else "insufficient_coverage"
@@ -200,6 +195,7 @@ async def manager_shopper_insights_report(
             "limitations": [
                 "Afinidade de cesta, Share of Wallet, elasticidade, canibalização, heatmap temporal, churn e migração ainda não são calculados por este motor.",
                 "A ausência de dados não é preenchida com estimativas.",
+                "Consumidores não são somados entre supermercados para evitar dupla contagem; a cobertura só é informada quando o recorte tem contagem própria.",
                 "Relatório é um artefato analítico interno; exportação e compartilhamento B2B exigem controles adicionais e aprovação de privacidade.",
             ],
         },

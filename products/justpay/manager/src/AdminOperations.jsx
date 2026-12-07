@@ -387,7 +387,7 @@ export default function AdminOperations({ role }) {
           <div className="admin-list-heading"><h3>Catálogo de produtos</h3><span>{catalogItems.length} itens · limite 200</span></div>
           <form className="admin-finance-form" onSubmit={createCatalogItem}>
             <label>Produto<input required value={catalogName} onChange={(e) => setCatalogName(e.target.value)} maxLength={160} placeholder="Nome do produto" /></label>
-            <label>EAN/GTIN ou SKU<input value={catalogSku} onChange={(e) => setCatalogSku(e.target.value)} maxLength={100} placeholder="Código do produto" /></label>
+            <label>Código interno / EAN/GTIN<input value={catalogSku} onChange={(e) => setCatalogSku(e.target.value)} maxLength={100} placeholder="Código do produto" /></label>
             <label>Categoria<input value={catalogCategory} onChange={(e) => setCatalogCategory(e.target.value)} maxLength={80} /></label>
             <label>Unidade<input value={catalogUnit} onChange={(e) => setCatalogUnit(e.target.value)} maxLength={20} /></label>
             <label>Preço de referência (R$)<input type="number" min="0" step="0.01" value={catalogPrice} onChange={(e) => setCatalogPrice(e.target.value)} /></label>
@@ -398,7 +398,7 @@ export default function AdminOperations({ role }) {
             <div className="admin-record-main"><strong>{item.name}</strong><span>{item.category} · {item.sku || "Sem EAN/SKU"} · {item.unit}</span><small>{item.status === "active" ? "Ativo" : item.status}</small></div>
             <strong className="admin-record-total">{item.reference_price == null ? "Sem preço" : money(item.reference_price)}</strong>
           </article>)}
-          <p className="admin-footnote">O preço de referência é um dado interno de catálogo, não preço de prateleira observado. Observações reais de preço precisam manter loja, data, origem e validação.</p>
+          <p className="admin-footnote">O código é armazenado como informado; a validação formal do dígito verificador EAN/GTIN ainda precisa ser concluída. Preço de referência não é preço de prateleira observado.</p>
         </div>
       )}
 

@@ -301,3 +301,28 @@ O roadmap integral da plataforma foi salvo em `JUSTPAY_MANAGER_ROADMAP.md`. Todo
 - Desenvolver tabela histórica com filtros e estados de cobertura.
 - Ampliar as séries apenas para métricas que estejam efetivamente armazenadas e sejam estatisticamente válidas.
 - Validar experiência desktop e Android. A Fase 5 não está concluída.
+
+
+## 18. Fase 5.2 — Integridade do histórico (07/12/2026)
+
+### Regras implementadas
+- Criado `commercial_history_integrity.py` com auditoria somente leitura para os snapshots históricos.
+- Nova rota autenticada e restrita ao proprietário: `GET /api/manager/commercial-history/integrity`.
+- Verifica coerência do período (início anterior ao fim), mínimo de 30 consumidores, consistência entre status e indicadores, contagem de compras validadas, amostra mínima em cada grupo agregado, campos permitidos e ausência de chaves que indiquem dados pessoais.
+- Identifica duplicidade exata de payload dentro do mesmo período por impressão digital SHA-256. A auditoria não apaga nem altera registros.
+- O endpoint de gravação agora valida o payload antes de persistir. Uma apuração inconsistente é bloqueada.
+- O snapshot passou a preservar também os agregados de cidade e cidade/bandeira (`cities` e `city_brands`), sem alterar os indicadores já existentes.
+- O portal ganhou a ação **Validar integridade**, com resumo de apurações válidas, inválidas, duplicidades e resultado das verificações.
+
+### Testes e publicação
+- Backend validation, GitHub Actions run `47924912792`: sucesso, **40 testes aprovados**.
+- Manager Web build, GitHub Actions run `47925200130`: sucesso.
+- Backend Render: deploy `dep-dcbiduuvdlec738vp6kg`, commit `6d2b66700afcb9dee5715ef8eab66b4a185a2ef1`, status `live`.
+- Portal Render: deploy `dep-dcbiembtqb8s73d2fvng`, commit `0934e63ea628627c4b188d93eefbd282d67e30da`, status `live`.
+- Logs do backend confirmaram inicialização da aplicação e verificações internas `GET /health` com resposta 200.
+
+### Estado dos dados e pendências
+- Consulta direta ao Supabase: 0 eventos de compra, 0 compras validadas e 0 snapshots históricos. Não há registros de produção a corrigir nem dados fictícios a inserir.
+- A auditoria autenticada no portal ainda precisa ser acionada pelo proprietário para confirmar o fluxo ponta a ponta da nova tela.
+- A Fase 5.2 está implementada, testada automaticamente e publicada; o fechamento funcional depende dessa verificação autenticada.
+- O modelo de relatório comercial enviado pelo proprietário continua sendo o formato-alvo obrigatório da futura geração de relatórios. A Fase 5.2 trata da integridade dos dados históricos e não altera nem substitui o modelo de relatório.

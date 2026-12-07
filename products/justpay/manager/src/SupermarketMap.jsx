@@ -72,6 +72,8 @@ export default function SupermarketMap() {
   const [selectedHistorySnapshot, setSelectedHistorySnapshot] = useState(null);
   const [historyStatus, setHistoryStatus] = useState("idle");
   const [historyMessage, setHistoryMessage] = useState("");
+  const [historyIntegrityStatus, setHistoryIntegrityStatus] = useState("idle");
+  const [historyIntegrityResult, setHistoryIntegrityResult] = useState(null);
   const [comparisonDimension, setComparisonDimension] = useState("store");
   const [comparisonData, setComparisonData] = useState({ data_status: "loading", comparisons: [], count: 0, message: "" });
   const [comparisonStatus, setComparisonStatus] = useState("idle");
@@ -375,6 +377,25 @@ export default function SupermarketMap() {
     }
   }
 
+  async function validateCommercialHistoryIntegrity() {
+    setHistoryIntegrityStatus("loading");
+    setHistoryIntegrityResult(null);
+    try {
+      const { data } = await (await import("./lib/supabase.js")).supabase.auth.getSession();
+      const token = data?.session?.access_token;
+      if (!token) throw new Error("Sua sessão expirou. Entre novamente no Manager.");
+      const response = await fetch(API_BASE + "/api/manager/commercial-history/integrity", {
+        headers: { Authorization: "Bearer " + token }, cache: "no-store"
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail || "Não foi possível validar a integridade do histórico.");
+      setHistoryIntegrityResult(payload);
+      setHistoryIntegrityStatus("ready");
+    } catch (err) {
+      setHistoryIntegrityStatus("error");
+      setHistoryMessage(err.message || "Falha na validação da integridade histórica.");
+    }
+  }
   async function loadCommercialHistorySeries() {
     setHistorySeriesStatus("loading");
     try {
@@ -599,8 +620,17 @@ export default function SupermarketMap() {
           <div className="commercial-history-actions">
           <button type="button" className="secondary" onClick={loadCommercialHistory} disabled={historyStatus === "loading" || historyStatus === "saving"}>Consultar histórico</button>
           <button type="button" className="secondary" onClick={loadCommercialHistorySeries} disabled={historySeriesStatus === "loading"}>{historySeriesStatus === "loading" ? "Carregando evolução…" : "Carregar evolução"}</button>
+          <button type="button" className="secondary" onClick={validateCommercialHistoryIntegrity} disabled={historyIntegrityStatus === "loading"}>{historyIntegrityStatus === "loading" ? "Validando…" : "Validar integridade"}</button>
           <button type="button" className="primary" onClick={captureCommercialSnapshot} disabled={historyStatus === "loading" || historyStatus === "saving" || indicatorStatus !== "ready" || indicators.data_status !== "available"}>{historyStatus === "saving" ? "Registrando…" : "Registrar apuração histórica"}</button>
         </div>
+        {historyIntegrityStatus === "ready" && historyIntegrityResult && <div className="commercial-history-integrity">
+          <strong>Integridade histórica: {historyIntegrityResult.status === "passed" ? "aprovada" : "requer atenção"}</strong>
+          <p className="map-message">{historyIntegrityResult.total_snapshots} apuração(ões) analisada(s) · {historyIntegrityResult.valid_snapshots} válida(s) · {historyIntegrityResult.invalid_snapshots} inválida(s) · {historyIntegrityResult.duplicate_payload_groups} grupo(s) duplicado(s)</p>
+          <div className="commercial-history-integrity-checks">
+            {Object.entries(historyIntegrityResult.checks || {}).map(([key, value]) => <span key={key}>{key.replaceAll("_", " ")}: {value}</span>)}
+          </div>
+        </div>}
+        {historyIntegrityStatus === "error" && <p className="map-message map-error">Não foi possível concluir a auditoria de integridade.</p>}
         {historyMessage && <p className="map-message">{historyMessage}</p>}
         {historySeriesStatus === "error" && <p className="map-message map-error">{historyMessage}</p>}
         {historySeriesStatus === "ready" && <div className="commercial-history-chart">

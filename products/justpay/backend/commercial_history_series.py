@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from math import isfinite
+from typing import Annotated
 
 from fastapi import APIRouter, Header, Query
 
@@ -36,7 +37,6 @@ def _snapshot_series_point(row):
         "metrics": None,
     }
 
-    # A snapshot contributes values to a chart only when its cohort was eligible.
     if status != "available":
         return point
 
@@ -55,8 +55,7 @@ def _snapshot_series_point(row):
     if not isinstance(stores, list):
         stores = []
 
-    # Sum only the allowlisted aggregate sales field. Never return store rows,
-    # product names, identifiers, consumer IDs, or arbitrary snapshot JSON.
+    # Return allowlisted aggregates only; never expose raw snapshot JSON or identifiers.
     sales_values = [
         _safe_number(store.get("aggregate_sales_total_brl"))
         for store in stores if isinstance(store, dict)
@@ -77,8 +76,8 @@ def _snapshot_series_point(row):
 
 @router.get("/api/manager/commercial-history/series")
 async def manager_commercial_history_series(
-    period_days: int = Query(default=365, ge=7, le=3650),
-    limit: int = Query(default=100, ge=1, le=500),
+    period_days: Annotated[int, Query(ge=7, le=3650)] = 365,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
     authorization: str | None = Header(default=None),
 ):
     """Return privacy-safe, allowlisted historical points for Manager charts."""

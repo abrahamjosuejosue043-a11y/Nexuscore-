@@ -19,3 +19,5 @@
 .selected-store .secondary{border:0;border-radius:8px;padding:8px 11px;background:#e4edf2;color:#24475d;font:inherit;font-size:12px;cursor:pointer}
 .map-footnote{margin:12px 0 0;color:#81909b;font-size:11px;line-height:1.5}
 @media(max-width:650px){.map-section{padding:16px}.map-heading{align-items:stretch;flex-direction:column}.map-search{width:100%}.map-stats{gap:7px}.map-stats>div{padding:11px 9px}.map-stats strong{font-size:18px}.map-stats span{font-size:10px}.map-canvas{height:360px}}
+
+.store-marker{display:block;width:16px;height:16px;border:3px solid #fff;border-radius:50%;background:#1674a2;box-shadow:0 1px 6px #102c4666}

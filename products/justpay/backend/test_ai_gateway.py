@@ -198,3 +198,39 @@ def test_manager_store_map_requires_owner_and_returns_only_verified_geolocated_s
     assert len(result["stores"]) == 1
     assert result["stores"][0]["id"] == "1"
     assert result["summary"] == {"verified": 2, "mapped": 1, "without_coordinates": 1}
+
+
+def test_manager_map_indicators_requires_owner_and_enforces_ten_user_cohort(monkeypatch):
+    import asyncio
+    import main
+
+    calls = []
+
+    async def verify_owner(_authorization):
+        return "00000000-0000-0000-0000-000000000001"
+
+    async def admin(method, path, *, params=None, body=None):
+        calls.append((method, path, body))
+        return {
+            "stores": [],
+            "regions": [],
+            "products": [],
+            "distinct_consumers": None,
+            "events_analyzed": None,
+            "minimum_distinct_users": 10,
+            "data_status": "empty",
+            "message": "Grupos abaixo do limite não são exibidos.",
+        }
+
+    monkeypatch.setattr(main, "_verify_manager_owner", verify_owner)
+    monkeypatch.setattr(main, "_admin_request", admin)
+
+    result = asyncio.run(main.manager_map_indicators(90, "Bearer owner"))
+
+    assert calls[0][0] == "POST"
+    assert calls[0][1] == "/rest/v1/rpc/justpay_manager_commercial_intelligence"
+    assert calls[0][2]["p_minimum_users"] == 10
+    assert result["minimum_distinct_users"] == 10
+    assert result["distinct_consumers"] is None
+    assert result["events_analyzed"] is None
+    assert result["data_status"] == "empty"

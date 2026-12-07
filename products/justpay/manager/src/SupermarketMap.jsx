@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
+import SpecificCommercialIndicators from "./SpecificCommercialIndicators.jsx";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 const API_BASE = (import.meta.env.VITE_MANAGER_API_URL || "https://justpay-ai-api-cs2f.onrender.com").replace(/\/$/, "");
@@ -622,6 +623,16 @@ export default function SupermarketMap() {
         </>}
         {indicatorStatus === "error" && <p className="map-message map-error">Não foi possível carregar os indicadores comerciais. {indicatorError}</p>}
       </section>
+      <SpecificCommercialIndicators
+        periodDays={periodDays}
+        regionFilter={regionFilter}
+        stateFilter={stateFilter}
+        cityFilter={cityFilter}
+        brandFilter={brandFilter}
+        unitFilter={unitFilter}
+        categoryFilter={categoryFilter}
+        stores={stores}
+      />
       <section className="comparison-panel" aria-label="Comparações comerciais">
         <div className="comparison-heading">
           <div>

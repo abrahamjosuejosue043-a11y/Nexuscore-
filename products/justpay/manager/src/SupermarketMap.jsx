@@ -66,6 +66,7 @@ export default function SupermarketMap() {
   const [mapSearchStatus, setMapSearchStatus] = useState("idle");
   const [mapReady, setMapReady] = useState(false);
   const [historySnapshots, setHistorySnapshots] = useState([]);
+  const [selectedHistorySnapshot, setSelectedHistorySnapshot] = useState(null);
   const [historyStatus, setHistoryStatus] = useState("idle");
   const [historyMessage, setHistoryMessage] = useState("");
 
@@ -337,6 +338,27 @@ export default function SupermarketMap() {
     }
   }
 
+  async function viewCommercialSnapshot(snapshotId) {
+    setHistoryStatus("loading");
+    setHistoryMessage("");
+    try {
+      const { data } = await (await import("./lib/supabase.js")).supabase.auth.getSession();
+      const token = data?.session?.access_token;
+      if (!token) throw new Error("Sua sessão expirou. Entre novamente no Manager.");
+      const response = await fetch(`${API_BASE}/api/manager/commercial-history/${snapshotId}`, {
+        headers: { Authorization: `Bearer ${token}` }, cache: "no-store"
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail || "Não foi possível abrir esta apuração.");
+      if (payload.snapshot?.data_status !== "available") throw new Error("Esta apuração não contém indicadores disponíveis.");
+      setSelectedHistorySnapshot(payload.snapshot);
+      setHistoryStatus("ready");
+    } catch (err) {
+      setHistoryStatus("error");
+      setHistoryMessage(err.message || "Falha ao abrir a apuração histórica.");
+    }
+  }
+
   async function captureCommercialSnapshot() {
     setHistoryStatus("saving");
     setHistoryMessage("");
@@ -517,7 +539,26 @@ export default function SupermarketMap() {
             <strong>{new Date(snapshot.captured_at).toLocaleString("pt-BR")}</strong>
             <span>Período: {new Date(snapshot.period_start).toLocaleDateString("pt-BR")} – {new Date(snapshot.period_end).toLocaleDateString("pt-BR")}</span>
             <small>Status: {snapshot.data_status} · mínimo {snapshot.minimum_distinct_users} consumidores</small>
+            <button type="button" className="secondary" onClick={() => viewCommercialSnapshot(snapshot.id)} disabled={historyStatus === "loading"}>Ver indicadores desta apuração</button>
           </div>)}
+        </div>}
+        {selectedHistorySnapshot && <div className="commercial-history-detail">
+          <h4>Detalhes da apuração selecionada</h4>
+          <p>Capturada em {new Date(selectedHistorySnapshot.captured_at).toLocaleString("pt-BR")} · período de {new Date(selectedHistorySnapshot.period_start).toLocaleDateString("pt-BR")} a {new Date(selectedHistorySnapshot.period_end).toLocaleDateString("pt-BR")}</p>
+          <div className="commercial-stats">
+            <div><strong>{selectedHistorySnapshot.indicators?.stores?.length || 0}</strong><span>Unidades agregadas</span></div>
+            <div><strong>{selectedHistorySnapshot.indicators?.events_analyzed ?? "—"}</strong><span>Compras validadas</span></div>
+            <div><strong>{selectedHistorySnapshot.indicators?.distinct_consumers ?? "—"}</strong><span>Consumidores distintos</span></div>
+            <div><strong>{selectedHistorySnapshot.minimum_distinct_users}</strong><span>Mínimo de consumidores</span></div>
+          </div>
+          {!!selectedHistorySnapshot.indicators?.products?.length && <div className="commercial-product-list">
+            <h4>Faixas de preços registradas</h4>
+            {selectedHistorySnapshot.indicators.products.slice(0, 8).map((product, index) => <div key={product.store_id + "-" + product.product_name + "-" + index}>
+              <strong>{product.product_name}</strong><span>{product.store_name} · {product.category}</span>
+              <small>{formatBRL(product.price_band_low_brl)} – {formatBRL(product.price_band_high_brl)} · média {formatBRL(product.average_unit_price_brl)}</small>
+            </div>)}
+          </div>}
+          <button type="button" className="secondary" onClick={() => setSelectedHistorySnapshot(null)}>Fechar detalhes</button>
         </div>}
         {historyStatus === "ready" && historySnapshots.length === 0 && <p className="map-message">Ainda não há apurações históricas registradas.</p>}
         {indicatorStatus === "ready" && <>

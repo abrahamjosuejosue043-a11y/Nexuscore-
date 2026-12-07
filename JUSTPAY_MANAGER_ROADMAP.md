@@ -64,7 +64,7 @@ O JustPay Manager será o centro de comando da Innova XR, reunindo:
 
 - Fase 4.1–4.4: implementação entregue; 4.4 ainda requer validação ponta a ponta em sessão autenticada real.
 - Fase 4.5: backend, RPC e painel de indicadores específicos publicados; validação funcional autenticada no portal permanece pendente.
-- Fases 5–8: permanecem no escopo. **Fase 5 iniciada** com inventário técnico e definição da camada de séries temporais.
+- Fase 5: **5.1 implementada**; primeira visualização de 5.3 integrada ao painel de histórico. 5.2, 5.4–5.7 e validação autenticada permanecem pendentes.
 - JustPay.AI: aguardará o encerramento do Manager.
 
 ## Fase 5 — Histórico, tabelas e gráficos (início)
@@ -72,17 +72,28 @@ O JustPay Manager será o centro de comando da Innova XR, reunindo:
 ### Estado encontrado na auditoria
 - A tabela `manager_commercial_history` e as rotas de captura, listagem e detalhe de snapshots já existem.
 - O portal permite registrar uma apuração, listar snapshots e abrir detalhes.
-- A interface ainda não apresenta uma série temporal consolidada nem gráficos de evolução entre snapshots.
+- A primeira versão do endpoint de série temporal e do gráfico de compras validadas foi implementada e publicada; ainda faltam validações funcionais autenticadas e evolução das demais métricas.
 - O frontend não possui biblioteca de gráficos instalada; a implementação deverá evitar dependências desnecessárias ou adicionar uma biblioteca somente se houver justificativa técnica.
 
 ### Entregas previstas
-1. **5.1 Contrato de série temporal:** endpoint autenticado que devolva snapshots disponíveis em ordem cronológica, com status e métricas agregadas estritamente permitidas.
+1. **5.1 Contrato de série temporal — implementado:** `GET /api/manager/commercial-history/series`, owner-only, retorna snapshots em ordem cronológica e somente métricas agregadas permitidas.
 2. **5.2 Integridade histórica:** validar períodos, ordenação, duplicidade de capturas e consistência entre metadados e payload; não converter snapshots vazios/suprimidos em pontos de gráfico.
-3. **5.3 Gráficos:** evolução de compras validadas, ticket médio e vendas agregadas somente quando a métrica existir no snapshot e passar pelas regras de privacidade.
+3. **5.3 Gráficos — primeira visualização implementada:** evolução de compras validadas com SVG nativo; ticket médio ainda não é exibido porque o snapshot atual não o persiste como métrica independente.
 4. **5.4 Tabelas:** histórico filtrável por período/status, com detalhe da apuração e indicação explícita de cobertura.
 5. **5.5 Estados de dados:** diferenciar `available`, `empty`, `suppressed`, `insufficient_coverage` e `not_supported`; gráficos sem pontos suficientes devem explicar a ausência de série.
 6. **5.6 Testes:** testes de autorização, ordenação temporal, snapshots indisponíveis, coorte mínima e ausência de vazamento de campos sensíveis.
 7. **5.7 Validação visual:** desktop e Android, filtros compartilhados e identidade navy/azul-petróleo preservada.
+
+### Registro de implementação — 07/12/2026
+- Criado `commercial_history_series.py` e rota owner-only `/api/manager/commercial-history/series`.
+- A resposta usa allowlist de métricas e não devolve o JSON bruto do snapshot, nomes de produtos ou identificadores de consumidores.
+- Snapshots `empty`, `suppressed` e outros estados sem cobertura elegível não geram valores numéricos.
+- Criados testes em `test_commercial_history_series.py` para métricas permitidas, supressão, estados vazios e ausência de registros.
+- CI backend run `47921876613`: sucesso; 33 testes aprovados.
+- CI Manager Web run `47922123443`: build e backend tests concluídos com sucesso.
+- Backend Render deploy `dep-dcbi6fp0u2ec73efl9vg`, commit `1d446613f296338eaecacef4f33de5044792b60f`: `live`.
+- Portal Render deploy `dep-dcbi73el5mhc73a0klbg`, commit `5ad52acc6b8f9b6b4e9f806cde277b4577f43e9a`: `live`.
+- A visualização de tendência foi integrada ao painel de histórico e está publicada; depende de pelo menos duas apurações reais elegíveis para desenhar a linha.
 
 ### Critérios para concluir a Fase 5
 - Somente snapshots reais e elegíveis alimentam séries.

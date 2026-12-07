@@ -106,3 +106,32 @@ def test_report_suppresses_rows_below_minimum_cohort(monkeypatch):
     assert result["executive_kpis"]["aggregate_sales_total_brl"] is None
     assert result["executive_kpis"]["average_ticket_brl"] is None
     assert result["report_metadata"]["sample_size_receipts"] is None
+
+
+def test_category_filter_never_reuses_all_store_sales_as_category_sales(monkeypatch):
+    _patch(monkeypatch, {
+        "data_status": "available",
+        "distinct_consumers": 40,
+        "stores": [{
+            "store_id": "store-1", "store_name": "Loja A", "state": "SP",
+            "distinct_users": 40, "validated_purchase_events": 100,
+            "aggregate_sales_total_brl": 10000.0,
+        }],
+        "products": [{
+            "store_id": "store-1", "store_name": "Loja A", "product_name": "Arroz",
+            "category": "Mercearia", "distinct_users": 35, "quantity_total": 20,
+            "average_unit_price_brl": 25.0,
+        }],
+    })
+
+    result = asyncio.run(manager_shopper_insights_report(
+        period_days=90, category="Mercearia", authorization="Bearer owner"
+    ))
+
+    assert result["report_metadata"]["data_status"] == "available"
+    assert result["report_metadata"]["sample_size_receipts"] is None
+    assert result["report_metadata"]["sample_size_consumers"] is None
+    assert result["executive_kpis"]["average_ticket_brl"] is None
+    assert result["executive_kpis"]["aggregate_sales_total_brl"] is None
+    assert result["module_status"]["executive_kpis"] == "not_supported"
+    assert len(result["product_performance"]) == 1

@@ -64,6 +64,7 @@ export default function SupermarketMap() {
   const [mapUpdatedAt, setMapUpdatedAt] = useState(null);
   const [mapTarget, setMapTarget] = useState(null);
   const [mapSearchStatus, setMapSearchStatus] = useState("idle");
+  const [mapReady, setMapReady] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -174,7 +175,12 @@ export default function SupermarketMap() {
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
     mapInstance.current = map;
     markersLayer.current = [];
+    const handleMapLoad = () => setMapReady(true);
+    map.on("load", handleMapLoad);
+    if (map.loaded()) setMapReady(true);
     return () => {
+      map.off("load", handleMapLoad);
+      setMapReady(false);
       markersLayer.current.forEach((marker) => marker.remove());
       markersLayer.current = [];
       map.remove();
@@ -236,19 +242,26 @@ export default function SupermarketMap() {
       return;
     }
     try {
-      const url = "https://photon.komoot.io/api/?q=" + encodeURIComponent(place) + "&limit=1&lang=pt";
+      // Geocodificação genérica para qualquer município ou estado brasileiro.
+      const url = "https://photon.komoot.io/api/?q=" + encodeURIComponent(place) + "&limit=5&lang=pt";
       const response = await fetch(url, { headers: { Accept: "application/json" } });
       if (!response.ok) throw new Error("Busca geográfica indisponível");
       const payload = await response.json();
-      let coordinates = payload.features?.[0]?.geometry?.coordinates;
-      // Fallback local para a cidade selecionada, caso o geocodificador externo falhe.
-      const normalizedPlace = place.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("pt-BR");
-      if ((!Array.isArray(coordinates) || coordinates.length !== 2)
-        && normalizedPlace.includes("sao jose do rio preto")) {
-        coordinates = [-49.3758, -20.8113];
-      }
-      if (Array.isArray(coordinates) && coordinates.length === 2) {
-        setMapTarget({ center: coordinates, zoom: cityFilter || normalizedPlace.includes("sao jose do rio preto") ? 11 : 6, label: place });
+      const features = Array.isArray(payload.features) ? payload.features : [];
+      const normalize = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
+      const expectedState = normalize(stateName);
+      const expectedCity = normalize(cityFilter);
+      const match = features.find((feature) => {
+        const props = feature.properties || {};
+        const featureState = normalize(props.state || props.county);
+        const featureCity = normalize(props.city || props.name);
+        const stateMatches = !expectedState || featureState.includes(expectedState) || normalize(props.statecode) === normalize(stateFilter);
+        const cityMatches = !expectedCity || featureCity === expectedCity || normalize(props.name) === expectedCity;
+        return stateMatches && cityMatches;
+      }) || features[0];
+      const coordinates = match?.geometry?.coordinates;
+      if (Array.isArray(coordinates) && coordinates.length === 2 && coordinates.every((value) => Number.isFinite(Number(value)))) {
+        setMapTarget({ center: coordinates.map(Number), zoom: cityFilter ? 11 : stateFilter ? 6 : 10, label: place });
         setMapSearchStatus("ready");
       } else {
         setMapTarget(null);
@@ -276,7 +289,7 @@ export default function SupermarketMap() {
 
   useEffect(() => {
     const map = mapInstance.current;
-    if (!map) return;
+    if (!map || !mapReady) return;
     markersLayer.current.forEach((marker) => marker.remove());
     markersLayer.current = [];
     const bounds = [];
@@ -293,32 +306,23 @@ export default function SupermarketMap() {
       markerElement.setAttribute("aria-label", store.name || "Supermercado verificado");
       const popup = new maplibregl.Popup({ offset: 18 }).setDOMContent(markerPopup(store));
       const marker = new maplibregl.Marker({ element: markerElement, anchor: "center" })
-        .setLngLat([lng, lat])
-        .setPopup(popup)
-        .addTo(map);
+        .setLngLat([lng, lat]).setPopup(popup).addTo(map);
       markerElement.addEventListener("click", () => setSelected(store));
       markersLayer.current.push(marker);
       if (matchesAppliedSearch && visibleStores.length === 1) popup.addTo(map);
       bounds.push([lng, lat]);
     });
-    if (bounds.length === 1) map.flyTo({ center: bounds[0], zoom: 12, essential: true });
+    if (mapTarget) {
+      map.resize();
+      map.flyTo({ center: mapTarget.center, zoom: mapTarget.zoom, essential: true, duration: 1200 });
+    } else if (bounds.length === 1) map.flyTo({ center: bounds[0], zoom: 12, essential: true });
     else if (bounds.length > 1) {
-      const fit = bounds.reduce((result, point) => result.extend(point),
-        new maplibregl.LngLatBounds(bounds[0], bounds[0]));
+      const fit = bounds.reduce((result, point) => result.extend(point), new maplibregl.LngLatBounds(bounds[0], bounds[0]));
       map.fitBounds(fit, { padding: 48, maxZoom: 12, duration: 700 });
-    } else if (mapTarget) {
-      const moveToTarget = () => {
-        if (mapInstance.current === map) {
-          map.resize();
-          map.flyTo({ center: mapTarget.center, zoom: mapTarget.zoom, essential: true, duration: 1200 });
-        }
-      };
-      if (map.loaded()) moveToTarget();
-      else map.once("load", moveToTarget);
     } else {
       map.flyTo({ center: [-51.9, -14.2], zoom: 4, essential: true });
     }
-  }, [visibleStores, appliedSearch, mapTarget]);
+  }, [visibleStores, appliedSearch, mapTarget, mapReady]);
 
   return (
     <section className="map-section">

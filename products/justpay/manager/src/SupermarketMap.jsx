@@ -333,9 +333,11 @@ export default function SupermarketMap() {
         dimension: comparisonDimension,
         period_days: periodDays
       });
-      if (categoryFilter) params.set("category", categoryFilter);
+      if (categoryFilter && comparisonDimension === "store") params.set("category", categoryFilter);
       if (stateFilter) params.set("state", stateFilter);
       if (regionFilter) params.set("region", regionFilter);
+      if (cityFilter) params.set("city", cityFilter);
+      if (brandFilter) params.set("brand", brandFilter);
       const response = await fetch(`${API_BASE}/api/manager/comparisons?${params.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store"
@@ -559,7 +561,9 @@ export default function SupermarketMap() {
           <div><h3>Inteligência comercial</h3><p>Somente compras validadas e grupos com pelo menos 30 consumidores distintos</p></div>
           <span>{indicatorStatus === "ready" ? "Atualizado " + new Date(indicators.updated_at).toLocaleString("pt-BR") : indicatorStatus === "loading" ? "Atualizando…" : "Indisponível"}</span>
         </div>
-        <div className="commercial-history-actions">
+        <details className="advanced-history">
+          <summary>Histórico e ferramentas avançadas</summary>
+          <div className="commercial-history-actions">
           <button type="button" className="secondary" onClick={loadCommercialHistory} disabled={historyStatus === "loading" || historyStatus === "saving"}>Consultar histórico</button>
           <button type="button" className="primary" onClick={captureCommercialSnapshot} disabled={historyStatus === "loading" || historyStatus === "saving" || indicatorStatus !== "ready" || indicators.data_status !== "available"}>{historyStatus === "saving" ? "Registrando…" : "Registrar apuração histórica"}</button>
         </div>
@@ -593,6 +597,7 @@ export default function SupermarketMap() {
           <button type="button" className="secondary" onClick={() => setSelectedHistorySnapshot(null)}>Fechar detalhes</button>
         </div>}
         {historyStatus === "ready" && historySnapshots.length === 0 && <p className="map-message">Ainda não há apurações históricas registradas.</p>}
+        </details>
         {indicatorStatus === "ready" && <>
           <div className="commercial-stats">
             <div><strong>{indicators.stores?.length || 0}</strong><span>Unidades com amostra segura</span></div>
@@ -620,7 +625,7 @@ export default function SupermarketMap() {
       <section className="comparison-panel" aria-label="Comparações comerciais">
         <div className="comparison-heading">
           <div>
-            <p className="eyebrow">FASE 4.4</p>
+            <p className="eyebrow">INTELIGÊNCIA COMERCIAL</p>
             <h3>Comparações comerciais</h3>
             <p>Compare supermercados, redes e regiões usando o mesmo período e filtros. Somente grupos com pelo menos 30 consumidores distintos são considerados.</p>
           </div>
@@ -635,9 +640,37 @@ export default function SupermarketMap() {
               <option value="region">Região</option>
             </select>
           </label>
+          <label>Região
+            <select value={regionFilter} onChange={(event) => { setRegionFilter(event.target.value); setStateFilter(""); setCityFilter(""); setUnitFilter(""); }}>
+              <option value="">Brasil inteiro</option>
+              {(geography.regions?.length ? geography.regions : BRAZIL_REGIONS).map((region) => <option key={region.name} value={region.name}>{region.name}</option>)}
+            </select>
+          </label>
+          <label>Estado
+            <select value={stateFilter} onChange={(event) => { setStateFilter(event.target.value); setCityFilter(""); setUnitFilter(""); }}>
+              <option value="">Todos os estados</option>
+              {states.filter((state) => !regionFilter || state.region === regionFilter).map((state) => <option key={state.code} value={state.code}>{state.name} ({state.code})</option>)}
+            </select>
+          </label>
+          <label>Cidade
+            <select value={cityFilter} onChange={(event) => setCityFilter(event.target.value)} disabled={!stateFilter || cityCatalogStatus === "loading" || !cities.length}>
+              <option value="">{!stateFilter ? "Selecione um estado" : cityCatalogStatus === "loading" ? "Carregando municípios…" : "Todas as cidades"}</option>
+              {cities.map((city) => <option key={city.id || city.name} value={city.name}>{city.name}</option>)}
+            </select>
+          </label>
+          <label>Rede / bandeira
+            <select value={brandFilter} onChange={(event) => setBrandFilter(event.target.value)}>
+              <option value="">Todas as redes</option>
+              {brands.map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>
+          <label>Categoria
+            <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} disabled={comparisonDimension !== "store"}>
+              <option value="">Todas as categorias</option>
+              {categories.map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>
           <div><span>Período</span><strong>{periodDays === "365" ? "Últimos 12 meses" : `Últimos ${periodDays} dias`}</strong></div>
-          <div><span>Categoria</span><strong>{categoryFilter || "Todas"}</strong></div>
-          <div><span>Área</span><strong>{stateFilter || regionFilter || "Brasil"}</strong></div>
         </div>
         {comparisonStatus === "idle" && <p className="map-message">Selecione a dimensão e atualize para consultar os dados autorizados.</p>}
         {comparisonStatus === "loading" && <p className="map-message">Consultando indicadores agregados…</p>}

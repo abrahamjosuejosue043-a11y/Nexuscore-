@@ -402,6 +402,34 @@ async def _manager_copilot_operational_context():
     return json.dumps(context, ensure_ascii=False, default=str)
 
 
+def _copilot_report_filters(message: str):
+    """Recognize explicit report/chart requests and extract safe, supported filters."""
+    text = message.strip()
+    normalized = text.casefold()
+    if not any(word in normalized for word in ("relatório", "relatorio", "gráfico", "grafico", "shopper insights", "resumo de vendas", "desempenho comercial")):
+        return None
+    filters = {"period_days": 90}
+    period = re.search(r"(7|15|30|60|90|120|180|365)\s*dias?", normalized)
+    if period:
+        filters["period_days"] = int(period.group(1))
+    state = re.search(r"\b(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\b", text, re.I)
+    if state:
+        filters["state"] = state.group(1).upper()
+    city = re.search(r"\b(?:cidade|em)\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ .'-]{1,70}?)(?=\s+(?:-\s*)?(?:SP|RJ|MG|PR|SC|RS|BA|GO|DF|ES|PE|CE|PA|AM|MT|MS|PB|RN|AL|SE|PI|MA|TO|RO|AC|AP|RR)\b|\s+(?:nos? últimos?|últimos?|ultimos?|por|durante|região|regiao|bandeira|supermercado)|[,;.]|$)", text, re.I)
+    if city:
+        filters["city"] = city.group(1).strip()
+    region = re.search(r"\b(Norte|Nordeste|Centro-Oeste|Sudeste|Sul)\b", text, re.I)
+    if region:
+        filters["region"] = region.group(1)
+    brand = re.search(r"(?:bandeira|rede)\s+([A-Za-zÀ-ÿ0-9 &'/-]{2,80}?)(?=\s+(?:em|na|no|nos últimos?|últimos?|por|durante)|[,;.]|$)", text, re.I)
+    if brand:
+        filters["brand"] = brand.group(1).strip()
+    store = re.search(r"supermercado\s+(.+?)(?=\s+(?:em|na|no|nos últimos?|últimos?|por|durante)|[,;.]|$)", text, re.I)
+    if store:
+        filters["store_name"] = store.group(1).strip()[:160]
+    return filters
+
+
 async def manager_copilot_reply(message: str, authorization: Optional[str], conversation_id: str):
     """Owner-only administrative copilot with read-only access to verified aggregate KPIs."""
     user_id = await _verify_manager_owner(authorization)
@@ -433,6 +461,56 @@ async def manager_copilot_reply(message: str, authorization: Optional[str], conv
     history.reverse()
     history_text = "\n".join(("Gestor: " if x.get("role") == "user" else "Copilot: ") + str(x.get("content", ""))[:3000] for x in history)
     await _copilot_db_request("POST", body={"owner_user_id": user_id, "conversation_id": conversation_id, "role": "user", "content": message.strip()})
+    report_filters = _copilot_report_filters(message)
+    if report_filters:
+        try:
+            from shopper_insights_reports import manager_shopper_insights_report
+            report = await manager_shopper_insights_report(
+                period_days=report_filters.get("period_days", 90),
+                state=report_filters.get("state"),
+                region=report_filters.get("region"),
+                city=report_filters.get("city"),
+                brand=report_filters.get("brand"),
+                store_name=report_filters.get("store_name"),
+                authorization=authorization,
+            )
+            meta = report.get("report_metadata", {})
+            kpis = report.get("executive_kpis", {})
+            status = meta.get("data_status", "empty")
+            if status == "available":
+                answer = (
+                    "Relatório Shopper Insights B2B gerado com dados agregados elegíveis. "
+                    f"Período: {meta.get('period')}. Vendas agregadas: "
+                    f"{'R$ ' + format(kpis.get('aggregate_sales_total_brl'), ',.2f') if isinstance(kpis.get('aggregate_sales_total_brl'), (int, float)) else 'não disponível'}. "
+                    f"Ticket médio: {'R$ ' + format(kpis.get('average_ticket_brl'), ',.2f') if isinstance(kpis.get('average_ticket_brl'), (int, float)) else 'não disponível'}. "
+                    "Os módulos sem cobertura suficiente estão identificados no relatório."
+                )
+            else:
+                answer = (
+                    "Consultei o motor de Shopper Insights para os filtros solicitados, mas não há cobertura elegível "
+                    "para apresentar indicadores neste recorte. Nenhum número foi estimado. "
+                    f"Estado dos dados: {status}; coorte mínima: {meta.get('minimum_distinct_users', 30)} consumidores."
+                )
+            await _copilot_db_request("POST", body={
+                "owner_user_id": user_id, "conversation_id": conversation_id,
+                "role": "assistant", "content": answer, "provider": "JustPay Analytics", "model": "shopper-insights-v2"
+            })
+            return {
+                "answer": answer, "provider": "JustPay Analytics", "model": "shopper-insights-v2",
+                "latency_ms": 0, "metrics_count": 0, "conversation_id": conversation_id,
+                "report": report,
+                "report_actions": {
+                    "json": f"/api/manager/reports/shopper-insights/{meta.get('report_id')}/json",
+                    "pdf": f"/api/manager/reports/shopper-insights/{meta.get('report_id')}/pdf",
+                    "detail": f"/api/manager/reports/shopper-insights/{meta.get('report_id')}",
+                },
+            }
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.exception("Falha na ferramenta de relatório do Copilot (%s).", type(exc).__name__)
+            raise HTTPException(status_code=503, detail="Não foi possível gerar o relatório agora. Tente novamente.") from exc
+
     operational_context = await _manager_copilot_operational_context()
     metrics_context = "Nenhum indicador foi registrado ainda. Não invente valores."
     rows = []

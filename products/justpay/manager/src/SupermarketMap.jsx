@@ -5,6 +5,7 @@ import "leaflet/dist/leaflet.css";
 const API_BASE = (import.meta.env.VITE_MANAGER_API_URL || "https://justpay-ai-api-cs2f.onrender.com").replace(/\/$/, "");
 const clean = (value) => String(value || "").trim();
 const uniqueSorted = (values) => [...new Set(values.map(clean).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+const formatBRL = (value) => Number.isFinite(Number(value)) ? Number(value).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "—";
 
 function markerPopup(store) {
   const content = document.createElement("div");
@@ -34,36 +35,51 @@ export default function SupermarketMap() {
   const [brandFilter, setBrandFilter] = useState("");
   const [unitFilter, setUnitFilter] = useState("");
   const [selected, setSelected] = useState(null);
+  const [periodDays, setPeriodDays] = useState("90");
+  const [indicators, setIndicators] = useState({ stores: [], regions: [], products: [], distinct_consumers: null, events_analyzed: null, minimum_distinct_users: 10, data_status: "loading" });
+  const [indicatorStatus, setIndicatorStatus] = useState("loading");
 
   useEffect(() => {
     let cancelled = false;
-    async function loadStores() {
+    async function loadMapData() {
       setStatus("loading");
+      setIndicatorStatus("loading");
       setError("");
       try {
         const { data } = await (await import("./lib/supabase.js")).supabase.auth.getSession();
         const token = data?.session?.access_token;
         if (!token) throw new Error("Sua sessão expirou. Entre novamente no Manager.");
-        const response = await fetch(`${API_BASE}/api/manager/stores/map`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.detail || "Não foi possível carregar os supermercados.");
+        const headers = { Authorization: `Bearer ${token}` };
+        const [mapResponse, indicatorResponse] = await Promise.all([
+          fetch(`${API_BASE}/api/manager/stores/map`, { headers }),
+          fetch(`${API_BASE}/api/manager/map/indicators?period_days=${periodDays}`, { headers })
+        ]);
+        const [mapPayload, indicatorPayload] = await Promise.all([
+          mapResponse.json().catch(() => ({})),
+          indicatorResponse.json().catch(() => ({}))
+        ]);
+        if (!mapResponse.ok) throw new Error(mapPayload.detail || "Não foi possível carregar os supermercados.");
         if (!cancelled) {
-          setStores(Array.isArray(payload.stores) ? payload.stores : []);
-          setSummary(payload.summary || { verified: 0, mapped: 0, without_coordinates: 0 });
+          setStores(Array.isArray(mapPayload.stores) ? mapPayload.stores : []);
+          setSummary(mapPayload.summary || { verified: 0, mapped: 0, without_coordinates: 0 });
           setStatus("ready");
+        }
+        if (!indicatorResponse.ok) throw new Error(indicatorPayload.detail || "Indicadores comerciais indisponíveis.");
+        if (!cancelled) {
+          setIndicators(indicatorPayload);
+          setIndicatorStatus("ready");
         }
       } catch (err) {
         if (!cancelled) {
           setError(err.message || "Falha ao carregar o mapa.");
           setStatus("error");
+          setIndicatorStatus("error");
         }
       }
     }
-    loadStores();
+    loadMapData();
     return () => { cancelled = true; };
-  }, []);
+  }, [periodDays]);
 
   useEffect(() => {
     if (!mapElement.current || mapInstance.current) return;
@@ -142,6 +158,15 @@ export default function SupermarketMap() {
         <input className="map-search" aria-label="Buscar supermercado" placeholder="Buscar rede, cidade ou unidade" value={search} onChange={(event) => setSearch(event.target.value)} />
       </div>
 
+      <div className="map-period-filter">
+        <label htmlFor="map-period">Período dos indicadores comerciais</label>
+        <select id="map-period" value={periodDays} onChange={(event) => setPeriodDays(event.target.value)}>
+          <option value="30">Últimos 30 dias</option>
+          <option value="90">Últimos 90 dias</option>
+          <option value="180">Últimos 180 dias</option>
+          <option value="365">Últimos 12 meses</option>
+        </select>
+      </div>
       <div className="map-filters" aria-label="Filtros do mapa">
         <label>Estado
           <select value={stateFilter} onChange={(event) => { setStateFilter(event.target.value); setCityFilter(""); setUnitFilter(""); }}>
@@ -171,6 +196,34 @@ export default function SupermarketMap() {
       </div>
       <p className="map-filter-count">{visibleStores.length} unidade(s) correspondem aos filtros</p>
 
+      <section className="commercial-indicators" aria-label="Indicadores comerciais agregados">
+        <div className="commercial-heading">
+          <div><h3>Inteligência comercial</h3><p>Somente compras validadas e grupos com pelo menos 10 consumidores distintos</p></div>
+          <span>{indicatorStatus === "ready" ? "Atualizado " + new Date(indicators.updated_at).toLocaleString("pt-BR") : indicatorStatus === "loading" ? "Atualizando…" : "Indisponível"}</span>
+        </div>
+        {indicatorStatus === "ready" && <>
+          <div className="commercial-stats">
+            <div><strong>{indicators.stores?.length || 0}</strong><span>Unidades com amostra segura</span></div>
+            <div><strong>{indicators.events_analyzed ?? "—"}</strong><span>Compras validadas no período</span></div>
+            <div><strong>{indicators.distinct_consumers ?? "—"}</strong><span>Consumidores agregados</span></div>
+            <div><strong>{indicators.regions?.length || 0}</strong><span>Estados com dados suficientes</span></div>
+          </div>
+          {indicators.data_status === "suppressed" && <p className="map-message">Existem registros validados, mas os grupos ainda não atingem o mínimo de 10 consumidores distintos. Os indicadores permanecem ocultos por privacidade.</p>}
+          {indicators.data_status === "empty" && <p className="map-message">Ainda não existem compras validadas com consentimento ativo para análise agregada neste período.</p>}
+          {!!indicators.regions?.length && <div className="commercial-region-list">
+            <h4>Desempenho por estado</h4>
+            {indicators.regions.map((region) => <div key={region.state}><strong>{region.state}</strong><span>{region.region}</span><span>{region.validated_purchase_events} compras validadas</span><span>{region.stores_with_data} unidades</span></div>)}
+          </div>}
+          {!!indicators.products?.length && <div className="commercial-product-list">
+            <h4>Faixas de preços observadas</h4>
+            {indicators.products.slice(0, 8).map((product, index) => <div key={product.store_id + "-" + product.product_name + "-" + index}>
+              <strong>{product.product_name}</strong><span>{product.store_name} · {product.category}</span>
+              <small>{formatBRL(product.price_band_low_brl)} – {formatBRL(product.price_band_high_brl)} · média {formatBRL(product.average_unit_price_brl)}</small>
+            </div>)}
+          </div>}
+        </>}
+        {indicatorStatus === "error" && <p className="map-message map-error">Não foi possível carregar os indicadores comerciais. {error}</p>}
+      </section>
       <div className="map-stats">
         <div><strong>{summary.verified}</strong><span>Unidades verificadas</span></div>
         <div><strong>{summary.mapped}</strong><span>No mapa</span></div>

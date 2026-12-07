@@ -121,6 +121,8 @@ async def manager_shopper_insights_report(
         "suppressed" if result.get("data_status") == "suppressed" else
         "empty" if result.get("data_status") == "empty" else "insufficient_coverage"
     )
+    if category and stores and not products:
+        data_status = "insufficient_coverage"
     if data_status != "available":
         eligible_events = 0
         aggregate_sales = 0.0

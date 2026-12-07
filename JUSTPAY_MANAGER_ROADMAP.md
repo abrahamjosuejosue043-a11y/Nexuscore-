@@ -101,3 +101,24 @@ O JustPay Manager será o centro de comando da Innova XR, reunindo:
 - Consultas são autenticadas e limitadas ao proprietário autorizado.
 - Métricas e períodos apresentados correspondem exatamente aos dados persistidos.
 - Testes automatizados e validação funcional autenticada concluídos.
+
+
+## Aditivo de escopo — Fase 5: Copilot AI como assistente principal
+
+**Retificação aprovada pelo proprietário em 07/12/2026.** Para a execução atual, o objetivo central da Fase 5 passa a ser integrar o JustPay Copilot como assistente principal e ponto de entrada conversacional do JustPay Manager. O bloco anterior de histórico, tabelas e gráficos permanece como funcionalidade do produto e infraestrutura de contexto; não deve ser tratado como o objetivo central desta fase.
+
+### Entregas da Fase 5 retificada
+1. **5.1 Assistente principal no Manager:** painel conversacional visível na central de comando, responsivo, ligado à sessão autenticada e ao endpoint administrativo existente.
+2. **5.2 Contexto administrativo ampliado:** permitir que o Copilot consulte, em modo somente leitura, os indicadores e módulos autorizados do Manager; usar apenas dados persistidos e agregados, respeitando a coorte mínima de 30 consumidores.
+3. **5.3 Memória e histórico:** persistir conversas e decisões administrativas relevantes com isolamento por usuário/projeto, retenção definida e controles de acesso; não armazenar tokens, segredos ou dados pessoais de consumidores.
+4. **5.4 Assistência por módulo:** orientar consultas sobre mapa, inteligência comercial, comparativos, histórico, relatórios, finanças, operações, equipe e parceiros, sem alegar acesso a módulos ainda não implementados.
+5. **5.5 Saídas inteligentes:** respostas fundamentadas, resumos, recomendações, tabelas e gráficos quando houver dados suficientes; explicitar estados vazios, suprimidos e cobertura insuficiente.
+6. **5.6 Governança de ações:** começar em modo de consulta; qualquer ação que altere dados, permissões, pagamentos ou infraestrutura exige ferramenta autorizada e confirmação explícita do proprietário.
+7. **5.7 Testes e validação:** autenticação, autorização, isolamento, privacidade, ausência de alucinação de métricas, fallback Gemini/Groq, desktop e Android.
+
+### Registro de execução
+- Criado o componente `ManagerCopilot.jsx`, com envio autenticado para `POST /api/manager/copilot`, estado de conversa, perguntas iniciais e estados de carregamento/erro.
+- O Copilot foi colocado em destaque na tela principal do Manager, antes do mapa, preservando o mapa e os módulos existentes.
+- Mantida a configuração existente de Gemini primário e Groq como fallback; a camada administrativa atual permanece owner-only e somente leitura.
+- O build web do commit `b0ed1c9` concluiu a etapa `manager-web-build` com sucesso. A execução geral também executou testes backend, que apontaram um erro preexistente no import de `Literal` da rota de histórico; o import foi corrigido no commit `f714713`, aguardando confirmação do CI.
+- A interface do Copilot ainda não está declarada como validada em produção; a publicação e a validação autenticada serão registradas após a conclusão dos testes.

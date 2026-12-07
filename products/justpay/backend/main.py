@@ -296,6 +296,19 @@ async def consumer_record_purchase(payload: ConsumerPurchaseRequest, authorizati
     if not consent or consent.get("revoked_at") or not consent.get("aggregate_analytics"):
         raise HTTPException(status_code=403, detail="Autorize a análise agregada antes de compartilhar registros de compra.")
     sharing_scope = "detailed" if consent.get("detailed_analytics") else "aggregate"
+    from uuid import UUID
+    if payload.store_id:
+        try:
+            UUID(payload.store_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="Identificador de supermercado inválido.") from exc
+    for item in payload.items:
+        if item.product_id:
+            try:
+                UUID(item.product_id)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail="Identificador de produto inválido.") from exc
+
     if payload.source == "receipt":
         fingerprint = (payload.receipt_fingerprint or "").strip().lower()
         if not re.fullmatch(r"[0-9a-f]{64}", fingerprint):

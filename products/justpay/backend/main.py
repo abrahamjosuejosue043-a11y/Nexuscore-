@@ -1036,8 +1036,14 @@ async def _consumer_consent(user_id: str):
 
 
 @app.get("/api/manager/consumer-carts")
-async def manager_consumer_carts(authorization: str | None = Header(default=None)):
+async def manager_consumer_carts(
+    authorization: str | None = Header(default=None),
+    response: Response = None,
+):
     """Owner-only view of the owner's own cart and carts shared with detailed consent."""
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
     owner_id = await _verify_manager_owner(authorization)
     profiles = await _admin_request(
         "GET", "/rest/v1/justpay_consumer_profiles",

@@ -1,0 +1,25 @@
+name: JustPay.AI Consumer Web
+on:
+  push:
+    branches: [feature/justpay-ai-consumer-web]
+    paths:
+      - "products/justpay/consumer/**"
+      - ".github/workflows/justpay-ai-consumer-web.yml"
+  pull_request:
+    paths:
+      - "products/justpay/consumer/**"
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: products/justpay/consumer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: products/justpay/consumer/package.json
+      - run: npm install
+      - run: npm run build

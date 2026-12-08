@@ -18,7 +18,7 @@ UF_BY_CODE = {
 }
 
 def is_valid_access_key(value: str) -> bool:
-    if not re.fullmatch(r"\\d{44}", value or ""):
+    if not re.fullmatch(r"\d{44}", value or ""):
         return False
     weights = (2, 3, 4, 5, 6, 7, 8, 9)
     total = sum(int(digit) * weights[index % 8] for index, digit in enumerate(reversed(value[:43])))

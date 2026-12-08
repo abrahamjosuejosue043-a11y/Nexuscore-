@@ -19,6 +19,8 @@ from commercial_history_series import router as commercial_history_series_router
 app.include_router(commercial_history_series_router)
 from commercial_history_integrity import router as commercial_history_integrity_router
 app.include_router(commercial_history_integrity_router)
+from receipt_nfc_router import router as receipt_nfc_router
+app.include_router(receipt_nfc_router)
 
 # Register static history-series route before the dynamic /{snapshot_id} route below.
 

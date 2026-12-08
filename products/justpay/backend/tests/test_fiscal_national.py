@@ -1,6 +1,6 @@
 import unittest
 
-from fiscal_national import identify_fiscal_qr, extract_items_from_html
+from fiscal_national import identify_fiscal_qr, extract_items_from_html, is_valid_access_key
 
 
 class NationalFiscalParserTests(unittest.TestCase):
@@ -11,6 +11,11 @@ class NationalFiscalParserTests(unittest.TestCase):
         self.assertEqual(result["uf"], "SP")
         self.assertEqual(result["model"], "65")
         self.assertEqual(result["document_type"], "NFC-e")
+
+    def test_access_key_check_digit(self):
+        valid = "35261205955701000440656680000111991000221638"
+        self.assertTrue(is_valid_access_key(valid))
+        self.assertFalse(is_valid_access_key(valid[:-1] + "9"))
 
     def test_identifies_sat_model_59(self):
         key = "35261205955701000440590000000000000000000000"

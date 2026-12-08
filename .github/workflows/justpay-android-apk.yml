@@ -63,6 +63,9 @@ jobs:
           unzip -q /tmp/gradle.zip -d /tmp
           echo "/tmp/gradle-8.9/bin" >> "$GITHUB_PATH"
 
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Build APK
         working-directory: products/justpay/android
         run: gradle --no-daemon --stacktrace assembleDebug
@@ -74,7 +77,21 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "package: name='com.justpay.ai'|application-label:'JustPay'"
           unzip -l "$APK" | grep -q "assets/www/index.html"
           unzip -l "$APK" | grep -q "assets/www/assets/"
+          unzip -l "$APK" | grep -q "ic_launcher"
+          APK_BYTES=$(stat -c%s "$APK")
+          APK_MB=$((APK_BYTES / 1024 / 1024))
+          echo "APK_SIZE_BYTES=$APK_BYTES" >> "$GITHUB_ENV"
+          echo "APK_SIZE_MB=$APK_MB" >> "$GITHUB_ENV"
+          echo "APK size: $APK_MB MiB ($APK_BYTES bytes)"
+          if [ "$APK_BYTES" -gt $((35 * 1024 * 1024)) ]; then echo "APK exceeded 35 MiB budget"; exit 1; fi
           ls -lh "$APK"
+
+      - name: Publish build summary
+        run: |
+          echo "## JustPay Android APK" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Package: com.justpay.ai" >> "$GITHUB_STEP_SUMMARY"
+          echo "- APK size: $APK_SIZE_MB MiB" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Offline consumer bundle: included" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

@@ -1,6 +1,9 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    dependencies {
+        implementation("androidx.webkit:webkit:1.12.1")
+    }
 }
 
 android {

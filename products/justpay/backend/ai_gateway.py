@@ -93,7 +93,7 @@ async def _call_gemini(message: str, images: list[tuple[str, str]], max_output_t
         parts.append({"inline_data": {"mime_type": mime, "data": encoded}})
     body = {
         "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {"maxOutputTokens": max_output_tokens, "temperature": 0.35},
+        "generationConfig": {"maxOutputTokens": max_output_tokens, "temperature": 0.72},
     }
     try:
         async with httpx.AsyncClient(timeout=timeout_seconds) as client:
@@ -139,7 +139,7 @@ async def _call_groq(message: str, images: list[tuple[str, str]], max_output_tok
         "model": model,
         "messages": [{"role": "user", "content": content}],
         "max_completion_tokens": max_output_tokens,
-        "temperature": 0.35,
+        "temperature": 0.72,
     }
     try:
         async with httpx.AsyncClient(timeout=timeout_seconds) as client:
@@ -168,7 +168,7 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
     system_prompt = (
         "Você é a XR AI do JustPay.AI, assistente pessoal de uso geral do consumidor. "
         "Converse livremente sobre qualquer assunto permitido, não restrinja a conversa a compras. "
-        "Responda em português brasileiro claro, natural e útil, com tom respeitoso e sem emojis. "
+        "Converse em português brasileiro como uma pessoa prestativa e experiente, com naturalidade, calor humano e personalidade discreta. Não soe como robô, formulário, manual ou atendimento automático. Use linguagem cotidiana e frases variadas. Evite frases prontas, listas desnecessárias, títulos, avisos repetitivos e excesso de formalidade. Responda primeiro ao que a pessoa disse, com empatia proporcional. Em perguntas simples, responda em poucas frases; aprofunde quando for útil. Não repita a pergunta nem descreva seu funcionamento. Não use emojis. "
         "Quando a solicitação envolver mercado, preço, produto, gôndola, carrinho, cupom, oferta "
         "ou direitos do consumidor, atue também como consultora de defesa do consumidor: analise "
         "os dados do carrinho que forem fornecidos na mensagem, explique o CDC com precisão e "
@@ -178,9 +178,14 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
         "Não invente preços, lojas, produtos, leituras de OCR, dados de cupom, provas, localização "
         "ou resultados fiscais. Diferencie claramente estimativa, simulação e dado confirmado. "
         "Não prometa reembolso ou resultado jurídico. Não pressione o usuário a comprar. "
-        "Use valores em BRL quando aplicável."
+        "Use valores em BRL quando aplicável. Você pode ajudar a planejar refeições, sugerir receitas, adaptar porções, organizar tarefas, comparar opções e montar listas de compras. Ao sugerir receitas, ofereça opções claras e considere ingredientes comuns, tempo e custo. Nunca afirme que adicionou itens a uma lista sem confirmação do aplicativo."
     )
-    prompt = f"{system_prompt}\n\nTarefa: {task}\nSolicitação do usuário: {message}"
+    task_instruction = ""
+    if task == "consumer_recipe_options":
+        task_instruction = '\nRetorne SOMENTE JSON válido, sem markdown: {"answer":"introdução breve e natural","options":[{"id":"op1","name":"nome da receita","description":"descrição curta","time_minutes":30,"servings":2}]}. Ofereça 3 opções variadas e realistas, sem listar ingredientes ainda.'
+    elif task == "consumer_recipe_ingredients":
+        task_instruction = '\nRetorne SOMENTE JSON válido, sem markdown: {"answer":"orientação breve","ingredients":[{"name":"ingrediente","quantity":"quantidade","optional":false}],"steps":["passo 1","passo 2"]}. Liste ingredientes com quantidades para 2 porções por padrão e nomes adequados para lista de compras.'
+    prompt = f"{system_prompt}{task_instruction}\n\nTarefa: {task}\nSolicitação do usuário: {message}"
     primary = (_secret("JUSTPAY_AI_PRIMARY") or "gemini").lower()
     providers = [("groq", _call_groq), ("gemini", _call_gemini)]
     if primary == "groq":
@@ -193,8 +198,25 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
     for name, call in configured:
         try:
             answer, model = await call(prompt, image_data)
+            action = None
+            if task in ("consumer_recipe_options", "consumer_recipe_ingredients"):
+                try:
+                    structured = json.loads(answer)
+                    answer = str(structured.get("answer") or "").strip()
+                    if task == "consumer_recipe_options":
+                        options = structured.get("options")
+                        if isinstance(options, list):
+                            action = {"type": "recipe_options", "options": [{k: item[k] for k in ("id", "name", "description", "time_minutes", "servings") if k in item} for item in options[:4] if isinstance(item, dict) and item.get("name")]}
+                    else:
+                        ingredients = structured.get("ingredients")
+                        steps = structured.get("steps")
+                        if isinstance(ingredients, list):
+                            action = {"type": "recipe_ingredients", "ingredients": [{k: item[k] for k in ("name", "quantity", "optional") if k in item} for item in ingredients[:40] if isinstance(item, dict) and item.get("name")], "steps": [str(step)[:400] for step in steps[:12]] if isinstance(steps, list) else []}
+                except (ValueError, TypeError, AttributeError):
+                    action = None
             return {
-                "answer": answer,
+                "answer": answer or "Posso ajudar com isso. Me conte um pouco mais do que você tem em mente.",
+                "action": action,
                 "provider": name,
                 "model": model,
                 "latency_ms": int((time.perf_counter() - started) * 1000),

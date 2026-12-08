@@ -691,10 +691,10 @@ def _nfce_parse_items(html: str):
             if description_index is None:
                 continue
             header = normalized
-            quantity_index = next((i for i, cell in enumerate(header) if any(w in cell for w in ("qtd", "quantidade"))), None)
-            unit_index = next((i for i, cell in enumerate(header) if cell.strip() in ("un", "und", "unidade")), None)
-            unit_price_index = next((i for i, cell in enumerate(header) if "valor unit" in cell or "preco unit" in cell), None)
-            total_index = next((i for i, cell in enumerate(header) if "valor total" in cell or cell.strip() == "total"), None)
+            quantity_index = next((i for i, cell in enumerate(header) if any(w in cell for w in ("qtd", "qtde", "quantidade"))), None)
+            unit_index = next((i for i, cell in enumerate(header) if re.sub(r"[^a-z]", "", cell.strip()) in ("un", "und", "unidade")), None)
+            unit_price_index = next((i for i, cell in enumerate(header) if any(w in cell for w in ("valor unit", "preco unit", "vl unit"))), None)
+            total_index = next((i for i, cell in enumerate(header) if any(w in cell for w in ("valor total", "vl total")) or cell.strip() == "total"), None)
             if quantity_index is None or (unit_price_index is None and total_index is None):
                 continue
             header_index = rows.index(row)

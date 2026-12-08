@@ -10,6 +10,10 @@ on:
       - ".github/workflows/justpay-android-apk.yml"
   workflow_dispatch:
 
+concurrency:
+  group: justpay-android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

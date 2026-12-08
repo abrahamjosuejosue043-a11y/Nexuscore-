@@ -63,7 +63,7 @@ class MainActivity : Activity() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val uri = request.url
                     return uri.scheme != "https" || uri.host != URI(appOrigin).host ||
-                        !uri.path.startsWith("/assets/www/")
+                        uri.path?.startsWith("/assets/www/") != true
                 }
             }
             webChromeClient = object : WebChromeClient() {

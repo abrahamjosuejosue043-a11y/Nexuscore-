@@ -96,6 +96,27 @@ def _number(value: str):
     except ValueError:
         return None
 
+class _VisibleText(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+        self.hidden_depth = 0
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style", "noscript", "svg"):
+            self.hidden_depth += 1
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "noscript", "svg") and self.hidden_depth:
+            self.hidden_depth -= 1
+    def handle_data(self, data):
+        if not self.hidden_depth and data.strip():
+            self.parts.append(data.strip())
+
+def extract_visible_text(html: str) -> str:
+    parser = _VisibleText()
+    parser.feed(html or "")
+    return " ".join(parser.parts)
+
+
 def extract_items_from_html(html: str) -> list[dict]:
     parser = _Rows()
     parser.feed(html or "")

@@ -192,3 +192,52 @@ header,nav{backdrop-filter:blur(8px)}
 .nfce-item-row small{font-size:12px;color:var(--muted,#aeb8c9)}
 .nfce-item-status{font-size:10px;font-weight:800;letter-spacing:.7px;color:#b8c4d7}
 .nfce-item-status.equal{color:#70e2ad}.nfce-item-status.overcharged{color:#ff8585}.nfce-item-status.undercharged{color:#f2cb73}
+
+
+/* Mobile app layout refinement: accessible quick actions and Android safe areas */
+:root{--jp-safe-bottom:env(safe-area-inset-bottom, 0px);--jp-nav-height:calc(82px + var(--jp-safe-bottom))}
+html{min-height:100%;background:#080b18}
+body{min-height:100dvh;padding-top:env(safe-area-inset-top,0px)}
+.app{min-height:100dvh;padding-bottom:calc(var(--jp-nav-height) + 18px)}
+main{padding-top:clamp(18px,3.5vh,30px);padding-bottom:28px}
+nav{height:var(--jp-nav-height);min-height:82px;padding:10px max(7px,calc((100vw - 660px)/2)) calc(10px + var(--jp-safe-bottom));align-items:center;gap:3px}
+nav button{min-width:0;min-height:58px;gap:6px;padding:5px 2px;border-radius:12px}
+nav button svg{width:23px;height:23px;stroke-width:2.1}
+nav small{font-size:10px;line-height:1.2;white-space:nowrap;letter-spacing:.1px}
+nav button.active{background:linear-gradient(180deg,#8b7cf622,transparent)}
+.quick{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.quick button{min-height:126px;padding:16px;gap:9px;border-radius:18px}
+.quick svg{width:25px;height:25px}
+.quick b{font-size:12px;line-height:1.3}
+.quick small{font-size:10px;line-height:1.35}
+.primary,.secondary{min-height:54px;padding:0 18px;font-size:11px;border-radius:14px}
+.xr-card{min-height:76px;padding:16px;gap:14px}
+.xr-card>span{width:48px;height:48px;flex:0 0 48px}
+.xr-card b{font-size:14px}
+.xr-card p{font-size:11px;line-height:1.45}
+.scan-summary{align-items:stretch;flex-direction:column;gap:12px}
+.scan-summary>div{gap:7px}
+.scan-summary b{font-size:16px}
+.scan-summary .primary{width:100%;font-size:11px}
+.camera-stage{height:min(48vh,430px);min-height:280px;border-radius:24px}
+.camera-empty{gap:14px}
+.camera-empty svg{width:46px;height:46px}
+.camera-empty b{font-size:17px}
+.camera-empty span{font-size:12px;max-width:280px}
+.scan-status{font-size:12px;line-height:1.5;min-height:48px}
+.camera-note{font-size:11px;line-height:1.6}
+.section-title{margin-top:26px}
+.hero{padding:18px 4px 24px}
+@media(max-width:420px){
+ nav{padding-left:3px;padding-right:3px;gap:1px}
+ nav button{min-height:60px;padding-left:0;padding-right:0}
+ nav button svg{width:22px;height:22px}
+ nav small{font-size:9px}
+ main{padding-left:18px;padding-right:18px}
+ .quick button{min-height:118px;padding:14px}
+}
+@media(max-width:360px){
+ nav small{font-size:8px}
+ nav button svg{width:20px;height:20px}
+ main{padding-left:14px;padding-right:14px}
+}

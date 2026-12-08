@@ -864,6 +864,71 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
         ),
     }
 
+
+class ConsumerReceiptOcrRequest(BaseModel):
+    receipt_image: str = Field(min_length=100, max_length=8500000)
+
+@app.post("/api/consumer/receipts/ocr")
+async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization: str | None = Header(default=None)):
+    await _verify_supabase_user(authorization)
+    prompt = (
+        "Extraia exclusivamente dados legíveis desta foto de cupom fiscal brasileiro. "
+        "Não complete lacunas, não adivinhe e não crie produtos. Retorne somente JSON válido, sem markdown, "
+        'com {"valor_total_cupom": número ou null, "itens":[{"descricao":string,"codigo_ean":string ou null,'
+        '"quantidade":número,"unidade":string,"valor_unitario":número,"valor_total":número}]}. '
+        "Use ponto decimal nos números. Inclua apenas linhas de produtos com descrição, quantidade e valores legíveis. "
+        "Ignore subtotal, descontos, impostos, pagamento e troco como itens. Se não estiver legível, omita o item."
+    )
+    result = await assistant_reply(
+        message=prompt, images=[payload.receipt_image],
+        task="consumer_receipt_ocr_structured", authorization=authorization,
+    )
+    answer = str(result.get("answer") or "").strip()
+    answer = re.sub(r"^\`\`\`(?:json)?\\s*|\\s*\`\`\`$", "", answer, flags=re.I)
+    try:
+        parsed = __import__("json").loads(answer)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=422, detail="A foto não permitiu uma extração estruturada confiável. Tente outra foto, com o cupom inteiro e nítido.")
+    raw_items = parsed.get("itens") if isinstance(parsed, dict) else None
+    if not isinstance(raw_items, list):
+        raise HTTPException(status_code=422, detail="A leitura não retornou uma lista válida de itens.")
+    items = []
+    for row in raw_items[:100]:
+        if not isinstance(row, dict):
+            continue
+        try:
+            name = str(row.get("descricao") or "").strip()[:160]
+            qty = float(row.get("quantidade"))
+            unit_price = round(float(row.get("valor_unitario")), 2)
+            line_total = round(float(row.get("valor_total")), 2)
+            unit = str(row.get("unidade") or "un").strip()[:20]
+        except (TypeError, ValueError):
+            continue
+        if not name or qty <= 0 or unit_price < 0 or line_total < 0:
+            continue
+        if abs(round(qty * unit_price, 2) - line_total) > max(0.05, line_total * 0.02):
+            continue
+        ean = str(row.get("codigo_ean") or "").strip()
+        items.append({
+            "descricao": name, "codigo_ean": ean if re.fullmatch(r"\\d{8,14}", ean) else None,
+            "quantidade": qty, "unidade": unit,
+            "valor_unitario": unit_price, "valor_total": line_total,
+        })
+    try:
+        total = round(float(parsed.get("valor_total_cupom")), 2) if parsed.get("valor_total_cupom") is not None else None
+    except (TypeError, ValueError):
+        total = None
+    items_sum = round(sum(item["valor_total"] for item in items), 2)
+    success = bool(items) and total is not None and abs(items_sum - total) <= 0.05
+    return {
+        "status": "parsed" if success else "needs_review",
+        "status_extracao": "SUCESSO" if success else "REVISAO",
+        "items": items, "items_count": len(items),
+        "total_amount": total, "valor_total_cupom": total,
+        "items_total": items_sum, "source": "receipt_photo_ocr",
+        "status_message": "Itens extraídos da foto e total conferido." if success else "A foto gerou dados parciais ou o total não confere. Revise o cupom; a comparação automática foi bloqueada.",
+    }
+
 @app.get("/api/consumer/receipts")
 async def consumer_list_receipts(authorization: str | None = Header(default=None)):
     await _verify_supabase_user(authorization)

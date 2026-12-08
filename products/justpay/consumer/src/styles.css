@@ -163,3 +163,22 @@ header,nav{backdrop-filter:blur(8px)}
 .receipt-scan-corners:before{left:-1px;top:-1px;border-width:3px 0 0 3px;border-radius:8px 0 0}
 .receipt-scan-corners:after{right:-1px;bottom:-1px;border-width:0 3px 3px 0;border-radius:0 0 8px}
 @keyframes qrBeam{0%{top:15%;opacity:.65}50%{top:83%;opacity:1}100%{top:15%;opacity:.65}}
+
+/* QR capture: wider camera view and compact square finder */
+.receipt-camera{height:min(42vh,330px);min-height:250px;background:#050914}
+.receipt-camera video{object-fit:contain;background:#050914}
+.receipt-scan-corners{width:min(58vw,220px);height:auto;aspect-ratio:1;inset:50% auto auto 50%;transform:translate(-50%,-50%);border:2px solid #75f5d6;border-radius:12px;box-shadow:0 0 0 999px #03071255,0 0 22px #5debd955}
+.receipt-scan-corners:before,.receipt-scan-corners:after{width:25px;height:25px;border-color:#c2fff0}
+.receipt-scan-beam{left:calc(50% - min(29vw,110px));right:auto;width:min(58vw,220px);height:2px;top:50%;transform:translateY(-50%);animation:qrBeamSmall 1.7s ease-in-out infinite;background:linear-gradient(90deg,transparent,#6af5d6,#fff,#6af5d6,transparent)}
+@keyframes qrBeamSmall{0%{top:calc(50% - min(29vw,110px));opacity:.55}50%{top:calc(50% + min(29vw,110px));opacity:1}100%{top:calc(50% - min(29vw,110px));opacity:.55}}
+.receipt-live-processing{position:absolute;z-index:5;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;background:#080d1bdc;backdrop-filter:blur(8px);animation:receiptFadeIn .25s ease-out;text-align:center}
+.receipt-live-processing>b{font-size:11px;letter-spacing:1.5px;color:#b8fff0}
+.receipt-live-processing>small{font-size:10px;color:#c4cbe2}
+.receipt-ai-orbit{position:relative;width:96px;height:96px;border:1px solid #72efd788;border-radius:50%;display:grid;place-items:center;animation:receiptOrbit 2.2s linear infinite;box-shadow:0 0 28px #43e6ce22}
+.receipt-ai-orbit:before,.receipt-ai-orbit:after{content:"";position:absolute;inset:9px;border:1px dashed #8a9cff99;border-radius:50%;animation:receiptOrbit 5s linear infinite reverse}
+.receipt-ai-orbit:after{inset:20px;border-style:solid;border-color:#62e8d966}
+.receipt-ai-orbit span{width:24px;height:24px;border:3px solid #8bf7e2;border-right-color:transparent;border-radius:50%;animation:receiptOrbit 1s linear infinite}
+.receipt-ai-orbit i{position:absolute;width:6px;height:6px;border-radius:50%;background:#b4fff1;box-shadow:0 0 12px #5fffe1}
+.receipt-ai-orbit i:nth-child(1){top:4px;left:44px}.receipt-ai-orbit i:nth-child(2){right:4px;bottom:22px}.receipt-ai-orbit i:nth-child(3){left:4px;bottom:22px}
+@keyframes receiptOrbit{to{transform:rotate(360deg)}}
+@keyframes receiptFadeIn{from{opacity:0}to{opacity:1}}

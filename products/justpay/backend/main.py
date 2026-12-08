@@ -715,7 +715,7 @@ def _nfce_parse_items(html: str):
     items = []
     rows = parser.rows
     for row in rows:
-        normalized = [unicodedata.normalize("NFKD", cell).encode("ascii", "ignore").decode().lower() for cell in row]
+        normalized = [re.sub(r"[^a-z0-9]+", " ", unicodedata.normalize("NFKD", cell).encode("ascii", "ignore").decode().lower()).strip() for cell in row]
         description_index = next((i for i, cell in enumerate(normalized) if any(w in cell for w in ("descricao", "produto", "mercadoria"))), None)
         if description_index is None:
             continue

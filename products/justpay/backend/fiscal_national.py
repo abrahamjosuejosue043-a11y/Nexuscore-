@@ -26,7 +26,7 @@ def identify_fiscal_qr(raw: str) -> dict:
         candidates.extend(query.get(key, []))
     key = None
     for candidate in candidates:
-        match = re.search(r"(?<!\\d)(\\d{44})(?!\\d)", candidate)
+        match = re.search(r"(?<!\d)(\d{44})(?!\d)", candidate)
         if match:
             key = match.group(1)
             break
@@ -84,7 +84,7 @@ def extract_items_from_html(html: str) -> list[dict]:
     parser.feed(html or "")
     items = []
     for row in parser.rows:
-        cells = [re.sub(r"\\s+", " ", x).strip() for x in row if x.strip()]
+        cells = [re.sub(r"\s+", " ", x).strip() for x in row if x.strip()]
         if len(cells) < 4:
             continue
         # Common fiscal table layout: description, quantity, unit, unit value, total.

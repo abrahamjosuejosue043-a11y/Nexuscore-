@@ -740,29 +740,39 @@ from difflib import SequenceMatcher
 from urllib.parse import urlparse
 from hashlib import sha256
 
-async def _save_verified_receipt_purchase(user_id: str, total: float | None, items: list[dict], fingerprint: str):
-    consent = await _consumer_consent(user_id)
-    if not consent or consent.get("revoked_at") or not consent.get("aggregate_analytics"):
-        return None
-    scope = "detailed" if consent.get("detailed_analytics") else "aggregate"
-    result = await _admin_request(
-        "POST", "/rest/v1/rpc/justpay_record_consumer_purchase",
-        body={
-            "p_user_id": user_id, "p_store_id": None,
-            "p_occurred_at": datetime.now(timezone.utc).isoformat(),
-            "p_source": "receipt", "p_total_amount": total,
-            "p_receipt_fingerprint": fingerprint,
-            "p_sharing_scope": scope,
-            "p_consent_version": consent["consent_version"],
-            "p_items": [{
-                "product_id": None, "product_name": row["descricao"],
-                "category": "Fiscal", "quantity": row["quantidade"],
-                "unit": row["unidade"], "unit_price": row["valor_unitario"],
-                "line_total": row["valor_total"],
-            } for row in items],
-        },
+async def _save_private_receipt(user_id: str, access_key: str, qr_host: str, total: float | None,
+                             items: list[dict], shelf_items: list[dict], reconciliation: list[dict],
+                             parse_status: str, status_message: str):
+    body = {
+        "user_id": user_id, "access_key": access_key, "qr_host": qr_host or "unknown",
+        "issuer_name": None, "issued_at": None, "total_amount": total,
+        "items": [{
+            "name": row["descricao"], "ean": row["codigo_ean"],
+            "quantity": row["quantidade"], "unit": row["unidade"],
+            "unit_price": row["valor_unitario"], "line_total": row["valor_total"],
+        } for row in items],
+        "shelf_items": shelf_items, "reconciliation": reconciliation,
+        "parse_status": parse_status, "status_message": status_message,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    existing = await _admin_request(
+        "GET", "/rest/v1/justpay_consumer_receipts",
+        params={"select": "id,parse_status", "user_id": f"eq.{user_id}",
+                "access_key": f"eq.{access_key}", "limit": "1"},
     )
-    return result if isinstance(result, dict) and result.get("event_id") else None
+    if existing:
+        row = existing[0]
+        # Never replace a previously parsed receipt with a weaker later attempt.
+        if row.get("parse_status") == "parsed" and parse_status != "parsed":
+            return row.get("id")
+        await _admin_request(
+            "PATCH", "/rest/v1/justpay_consumer_receipts",
+            params={"user_id": f"eq.{user_id}", "access_key": f"eq.{access_key}"},
+            body=body,
+        )
+        return row.get("id")
+    rows = await _admin_request("POST", "/rest/v1/justpay_consumer_receipts", body=body)
+    return rows[0].get("id") if isinstance(rows, list) and rows else None
 
 
 class ConsumerReceiptImportRequest(BaseModel):
@@ -916,11 +926,16 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
             else:
                 reconciliation.append({"name": shelf_name, "shelf_name": shelf_name, "match_status":"needs_review", "price_status":"needs_review"})
         discrepancies = reconciliation
-    saved_record = None
-    if success:
-        saved_record = await _save_verified_receipt_purchase(
-            user_id, total, items, sha256(identity["access_key"].encode("utf-8")).hexdigest()
-        )
+    status_message = (
+        f"{len(items)} itens fiscais extraídos; confira eventuais divergências."
+        if success else
+        "A SEFAZ não disponibilizou itens em estrutura reconhecida. Nenhum produto foi marcado como ausente. Fotografe o cupom para usar a contingência OCR."
+    )
+    parse_status = "parsed" if success else ("partial" if items else ("manual_review" if failure_reason in ("captcha_or_block", "layout_unknown") else "unavailable"))
+    saved_record = await _save_private_receipt(
+        user_id, identity["access_key"], host, total, items, shelf_items, reconciliation,
+        parse_status, status_message,
+    )
     return {
         "status": status, "status_extracao": status_extracao,
         "access_key": identity["access_key"], "uf": identity["uf"],
@@ -930,12 +945,8 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
         "total_amount": total, "valor_total_cupom": total,
         "shelf_items": shelf_items, "reconciliation": reconciliation,
         "discrepancies": discrepancies, "saved": saved_record is not None,
-        "event_id": saved_record.get("event_id") if saved_record else None,
-        "status_message": (
-            f"{len(items)} itens fiscais extraídos; confira eventuais divergências."
-            if items else
-            "A SEFAZ não disponibilizou itens em estrutura reconhecida. Nenhum produto foi marcado como ausente. Fotografe o cupom para usar a contingência OCR."
-        ),
+        "event_id": saved_record,
+        "status_message": status_message,
     }
 
 
@@ -1047,26 +1058,13 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
 async def consumer_list_receipts(authorization: str | None = Header(default=None)):
     user_id = await _verify_supabase_user(authorization)
     rows = await _admin_request(
-        "GET", "/rest/v1/justpay_purchase_events",
+        "GET", "/rest/v1/justpay_consumer_receipts",
         params={
-            "select": "id,occurred_at,total_amount,validation_status,created_at,justpay_purchase_items(product_name_snapshot,quantity,unit,unit_price,line_total)",
-            "user_id": f"eq.{user_id}", "source": "eq.receipt",
-            "order": "occurred_at.desc", "limit": "30",
+            "select": "id,access_key,qr_host,issuer_name,issued_at,total_amount,items,shelf_items,reconciliation,parse_status,status_message,created_at",
+            "user_id": f"eq.{user_id}", "order": "created_at.desc", "limit": "30",
         },
     )
-    receipts = []
-    for row in rows if isinstance(rows, list) else []:
-        raw_items = row.get("justpay_purchase_items") or []
-        receipts.append({
-            "id": row.get("id"), "issued_at": row.get("occurred_at"),
-            "created_at": row.get("created_at"), "total_amount": row.get("total_amount"),
-            "parse_status": "parsed" if raw_items else "manual_review",
-            "items": [{
-                "name": item.get("product_name_snapshot"), "quantity": item.get("quantity"),
-                "unit": item.get("unit"), "unit_price": item.get("unit_price"),
-                "line_total": item.get("line_total"),
-            } for item in raw_items],
-        })
+    receipts = rows if isinstance(rows, list) else []
     return {"receipts": receipts, "count": len(receipts)}
 
 @app.get("/api/manager/fiscal-coverage")

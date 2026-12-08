@@ -735,10 +735,9 @@ async def consumer_record_purchase(payload: ConsumerPurchaseRequest, authorizati
 
 
 # National fiscal receipt ingestion. The parser is conservative: no items means no comparison.
-from fiscal_national import identify_fiscal_qr, extract_items_from_html
+from fiscal_national import identify_fiscal_qr, extract_items_from_html, is_valid_access_key
 from difflib import SequenceMatcher
 from urllib.parse import urlparse
-from hashlib import sha256
 
 async def _save_private_receipt(user_id: str, access_key: str, qr_host: str, total: float | None,
                              items: list[dict], shelf_items: list[dict], reconciliation: list[dict],

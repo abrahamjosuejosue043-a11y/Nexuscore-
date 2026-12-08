@@ -935,7 +935,7 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
     return {"status": parse_status, "saved": True, "receipt_id": receipt_id,
             "access_key": access_key, "issuer_host": host, "issued_at": issued_at,
             "total_amount": total_amount, "items": items, "items_count": len(items), "ai_parse_provider": ai_parse_provider,
-            "reconciliation": reconciliation, "shelf_items": [item.model_dump() for item in payload.shelf_items], "discrepancies": [x for x in reconciliation if x.get("price_status") in ("overcharged", "needs_review")], "status_message": status_message,
+            "reconciliation": reconciliation, "shelf_items": [item.model_dump() for item in payload.shelf_items], "discrepancies": [x for x in reconciliation if x.get("price_status") in ("overcharged", "undercharged", "needs_review")], "status_message": status_message,
             "history_scope": "private_to_account", "analytics_shared": False}
 
 

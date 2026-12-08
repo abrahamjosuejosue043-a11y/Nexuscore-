@@ -795,11 +795,33 @@ def _nfce_reconcile(receipt_items, shelf_items):
 
 async def _nfce_fetch_page(initial_url):
     current = initial_url
-    async with httpx.AsyncClient(timeout=httpx.Timeout(15.0), follow_redirects=False,
-                                 headers={"User-Agent": "JustPayAI/1.0 (NFC-e consumer receipt lookup)",
-                                          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}) as client:
-        for _ in range(4):
-            response = await client.get(str(current))
+    # SEFAZ-SP uses an ASP.NET public consultation portal. Establish a normal
+    # browser session first so the QR request receives the portal cookies.
+    browser_headers = {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.7,en;q=0.6",
+        "Cache-Control": "no-cache",
+        "Pragma": "no-cache",
+        "Upgrade-Insecure-Requests": "1",
+    }
+    async with httpx.AsyncClient(timeout=httpx.Timeout(25.0), follow_redirects=False,
+                                 headers=browser_headers) as client:
+        parsed_initial = urlsplit(str(initial_url))
+        base = f"{parsed_initial.scheme}://{parsed_initial.netloc}/"
+        try:
+            # Warm up only the same official host; keep cookies in this client.
+            await client.get(base, headers={"Referer": base})
+        except httpx.HTTPError:
+            pass
+        for attempt in range(5):
+            response = await client.get(str(current), headers={
+                "Referer": base,
+                "Sec-Fetch-Dest": "document",
+                "Sec-Fetch-Mode": "navigate",
+                "Sec-Fetch-Site": "same-origin" if attempt else "none",
+                "Sec-Fetch-User": "?1",
+            })
             if response.status_code in (301, 302, 303, 307, 308):
                 location = response.headers.get("location")
                 if not location:
@@ -814,13 +836,17 @@ async def _nfce_fetch_page(initial_url):
                     return None, "O portal fiscal tentou redirecionar para um endereço fora dos domínios oficiais permitidos."
                 current = redirected.geturl()
                 continue
+            if response.status_code in (403, 429):
+                return None, f"O portal oficial bloqueou a consulta automatizada (HTTP {response.status_code}). Abra a consulta oficial e tente novamente."
             if response.status_code != 200:
                 return None, f"O portal oficial respondeu HTTP {response.status_code}; a consulta não pôde ser importada."
             if len(response.content) > 2_000_000:
                 return None, "A resposta do portal excedeu o limite seguro de leitura."
-            return response.text, None
+            body = response.text
+            if not body.strip():
+                return None, "O portal oficial retornou uma página vazia."
+            return body, None
     return None, "O portal fiscal excedeu o limite de redirecionamentos."
-
 
 @app.post("/api/consumer/receipts/import")
 async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authorization: str | None = Header(default=None)):

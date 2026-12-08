@@ -182,7 +182,7 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
     )
     task_instruction = ""
     if task == "consumer_label_scan":
-        task_instruction = '\\nVocê está analisando uma imagem de etiqueta de varejo. Extraia somente dados visualmente legíveis; não adivinhe. Retorne SOMENTE JSON válido no formato: {"found":true,"name":"nome do produto","price":5.49,"unit":"un","confidence":0.95}. Se não conseguir ler claramente nome e preço, retorne {"found":false,"name":"","price":null,"unit":"","confidence":0.0}. O preço deve ser número decimal em reais, sem símbolo.'
+        task_instruction = '\nVocê está analisando uma imagem de etiqueta de varejo. Extraia somente dados visualmente legíveis; não adivinhe. Retorne SOMENTE JSON válido no formato: {"found":true,"name":"nome do produto","price":5.49,"unit":"un","confidence":0.95}. Se não conseguir ler claramente nome e preço, retorne {"found":false,"name":"","price":null,"unit":"","confidence":0.0}. O preço deve ser número decimal em reais, sem símbolo.'
     elif task == "consumer_recipe_options":
         task_instruction = '\nRetorne SOMENTE JSON válido, sem markdown: {"answer":"introdução breve e natural","options":[{"id":"op1","name":"nome da receita","description":"descrição curta","time_minutes":30,"servings":2}]}. Ofereça 3 opções variadas e realistas, sem listar ingredientes ainda.'
     elif task == "consumer_shopping_list":
@@ -201,7 +201,8 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
     last_error: Optional[Exception] = None
     for name, call in configured:
         try:
-            if task == "consumer_label_scan" and name != "groq":\n                continue\n            answer, model = await call(prompt, image_data)
+            if task == "consumer_label_scan" and name != "groq":
+                continue\n            answer, model = await call(prompt, image_data)
             action = None
             if task == "consumer_label_scan":
                 try:

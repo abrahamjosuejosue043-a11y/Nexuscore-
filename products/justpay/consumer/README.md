@@ -24,3 +24,4 @@ Aplicação web independente para consumidores. O Manager não é exposto ao usu
 - Login real requer configurar Supabase Auth. Sem credenciais, o acesso é somente demonstração local.
 - Consentimentos opcionais não são condição para uso. A contribuição de dados não pode ser ativada pelo aceite obrigatório dos Termos.
 - Antes do piloto: implementar eventos de consentimento auditáveis, identificação mascarada no backend, endpoint XR com Context Injection validado no servidor, retenção de evidências de 24h e testes de segurança/LGPD.
+\n## Status\nPrimeira estrutura web criada; deploy e integração autenticada ainda dependem da validação do build e dos serviços.\n

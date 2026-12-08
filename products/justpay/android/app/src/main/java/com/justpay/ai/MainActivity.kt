@@ -136,7 +136,23 @@ class MainActivity : Activity() {
                         } else {
                             pendingGeoCallback = callback
                             pendingGeoOrigin = origin
-                            requestPermissions(permissions, geoPermissionRequest)
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Permitir localização no JustPay?")
+                                .setMessage("A localização será acessada somente quando você usar uma função que precise dela. O JustPay não rastreia sua localização em segundo plano.")
+                                .setNegativeButton("Agora não") { _, _ ->
+                                    pendingGeoCallback?.invoke(origin, false, false)
+                                    pendingGeoCallback = null
+                                    pendingGeoOrigin = null
+                                }
+                                .setPositiveButton("Continuar") { _, _ ->
+                                    requestPermissions(permissions, geoPermissionRequest)
+                                }
+                                .setOnCancelListener {
+                                    pendingGeoCallback?.invoke(origin, false, false)
+                                    pendingGeoCallback = null
+                                    pendingGeoOrigin = null
+                                }
+                                .show()
                         }
                     }
                 }

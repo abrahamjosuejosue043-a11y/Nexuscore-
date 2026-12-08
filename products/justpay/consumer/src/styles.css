@@ -154,3 +154,12 @@ header,nav{backdrop-filter:blur(8px)}
 @keyframes orbitSpin{to{transform:rotate(360deg)}}
 @keyframes checkPop{from{opacity:0;transform:scale(.35)}to{opacity:1;transform:scale(1)}}
 @media print{body{background:#fff!important;color:#111!important}.audit-result,.panel{background:#fff!important;color:#111!important;border-color:#bbb!important}.discrepancy-card b,.audit-report-head b{color:#111!important}.discrepancy-card small{color:#444!important}header,nav,button,.back{display:none!important}}
+
+.receipt-camera{position:relative;overflow:hidden}
+.receipt-camera video{position:relative;z-index:0}
+.receipt-scan-beam{position:absolute;z-index:2;left:7%;right:7%;top:10%;height:3px;background:linear-gradient(90deg,transparent,#68f3cb,#fff, #68f3cb,transparent);box-shadow:0 0 14px 4px #52e8bd88;animation:qrBeam 2s ease-in-out infinite;pointer-events:none}
+.receipt-scan-corners{position:absolute;z-index:2;inset:16% 10%;border:1px solid #74f5d366;border-radius:18px;box-shadow:0 0 0 999px #06111a12 inset;pointer-events:none}
+.receipt-scan-corners:before,.receipt-scan-corners:after{content:"";position:absolute;width:25px;height:25px;border-color:#a1ffe0;border-style:solid}
+.receipt-scan-corners:before{left:-1px;top:-1px;border-width:3px 0 0 3px;border-radius:8px 0 0}
+.receipt-scan-corners:after{right:-1px;bottom:-1px;border-width:0 3px 3px 0;border-radius:0 0 8px}
+@keyframes qrBeam{0%{top:15%;opacity:.65}50%{top:83%;opacity:1}100%{top:15%;opacity:.65}}

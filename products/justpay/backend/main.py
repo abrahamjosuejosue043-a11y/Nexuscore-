@@ -896,7 +896,8 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
         "access_key": identity["access_key"], "uf": identity["uf"],
         "model": identity["model"], "document_type": identity["document_type"],
         "items": [{"name": x["descricao"], "ean": x["codigo_ean"], "quantity": x["quantidade"], "unit": x["unidade"], "unit_price": x["valor_unitario"], "line_total": x["valor_total"]} for x in items],
-        "itens": items, "items_count": len(items),\n        "total_amount": total, "valor_total_cupom": total,
+        "itens": items, "items_count": len(items),
+        "total_amount": total, "valor_total_cupom": total,
         "shelf_items": shelf_items, "reconciliation": reconciliation,
         "discrepancies": discrepancies, "saved": False,
         "status_message": (
@@ -997,7 +998,8 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
         "status": "parsed" if success else "needs_review",
         "status_extracao": "SUCESSO" if success else "REVISAO",
         "items": [{"name": x["descricao"], "ean": x["codigo_ean"], "quantity": x["quantidade"], "unit": x["unidade"], "unit_price": x["valor_unitario"], "line_total": x["valor_total"]} for x in items],
-        "itens": items, "items_count": len(items),\n        "total_amount": total, "valor_total_cupom": total,\n        "items_total": items_sum, "source": "receipt_photo_ocr",\n        "shelf_items": payload.shelf_items, "reconciliation": reconciliation,\n        "discrepancies": reconciliation, "saved": False,
+        "itens": items, "items_count": len(items),
+        "total_amount": total, "valor_total_cupom": total,\n        "items_total": items_sum, "source": "receipt_photo_ocr",\n        "shelf_items": payload.shelf_items, "reconciliation": reconciliation,\n        "discrepancies": reconciliation, "saved": False,
         "status_message": "Itens extraídos da foto e total conferido." if success else "A foto gerou dados parciais ou o total não confere. Revise o cupom; a comparação automática foi bloqueada.",
     }
 

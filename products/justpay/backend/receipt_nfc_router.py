@@ -20,8 +20,17 @@ router = APIRouter(prefix="/api/v1/cupom", tags=["NFC-e"])
 
 MONEY = Decimal("0.01")
 ZERO = Decimal("0")
-MAX_IMAGE_BYTES = 8 * 1024 * 1024
+MAX_IMAGE_BYTES = 4 * 1024 * 1024
 KEY_RE = re.compile(r"(?<!\d)(\d{44})(?!\d)")
+
+def valid_access_key(key: str) -> bool:
+    if not re.fullmatch(r"\\d{44}", key):
+        return False
+    weights = (2, 3, 4, 5, 6, 7, 8, 9)
+    total = sum(int(digit) * weights[index % 8] for index, digit in enumerate(reversed(key[:43])))
+    check = 11 - (total % 11)
+    expected = 0 if check >= 10 else check
+    return expected == int(key[43])
 
 def money(value: Decimal) -> Decimal:
     return value.quantize(MONEY)
@@ -135,6 +144,8 @@ async def extrair_qr(payload: QRRequest, authorization: str | None = Header(defa
     if not match:
         raise HTTPException(status_code=422, detail="Não foi encontrada uma chave NFC-e de 44 dígitos no QR Code.")
     key = match.group(1)
+    if not valid_access_key(key):
+        raise HTTPException(status_code=422, detail="Dígito verificador da chave NFC-e inválido.")
     provider_url = os.getenv("PROVEDOR_NFCE_URL", "").strip()
     provider_token = os.getenv("PROVEDOR_NFCE_TOKEN", "").strip()
     if not provider_url or not provider_token:

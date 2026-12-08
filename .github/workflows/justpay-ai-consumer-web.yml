@@ -4,12 +4,14 @@ on:
     branches: [feature/justpay-ai-consumer-web]
     paths:
       - "products/justpay/consumer/**"
+      - "products/justpay/backend/**"
       - ".github/workflows/justpay-ai-consumer-web.yml"
   pull_request:
     paths:
       - "products/justpay/consumer/**"
+      - "products/justpay/backend/**"
 jobs:
-  build:
+  web-build:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -19,7 +21,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: products/justpay/consumer/package.json
       - run: npm install
       - run: npm run build
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: pip install -r products/justpay/backend/requirements.txt pytest
+      - name: Run JustPay backend tests
+        env:
+          PYTHONPATH: products/justpay/backend
+        run: pytest -q products/justpay/backend

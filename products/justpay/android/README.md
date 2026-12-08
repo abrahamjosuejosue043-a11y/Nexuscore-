@@ -19,3 +19,8 @@ Open this directory in Android Studio with JDK 17 and Android SDK 35 installed, 
 The SEFAZ WebView does not receive a JavaScript bridge. The bridge is exposed only to the first-party JustPay app page. No CAPTCHA solving or access-control bypass is implemented.
 
 This is an initial Android host implementation. A signed APK/AAB, device testing, and a real NFC-e end-to-end test are still required before production use.
+
+
+## Automated APK build
+
+Pushing changes to this Android directory on `feature/justpay-android-nfce-webview` runs the GitHub Actions workflow `.github/workflows/justpay-android-apk.yml`. A successful run uploads `app-debug.apk` as the `JustPay-Android-debug` artifact for 30 days. This debug build is for installation/testing and is not a Play Store release or a production-signed package.

@@ -1035,6 +1035,91 @@ async def _consumer_consent(user_id: str):
     return rows[0] if isinstance(rows, list) and rows else None
 
 
+@app.get("/api/manager/consumer-carts")
+async def manager_consumer_carts(authorization: str | None = Header(default=None)):
+    """Owner-only view of the owner's own cart and carts shared with detailed consent."""
+    owner_id = await _verify_manager_owner(authorization)
+    profiles = await _admin_request(
+        "GET", "/rest/v1/justpay_consumer_profiles",
+        params={"select": "user_id,shopping_list,cart,updated_at", "limit": "1000"},
+    )
+    consents = await _admin_request(
+        "GET", "/rest/v1/justpay_user_consents",
+        params={"select": "user_id,detailed_analytics,revoked_at", "limit": "1000"},
+    )
+    detailed_ids = {
+        str(row.get("user_id")) for row in (consents if isinstance(consents, list) else [])
+        if row.get("detailed_analytics") is True and row.get("revoked_at") is None
+    }
+
+    def normalize_items(value):
+        normalized = []
+        if not isinstance(value, list):
+            return normalized
+        for raw in value[:200]:
+            if not isinstance(raw, dict):
+                continue
+            name = str(raw.get("name") or raw.get("product_name") or raw.get("productName") or raw.get("title") or "").strip()[:160]
+            if not name:
+                continue
+            try:
+                quantity = float(raw.get("quantity", raw.get("qty", 1)) or 1)
+                if quantity <= 0 or quantity > 100000:
+                    quantity = 1.0
+            except (TypeError, ValueError):
+                quantity = 1.0
+            try:
+                unit_price = float(raw.get("unit_price", raw.get("price"))) if raw.get("unit_price", raw.get("price")) is not None else None
+                if unit_price is not None and (unit_price < 0 or unit_price > 100000000):
+                    unit_price = None
+            except (TypeError, ValueError):
+                unit_price = None
+            try:
+                line_total = float(raw.get("line_total")) if raw.get("line_total") is not None else (
+                    round(quantity * unit_price, 2) if unit_price is not None else None
+                )
+            except (TypeError, ValueError):
+                line_total = round(quantity * unit_price, 2) if unit_price is not None else None
+            normalized.append({
+                "name": name, "quantity": quantity, "unit": str(raw.get("unit") or "un")[:20],
+                "unit_price": unit_price, "line_total": line_total,
+                "category": str(raw.get("category") or "Geral")[:80],
+            })
+        return normalized
+
+    accounts = []
+    for profile in (profiles if isinstance(profiles, list) else []):
+        profile_user_id = str(profile.get("user_id") or "")
+        is_owner_data = profile_user_id == owner_id
+        if not is_owner_data and profile_user_id not in detailed_ids:
+            continue
+        cart_items = normalize_items(profile.get("cart"))
+        list_items = normalize_items(profile.get("shopping_list"))
+        if not cart_items and not list_items:
+            continue
+        accounts.append({
+            "scope": "sua_conta" if is_owner_data else "compartilhamento_detalhado",
+            "updated_at": profile.get("updated_at"),
+            "cart_items": cart_items, "shopping_list_items": list_items,
+        })
+
+    return {
+        "accounts": accounts,
+        "summary": {
+            "visible_accounts": len(accounts),
+            "active_carts": sum(1 for account in accounts if account["cart_items"]),
+            "cart_items": sum(len(account["cart_items"]) for account in accounts),
+            "shopping_list_items": sum(len(account["shopping_list_items"]) for account in accounts),
+        },
+        "privacy": {
+            "own_account_visible": True,
+            "other_accounts_require_detailed_consent": True,
+            "purchase_status": "not_finalized",
+        },
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
 @app.get("/api/consumer/consent")
 async def consumer_get_consent(authorization: str | None = Header(default=None)):
     user_id = await _verify_supabase_user(authorization)

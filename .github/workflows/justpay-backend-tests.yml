@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/justpay-foundation\n      - feature/justpay-ai-consumer-web
+      - feature/justpay-android-nfce-webview
     paths:
       - "products/justpay/backend/**"
       - ".github/workflows/justpay-backend-tests.yml"

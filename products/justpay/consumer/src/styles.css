@@ -85,3 +85,22 @@ nav button.active{color:#a99aff}
 .permission-row button{flex-shrink:0;white-space:nowrap;font-size:8px;padding:10px}
 .proof-row strong{font-size:8px;letter-spacing:.6px;color:#83e6ff;white-space:nowrap}
 @media(max-width:420px){nav{padding-left:4px;padding-right:4px}nav small{font-size:7px}nav svg{width:17px;height:17px}.profile-id b{font-size:9px}}
+
+/* Conversational assistant and recipe planning */
+.recipe-results{display:grid;gap:10px;margin:16px 0;padding:14px;border:1px solid #8d7cff44;border-radius:18px;background:linear-gradient(145deg,#17152d,#102333)}
+.recipe-results>small{font-size:9px;letter-spacing:1.2px;color:#9eafff;font-weight:700}
+.recipe-results>button:not(.primary){position:relative;display:grid;gap:5px;text-align:left;padding:13px 38px 13px 13px;border:1px solid #8e9dff30;border-radius:13px;background:#ffffff08;color:#edf2ff}
+.recipe-results>button:not(.primary):hover{border-color:#8f80ff99;background:#887aff15}
+.recipe-results>button>b{font-size:13px}
+.recipe-results>button>span,.recipe-results>button>small{font-size:10px;line-height:1.5;color:#aebbd8}
+.recipe-results>button>svg{position:absolute;right:12px;top:50%;transform:translateY(-50%);width:16px}
+.recipe-ingredient{display:flex;justify-content:space-between;gap:12px;padding:9px 2px;border-bottom:1px solid #8e9dff20;font-size:11px}
+.recipe-ingredient span{color:#b8c7e7;text-align:right}
+.recipe-results details{padding:8px 0;color:#cbd7f3;font-size:11px}
+.recipe-results summary{cursor:pointer;font-weight:700}
+.recipe-results details p{line-height:1.55}
+.item-quantity{display:inline;color:#8ea5ce;font-size:9px}
+.messages{overscroll-behavior:contain;scroll-behavior:auto}
+.bubble{animation:messageIn .18s ease-out both}
+@keyframes messageIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.bubble{animation:none}}

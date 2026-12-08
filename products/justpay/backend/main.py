@@ -823,6 +823,19 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
     except httpx.HTTPError:
         html, fetch_error = None, "Não foi possível conectar ao portal fiscal agora."
     items, page_text = _nfce_parse_items(html) if html else ([], "")
+    ai_parse_provider = None
+    if not items and len(page_text.strip()) >= 40:
+        safe_text = re.sub(r"(?i)\\b\\d{11,14}\\b", "[DOCUMENTO]", page_text)
+        safe_text = re.sub(r"(?i)(?:\\+?55\\s*)?(?:\\(?\\d{2}\\)?\\s*)?9?\\d{4}[- ]?\\d{4}", "[TELEFONE]", safe_text)
+        try:
+            ai_result = await assistant_reply(message="Extraia os itens desta página fiscal. Texto da NFC-e:\\n" + safe_text[:14000], images=[], task="consumer_nfce_parse", authorization=authorization)
+            ai_action = ai_result.get("action") if isinstance(ai_result, dict) else None
+            if isinstance(ai_action, dict) and ai_action.get("type") == "nfce_items":
+                items = ai_action.get("items") or []
+                if ai_action.get("total_amount") is not None:
+                    ai_parse_provider = ai_result.get("provider")
+        except Exception:
+            items = []
     reconciliation = _nfce_reconcile(items, [item.model_dump() for item in payload.shelf_items])
     total_match = re.search(r"(?:valor\s+total(?:\s+da\s+nota)?|total\s+a\s+pagar)[^0-9]{0,40}(?:R\$\s*)?([0-9.]+,[0-9]{2})", page_text, re.I)
     total_amount = _nfce_decimal(total_match.group(1)) if total_match else (round(sum(x["line_total"] for x in items), 2) if items else None)
@@ -841,7 +854,7 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
         "user_id": user_id, "access_key": access_key, "qr_host": host,
         "issued_at": issued_at, "total_amount": total_amount,
         "items": items, "shelf_items": [item.model_dump() for item in payload.shelf_items],
-        "reconciliation": reconciliation, "parse_status": parse_status,
+        "reconciliation": reconciliation, "ai_parse_provider": ai_parse_provider, "parse_status": parse_status,
         "status_message": status_message, "updated_at": datetime.now(timezone.utc).isoformat(),
     }
     existing = await _admin_request("GET", "/rest/v1/justpay_consumer_receipts",
@@ -854,7 +867,7 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
     receipt_id = saved[0]["id"] if isinstance(saved, list) and saved else (existing[0]["id"] if existing else None)
     return {"status": parse_status, "saved": True, "receipt_id": receipt_id,
             "access_key": access_key, "issuer_host": host, "issued_at": issued_at,
-            "total_amount": total_amount, "items": items, "items_count": len(items),
+            "total_amount": total_amount, "items": items, "items_count": len(items), "ai_parse_provider": ai_parse_provider,
             "reconciliation": reconciliation, "shelf_items": [item.model_dump() for item in payload.shelf_items], "discrepancies": [x for x in reconciliation if x.get("price_status") in ("overcharged", "needs_review")], "status_message": status_message,
             "history_scope": "private_to_account", "analytics_shared": False}
 

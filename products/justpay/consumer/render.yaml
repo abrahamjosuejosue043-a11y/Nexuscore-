@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: justpay-ai-consumer-web
+    runtime: static
+    branch: feature/justpay-ai-consumer-web
+    rootDir: products/justpay/consumer
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    pullRequestPreviewsEnabled: true
+    envVars:
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_ANON_KEY
+        sync: false
+      - key: VITE_API_BASE_URL
+        value: https://justpay-ai-api-cs2f.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

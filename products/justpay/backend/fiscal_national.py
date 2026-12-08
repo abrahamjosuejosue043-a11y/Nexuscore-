@@ -108,7 +108,7 @@ def extract_items_from_html(html: str) -> list[dict]:
         unit_price, line_total = later_money[-2][1], later_money[-1][1]
         if quantity <= 0 or unit_price is None or line_total is None:
             continue
-        if abs(round(quantity * unit_price, 2) - line_total) > max(0.05, line_total * 0.02):
+        if abs(round(quantity * unit_price, 2) - line_total) > 0.02:
             continue
         items.append({
             "descricao": desc, "codigo_ean": None, "quantidade": quantity,

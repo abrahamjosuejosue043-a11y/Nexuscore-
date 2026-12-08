@@ -3,6 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Literal
 import httpx
+import hashlib
+import logging
 import os
 import re
 import unicodedata
@@ -1010,11 +1012,81 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
     else:
         saved = await _admin_request("POST", "/rest/v1/justpay_consumer_receipts", body=body)
     receipt_id = saved[0]["id"] if isinstance(saved, list) and saved else (existing[0]["id"] if existing else None)
+
+    # A private receipt becomes a commercial purchase event only when:
+    # 1) the fiscal item list was actually extracted, and
+    # 2) the consumer has active aggregate-analytics consent.
+    # Shelf photos, cart estimates, CPF, and other personal data are never sent.
+    analytics_shared = False
+    analytics_status = "awaiting_verified_items" if parse_status != "parsed" else "consent_not_granted"
+    analytics_event_id = None
+    analytics_validation_status = None
+    if parse_status == "parsed" and isinstance(items, list) and 1 <= len(items) <= 100:
+        try:
+            consent = await _consumer_consent(user_id)
+            if consent and consent.get("aggregate_analytics") is True and not consent.get("revoked_at"):
+                purchase_items = []
+                for item in items:
+                    if not isinstance(item, dict):
+                        raise ValueError("item fiscal inválido")
+                    name = str(item.get("name") or "").strip()[:160]
+                    quantity = float(item.get("quantity") or 0)
+                    unit_price = float(item.get("unit_price") or 0)
+                    line_total = float(item.get("line_total") if item.get("line_total") is not None else quantity * unit_price)
+                    if not name or quantity <= 0 or unit_price < 0 or line_total < 0:
+                        raise ValueError("campos fiscais incompletos")
+                    purchase_items.append({
+                        "product_id": None,
+                        "product_name": name,
+                        "category": str(item.get("category") or "Geral")[:80],
+                        "quantity": quantity,
+                        "unit": str(item.get("unit") or "un")[:20],
+                        "unit_price": unit_price,
+                        "line_total": line_total,
+                    })
+
+                # Hash the access key so the raw fiscal key is not copied to the
+                # analytics event table. The per-user unique constraint makes retries idempotent.
+                fingerprint = hashlib.sha256(access_key.encode("ascii")).hexdigest()
+                event_result = await _admin_request(
+                    "POST",
+                    "/rest/v1/rpc/justpay_record_consumer_purchase",
+                    body={
+                        "p_user_id": user_id,
+                        "p_store_id": None,
+                        "p_occurred_at": issued_at or datetime.now(timezone.utc).isoformat(),
+                        "p_source": "receipt",
+                        "p_total_amount": total_amount if total_amount is not None else sum(x["line_total"] for x in purchase_items),
+                        "p_receipt_fingerprint": fingerprint,
+                        "p_sharing_scope": "aggregate",
+                        "p_consent_version": consent.get("consent_version"),
+                        "p_items": purchase_items,
+                    },
+                )
+                if isinstance(event_result, dict) and event_result.get("event_id"):
+                    analytics_shared = True
+                    analytics_event_id = event_result["event_id"]
+                    analytics_validation_status = event_result.get("validation_status")
+                    analytics_status = "duplicate" if event_result.get("duplicate") else "received"
+                else:
+                    analytics_status = "sync_failed"
+            else:
+                analytics_status = "consent_not_granted"
+        except Exception as exc:
+            logging.getLogger("justpay.consumer").warning(
+                "Receipt analytics sync failed (%s)", type(exc).__name__
+            )
+            analytics_status = "sync_failed"
+    elif parse_status == "parsed" and len(items) > 100:
+        analytics_status = "item_limit_exceeded"
+
     return {"status": parse_status, "saved": True, "receipt_id": receipt_id,
             "access_key": access_key, "issuer_host": host, "issued_at": issued_at,
             "total_amount": total_amount, "items": items, "items_count": len(items), "ai_parse_provider": ai_parse_provider,
             "reconciliation": reconciliation, "shelf_items": [item.model_dump() for item in payload.shelf_items], "discrepancies": [x for x in reconciliation if x.get("price_status") in ("overcharged", "undercharged", "needs_review")], "status_message": status_message,
-            "history_scope": "private_to_account", "analytics_shared": False}
+            "history_scope": "private_to_account", "analytics_shared": analytics_shared,
+            "analytics_status": analytics_status, "analytics_event_id": analytics_event_id,
+            "analytics_validation_status": analytics_validation_status}
 
 
 @app.get("/api/consumer/receipts")

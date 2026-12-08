@@ -782,6 +782,14 @@ def _nfce_reconcile(receipt_items, shelf_items):
                         "price_status": "overcharged" if difference > 0.01 else "undercharged" if difference < -0.01 else "equal",
                         "shelf_captured_at": shelf.get("captured_at"),
                         "label_photo": shelf.get("label_photo")})
+    for shelf_idx, shelf in enumerate(shelf_items):
+        if shelf_idx not in used_shelf:
+            results.append({"name": shelf["name"], "quantity": float(shelf.get("quantity") or 1),
+                            "unit": shelf.get("unit") or "un", "unit_price": float(shelf["price"]),
+                            "line_total": round(float(shelf["price"]) * float(shelf.get("quantity") or 1), 2),
+                            "match_status": "missing_from_receipt", "match_score": 0.0,
+                            "price_status": "needs_review", "shelf_captured_at": shelf.get("captured_at"),
+                            "label_photo": shelf.get("label_photo")})
     return results
 
 

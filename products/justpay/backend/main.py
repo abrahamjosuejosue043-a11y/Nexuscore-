@@ -656,7 +656,7 @@ def _nfce_host_and_key(qr_payload: str):
         candidates.append(parsed.path)
         access_key = ""
         for candidate in candidates:
-            match = re.search(r"(?<!\\d)(\\d{44})(?!\\d)", str(candidate))
+            match = re.search(r"(?<!\d)(\d{44})(?!\d)", str(candidate))
             if match:
                 access_key = match.group(1)
                 break
@@ -701,11 +701,11 @@ def _nfce_parse_items(html: str):
             for data_row in rows[header_index + 1:]:
                 if len(data_row) <= description_index:
                     continue
-                name = re.sub(r"\\s+", " ", data_row[description_index]).strip()
+                name = re.sub(r"\s+", " ", data_row[description_index]).strip()
                 if len(name) < 2 or name.lower() in ("descricao", "produto", "mercadoria"):
                     continue
                 quantity = _nfce_decimal(data_row[quantity_index]) if quantity_index < len(data_row) else None
-                unit_price = _nfce_decimal(data_row[unit_price_index]) if unit_price is not None and unit_price_index < len(data_row) else None
+                unit_price = _nfce_decimal(data_row[unit_price_index]) if unit_price_index is not None and unit_price_index < len(data_row) else None
                 line_total = _nfce_decimal(data_row[total_index]) if total_index is not None and total_index < len(data_row) else None
                 if unit_price is None and line_total is not None and quantity and quantity > 0:
                     unit_price = line_total / quantity
@@ -787,9 +787,9 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
         html, fetch_error = None, "Não foi possível conectar ao portal fiscal agora."
     items, page_text = _nfce_parse_items(html) if html else ([], "")
     reconciliation = _nfce_reconcile(items, [item.model_dump() for item in payload.shelf_items])
-    total_match = re.search(r"(?:valor\\s+total(?:\\s+da\\s+nota)?|total\\s+a\\s+pagar)[^0-9]{0,40}(?:R\\$\\s*)?([0-9.]+,[0-9]{2})", page_text, re.I)
+    total_match = re.search(r"(?:valor\s+total(?:\s+da\s+nota)?|total\s+a\s+pagar)[^0-9]{0,40}(?:R\$\s*)?([0-9.]+,[0-9]{2})", page_text, re.I)
     total_amount = _nfce_decimal(total_match.group(1)) if total_match else (round(sum(x["line_total"] for x in items), 2) if items else None)
-    date_match = re.search(r"([0-3]?[0-9]/[01]?[0-9]/20[0-9]{2}(?:\\s+[0-2]?[0-9]:[0-5][0-9](?::[0-5][0-9])?)?)", page_text)
+    date_match = re.search(r"([0-3]?[0-9]/[01]?[0-9]/20[0-9]{2}(?:\s+[0-2]?[0-9]:[0-5][0-9](?::[0-5][0-9])?)?)", page_text)
     issued_at = None
     if date_match:
         for fmt in ("%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%d/%m/%Y"):

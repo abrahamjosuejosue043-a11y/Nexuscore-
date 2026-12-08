@@ -12,6 +12,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.CookieManager
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 import android.webkit.PermissionRequest
@@ -88,6 +89,7 @@ class MainActivity : Activity() {
         appWebView = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.databaseEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.javaScriptCanOpenWindowsAutomatically = false
@@ -160,6 +162,8 @@ class MainActivity : Activity() {
             addJavascriptInterface(JustPayBridge(), "JustPayNative")
             loadUrl("$appOrigin/assets/www/index.html")
         }
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(appWebView, true)
         setContentView(appWebView)
     }
 

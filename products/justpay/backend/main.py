@@ -733,6 +733,120 @@ async def consumer_record_purchase(payload: ConsumerPurchaseRequest, authorizati
     }
 
 
+
+# National fiscal receipt ingestion. The parser is conservative: no items means no comparison.
+from fiscal_national import identify_fiscal_qr, extract_items_from_html
+from difflib import SequenceMatcher
+from urllib.parse import urlparse
+from hashlib import sha256
+
+class ConsumerReceiptImportRequest(BaseModel):
+    qr_payload: str = Field(min_length=1, max_length=12000)
+    official_page_html: str | None = Field(default=None, max_length=1500000)
+    official_page_text: str | None = Field(default=None, max_length=300000)
+    official_page_url: str | None = Field(default=None, max_length=4000)
+    shelf_items: list[dict] = Field(default_factory=list, max_length=100)
+
+def _fiscal_total(text: str | None):
+    if not text:
+        return None
+    patterns = (
+        r"(?:valor\\s+total(?:\\s+da\\s+nota)?|total\\s+a\\s+pagar)[^0-9]{0,40}(?:R\\$\\s*)?([0-9.]+,[0-9]{2})",
+        r"(?:vNF|Valor Total)[^0-9]{0,20}([0-9.]+,[0-9]{2})",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, text, re.I)
+        if match:
+            raw = match.group(1).replace(".", "").replace(",", ".")
+            try:
+                return round(float(raw), 2)
+            except ValueError:
+                pass
+    return None
+
+@app.post("/api/consumer/receipts/import")
+async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authorization: str | None = Header(default=None)):
+    await _verify_supabase_user(authorization)
+    identity = identify_fiscal_qr(payload.qr_payload)
+    if not identity.get("access_key"):
+        raise HTTPException(status_code=422, detail="Não foi possível identificar uma chave fiscal de 44 dígitos no QR Code.")
+    html = payload.official_page_html or ""
+    page_text = payload.official_page_text or ""
+    page_url = payload.official_page_url or payload.qr_payload
+    # Fetch only official fiscal hosts. Never fetch arbitrary user-supplied URLs.
+    parsed_url = urlparse(page_url)
+    host = (parsed_url.hostname or "").lower()
+    if not html and parsed_url.scheme == "https" and (
+        host.endswith(".fazenda.gov.br") or host.endswith(".sefaz.gov.br") or host.endswith(".fazenda.sp.gov.br")
+    ):
+        try:
+            async with httpx.AsyncClient(timeout=12.0, follow_redirects=True, headers={"User-Agent":"JustPay-AI/1.0"}) as client:
+                response = await client.get(page_url)
+            if response.status_code < 400 and "text/html" in response.headers.get("content-type", ""):
+                html = response.text[:1500000]
+                page_text = re.sub(r"<[^>]+>", " ", html)
+        except httpx.HTTPError:
+            pass
+
+    items = extract_items_from_html(html)
+    total = _fiscal_total(page_text)
+    status = "parsed" if items else "pending"
+    status_extracao = "SUCESSO" if items else "PENDENTE"
+    shelf_items = payload.shelf_items
+    reconciliation, discrepancies = [], []
+    if items:
+        unmatched = list(items)
+        for shelf in shelf_items:
+            shelf_name = str(shelf.get("name") or "").strip()
+            if not shelf_name:
+                continue
+            best = None
+            best_score = 0.0
+            for receipt_item in unmatched:
+                score = SequenceMatcher(None, shelf_name.casefold(), receipt_item["descricao"].casefold()).ratio()
+                if score > best_score:
+                    best, best_score = receipt_item, score
+            if best is not None and best_score >= 0.72:
+                unmatched.remove(best)
+                shelf_price = shelf.get("price")
+                try:
+                    shelf_price = float(shelf_price) if shelf_price is not None else None
+                except (TypeError, ValueError):
+                    shelf_price = None
+                receipt_price = best["valor_unitario"]
+                price_status = "needs_review"
+                if shelf_price is not None:
+                    price_status = "overcharged" if receipt_price > shelf_price + 0.02 else ("undercharged" if receipt_price < shelf_price - 0.02 else "ok")
+                reconciliation.append({
+                    "name": best["descricao"], "shelf_name": shelf_name,
+                    "match_status": "matched", "match_confidence": round(best_score, 3),
+                    "shelf_unit_price": shelf_price, "unit_price": receipt_price,
+                    "difference_total": round((receipt_price - shelf_price) * float(shelf.get("quantity") or 1), 2) if shelf_price is not None else None,
+                    "price_status": price_status,
+                })
+            else:
+                reconciliation.append({"name": shelf_name, "shelf_name": shelf_name, "match_status":"needs_review", "price_status":"needs_review"})
+        discrepancies = reconciliation
+    return {
+        "status": status, "status_extracao": status_extracao,
+        "access_key": identity["access_key"], "uf": identity["uf"],
+        "model": identity["model"], "document_type": identity["document_type"],
+        "items": items, "items_count": len(items),
+        "total_amount": total, "valor_total_cupom": total,
+        "shelf_items": shelf_items, "reconciliation": reconciliation,
+        "discrepancies": discrepancies, "saved": False,
+        "status_message": (
+            f"{len(items)} itens fiscais extraídos; confira eventuais divergências."
+            if items else
+            "A SEFAZ não disponibilizou itens em estrutura reconhecida. Nenhum produto foi marcado como ausente. Fotografe o cupom para usar a contingência OCR."
+        ),
+    }
+
+@app.get("/api/consumer/receipts")
+async def consumer_list_receipts(authorization: str | None = Header(default=None)):
+    await _verify_supabase_user(authorization)
+    return {"receipts": [], "count": 0, "status": "history_not_yet_persisted"}
+
 @app.get("/api/manager/overview")
 async def manager_platform_overview(authorization: str | None = Header(default=None)):
     """Owner-only aggregate operational counts for the JustPay consumer data platform."""

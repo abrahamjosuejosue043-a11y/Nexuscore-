@@ -833,8 +833,10 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
     status = "parsed" if success else ("needs_review" if items else "pending")
     status_extracao = "SUCESSO" if success else ("REVISAO" if items else "PENDENTE")
     lower_page = (page_text + " " + html[:120000]).lower()
-    if items:
+    if status_extracao == "SUCESSO":
         failure_reason = None
+    elif items:
+        failure_reason = "total_mismatch"
     elif any(token in lower_page for token in ("captcha", "não sou um robô", "nao sou um robo", "access denied", "request blocked")):
         failure_reason = "captcha_or_block"
     else:

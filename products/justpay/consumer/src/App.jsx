@@ -4,7 +4,7 @@ import {ShieldCheck,ScanLine,ListChecks,Home,Settings2,Sparkles,ArrowRight,Arrow
 
 const API=(import.meta.env.VITE_API_BASE_URL||"https://justpay-ai-api-cs2f.onrender.com").replace(/\/$/,"");
 const SB=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||import.meta.env.VITE_SUPABASE_ANON_KEY||"sb_publishable_l0npkov-5vBmGEwMx5DTag_mpbTg5yM";
-const SUPABASE_URL=(import.meta.env.VITE_SUPABASE_URL||"https://arqkeckbndgtjuzsdbyd.supabase.co").replace(/\\/$/,"");
+const SUPABASE_URL=(import.meta.env.VITE_SUPABASE_URL||"https://arqkeckbndgtjuzsdbyd.supabase.co").replace(/\/$/,"");
 const authStorage=(()=>{
  const memory=new Map();
  return {

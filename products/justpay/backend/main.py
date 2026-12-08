@@ -782,7 +782,7 @@ class ConsumerReceiptImportRequest(BaseModel):
     shelf_items: list[dict] = Field(default_factory=list, max_length=100)
 
 def _receipt_match_score(shelf: dict, receipt_item: dict) -> float:
-    shelf_ean = re.sub(r"\\D", "", str(shelf.get("ean") or shelf.get("codigo_ean") or ""))
+    shelf_ean = re.sub(r"\D", "", str(shelf.get("ean") or shelf.get("codigo_ean") or ""))
     receipt_ean = re.sub(r"\\D", "", str(receipt_item.get("codigo_ean") or ""))
     if shelf_ean and receipt_ean:
         return 1.0 if shelf_ean == receipt_ean else 0.0
@@ -814,7 +814,8 @@ def _safe_shelf_snapshot(rows: list[dict]) -> list[dict]:
             price, quantity = None, 1
         safe.append({
             "name": name, "price": price, "quantity": quantity,
-            "unit": str(row.get("unit") or "un")[:20],\n            "ean": str(row.get("ean") or row.get("codigo_ean") or "")[:14] or None,
+            "unit": str(row.get("unit") or "un")[:20],
+            "ean": str(row.get("ean") or row.get("codigo_ean") or "")[:14] or None,
             "captured_at": str(row.get("captured_at") or "")[:40] or None,
         })
     return safe

@@ -849,7 +849,7 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
     return {"status": parse_status, "saved": True, "receipt_id": receipt_id,
             "access_key": access_key, "issuer_host": host, "issued_at": issued_at,
             "total_amount": total_amount, "items": items, "items_count": len(items),
-            "reconciliation": reconciliation, "status_message": status_message,
+            "reconciliation": reconciliation, "shelf_items": [item.model_dump() for item in payload.shelf_items], "status_message": status_message,
             "history_scope": "private_to_account", "analytics_shared": False}
 
 
@@ -857,7 +857,7 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
 async def consumer_list_receipts(authorization: str | None = Header(default=None), limit: int = 20):
     user_id = await _verify_supabase_user(authorization)
     rows = await _admin_request("GET", "/rest/v1/justpay_consumer_receipts",
-        params={"select": "id,access_key,qr_host,issued_at,total_amount,items,reconciliation,parse_status,status_message,created_at",
+        params={"select": "id,access_key,qr_host,issued_at,total_amount,items,shelf_items,reconciliation,parse_status,status_message,created_at",
                 "user_id": f"eq.{user_id}", "order": "created_at.desc", "limit": str(min(50, max(1, limit)))})
     return {"receipts": rows if isinstance(rows, list) else [], "count": len(rows) if isinstance(rows, list) else 0}
 

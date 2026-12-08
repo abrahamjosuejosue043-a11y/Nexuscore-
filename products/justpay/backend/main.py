@@ -1039,7 +1039,7 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
     status_message = "Itens extraídos da foto e total conferido." if success else "A foto gerou dados parciais ou o total não confere. Revise o cupom; a comparação automática foi bloqueada."
     access_key = str(parsed.get("chave_acesso") or "").strip()
     saved_record = None
-    if re.fullmatch(r"\\d{44}", access_key):
+    if re.fullmatch(r"\d{44}", access_key):
         photo_parse_status = "parsed" if success else ("partial" if items else "manual_review")
         saved_record = await _save_private_receipt(
             user_id, access_key, "photo-ocr", total, items, payload.shelf_items,

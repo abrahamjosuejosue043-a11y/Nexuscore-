@@ -740,6 +740,31 @@ from difflib import SequenceMatcher
 from urllib.parse import urlparse
 from hashlib import sha256
 
+async def _save_verified_receipt_purchase(user_id: str, total: float | None, items: list[dict], fingerprint: str):
+    consent = await _consumer_consent(user_id)
+    if not consent or consent.get("revoked_at") or not consent.get("aggregate_analytics"):
+        return None
+    scope = "detailed" if consent.get("detailed_analytics") else "aggregate"
+    result = await _admin_request(
+        "POST", "/rest/v1/rpc/justpay_record_consumer_purchase",
+        body={
+            "p_user_id": user_id, "p_store_id": None,
+            "p_occurred_at": datetime.now(timezone.utc).isoformat(),
+            "p_source": "receipt", "p_total_amount": total,
+            "p_receipt_fingerprint": fingerprint,
+            "p_sharing_scope": scope,
+            "p_consent_version": consent["consent_version"],
+            "p_items": [{
+                "product_id": None, "product_name": row["descricao"],
+                "category": "Fiscal", "quantity": row["quantidade"],
+                "unit": row["unidade"], "unit_price": row["valor_unitario"],
+                "line_total": row["valor_total"],
+            } for row in items],
+        },
+    )
+    return result if isinstance(result, dict) and result.get("event_id") else None
+
+
 class ConsumerReceiptImportRequest(BaseModel):
     qr_payload: str = Field(min_length=1, max_length=12000)
     official_page_html: str | None = Field(default=None, max_length=1500000)
@@ -766,7 +791,7 @@ def _fiscal_total(text: str | None):
 
 @app.post("/api/consumer/receipts/import")
 async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authorization: str | None = Header(default=None)):
-    await _verify_supabase_user(authorization)
+    user_id = await _verify_supabase_user(authorization)
     identity = identify_fiscal_qr(payload.qr_payload)
     if not identity.get("access_key"):
         raise HTTPException(status_code=422, detail="Não foi possível identificar uma chave fiscal de 44 dígitos no QR Code.")
@@ -891,6 +916,11 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
             else:
                 reconciliation.append({"name": shelf_name, "shelf_name": shelf_name, "match_status":"needs_review", "price_status":"needs_review"})
         discrepancies = reconciliation
+    saved_record = None
+    if success:
+        saved_record = await _save_verified_receipt_purchase(
+            user_id, total, items, sha256(identity["access_key"].encode("utf-8")).hexdigest()
+        )
     return {
         "status": status, "status_extracao": status_extracao,
         "access_key": identity["access_key"], "uf": identity["uf"],
@@ -899,7 +929,8 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
         "itens": items, "items_count": len(items),
         "total_amount": total, "valor_total_cupom": total,
         "shelf_items": shelf_items, "reconciliation": reconciliation,
-        "discrepancies": discrepancies, "saved": False,
+        "discrepancies": discrepancies, "saved": saved_record is not None,
+        "event_id": saved_record.get("event_id") if saved_record else None,
         "status_message": (
             f"{len(items)} itens fiscais extraídos; confira eventuais divergências."
             if items else
@@ -914,7 +945,7 @@ class ConsumerReceiptOcrRequest(BaseModel):
 
 @app.post("/api/consumer/receipts/ocr")
 async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization: str | None = Header(default=None)):
-    await _verify_supabase_user(authorization)
+    user_id = await _verify_supabase_user(authorization)
     prompt = (
         "Extraia exclusivamente dados legíveis desta foto de cupom fiscal brasileiro. "
         "Não complete lacunas, não adivinhe e não crie produtos. Retorne somente JSON válido, sem markdown, "
@@ -994,6 +1025,11 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
                 "difference_total": round((best["valor_unitario"] - shelf_price) * float(shelf.get("quantity") or 1), 2) if shelf_price is not None else None,
                 "price_status": price_status,
             })
+    saved_record = None
+    if success:
+        saved_record = await _save_verified_receipt_purchase(
+            user_id, total, items, sha256(payload.receipt_image.encode("utf-8")).hexdigest()
+        )
     return {
         "status": "parsed" if success else "needs_review",
         "status_extracao": "SUCESSO" if success else "REVISAO",
@@ -1002,14 +1038,36 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
         "total_amount": total, "valor_total_cupom": total,
         "items_total": items_sum, "source": "receipt_photo_ocr",
         "shelf_items": payload.shelf_items, "reconciliation": reconciliation,
-        "discrepancies": reconciliation, "saved": False,
+        "discrepancies": reconciliation, "saved": saved_record is not None,
+        "event_id": saved_record.get("event_id") if saved_record else None,
         "status_message": "Itens extraídos da foto e total conferido." if success else "A foto gerou dados parciais ou o total não confere. Revise o cupom; a comparação automática foi bloqueada.",
     }
 
 @app.get("/api/consumer/receipts")
 async def consumer_list_receipts(authorization: str | None = Header(default=None)):
-    await _verify_supabase_user(authorization)
-    return {"receipts": [], "count": 0, "status": "history_not_yet_persisted"}
+    user_id = await _verify_supabase_user(authorization)
+    rows = await _admin_request(
+        "GET", "/rest/v1/justpay_purchase_events",
+        params={
+            "select": "id,occurred_at,total_amount,validation_status,created_at,justpay_purchase_items(product_name_snapshot,quantity,unit,unit_price,line_total)",
+            "user_id": f"eq.{user_id}", "source": "eq.receipt",
+            "order": "occurred_at.desc", "limit": "30",
+        },
+    )
+    receipts = []
+    for row in rows if isinstance(rows, list) else []:
+        raw_items = row.get("justpay_purchase_items") or []
+        receipts.append({
+            "id": row.get("id"), "issued_at": row.get("occurred_at"),
+            "created_at": row.get("created_at"), "total_amount": row.get("total_amount"),
+            "parse_status": "parsed" if raw_items else "manual_review",
+            "items": [{
+                "name": item.get("product_name_snapshot"), "quantity": item.get("quantity"),
+                "unit": item.get("unit"), "unit_price": item.get("unit_price"),
+                "line_total": item.get("line_total"),
+            } for item in raw_items],
+        })
+    return {"receipts": receipts, "count": len(receipts)}
 
 @app.get("/api/manager/fiscal-coverage")
 async def manager_fiscal_coverage(authorization: str | None = Header(default=None)):

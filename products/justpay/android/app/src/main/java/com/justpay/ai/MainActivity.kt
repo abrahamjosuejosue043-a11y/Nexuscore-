@@ -10,6 +10,10 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.PermissionRequest
+import android.webkit.GeolocationPermissions
+import android.content.pm.PackageManager
+import android.Manifest
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -26,6 +30,11 @@ class MainActivity : Activity() {
     private var consultationDialog: AlertDialog? = null
     private var consultationWebView: WebView? = null
     private var pendingQrUrl: String? = null
+    private var pendingWebPermission: PermissionRequest? = null
+    private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+    private var pendingGeoOrigin: String? = null
+    private val mediaPermissionRequest = 4101
+    private val geoPermissionRequest = 4102
 
     private val appOrigin = "https://justpay-ai-consumer-web.onrender.com"
     private val allowedHost = "www.nfce.fazenda.sp.gov.br"
@@ -48,11 +57,70 @@ class MainActivity : Activity() {
                     return uri.scheme != "https" || uri.host != URI(appOrigin).host
                 }
             }
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun onPermissionRequest(request: PermissionRequest) {
+                    runOnUiThread {
+                        val requested = request.resources
+                        val androidPermissions = mutableListOf<String>()
+                        if (requested.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) androidPermissions.add(Manifest.permission.CAMERA)
+                        if (requested.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) androidPermissions.add(Manifest.permission.RECORD_AUDIO)
+                        if (androidPermissions.isEmpty()) {
+                            request.deny()
+                            return@runOnUiThread
+                        }
+                        val missing = androidPermissions.distinct().filter {
+                            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+                        }
+                        if (missing.isEmpty()) request.grant(requested)
+                        else {
+                            pendingWebPermission?.deny()
+                            pendingWebPermission = request
+                            requestPermissions(missing.toTypedArray(), mediaPermissionRequest)
+                        }
+                    }
+                }
+
+                override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+                    runOnUiThread {
+                        if (origin != appOrigin) {
+                            callback.invoke(origin, false, false)
+                            return@runOnUiThread
+                        }
+                        val permissions = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                        if (permissions.any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
+                            callback.invoke(origin, true, false)
+                        } else {
+                            pendingGeoCallback = callback
+                            pendingGeoOrigin = origin
+                            requestPermissions(permissions, geoPermissionRequest)
+                        }
+                    }
+                }
+            }
             addJavascriptInterface(JustPayBridge(), "JustPayNative")
             loadUrl(appOrigin)
         }
         setContentView(appWebView)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        when (requestCode) {
+            mediaPermissionRequest -> {
+                val request = pendingWebPermission ?: return
+                val granted = permissions.isNotEmpty() && grantResults.isNotEmpty() &&
+                    permissions.indices.all { grantResults[it] == PackageManager.PERMISSION_GRANTED }
+                if (granted) request.grant(request.resources) else request.deny()
+                pendingWebPermission = null
+            }
+            geoPermissionRequest -> {
+                val callback = pendingGeoCallback ?: return
+                val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+                callback.invoke(pendingGeoOrigin, granted, false)
+                pendingGeoCallback = null
+                pendingGeoOrigin = null
+            }
+        }
     }
 
     inner class JustPayBridge {
@@ -191,6 +259,10 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        pendingWebPermission?.deny()
+        pendingWebPermission = null
+        pendingGeoCallback?.invoke(pendingGeoOrigin, false, false)
+        pendingGeoCallback = null
         closeConsultation(false)
         appWebView.destroy()
         super.onDestroy()

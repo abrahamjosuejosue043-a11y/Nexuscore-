@@ -28,6 +28,9 @@ app.include_router(commercial_history_integrity_router)
 # Register static history-series route before the dynamic /{snapshot_id} route below.
 
 origins = [v.strip() for v in os.getenv("CORS_ORIGINS", "").split(",") if v.strip()]
+# Native Android WebView origin for the packaged consumer app.
+if "https://appassets.androidplatform.net" not in origins:
+    origins.append("https://appassets.androidplatform.net")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,

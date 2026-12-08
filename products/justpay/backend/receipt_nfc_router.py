@@ -24,7 +24,7 @@ MAX_IMAGE_BYTES = 4 * 1024 * 1024
 KEY_RE = re.compile(r"(?<!\d)(\d{44})(?!\d)")
 
 def valid_access_key(key: str) -> bool:
-    if not re.fullmatch(r"\\d{44}", key):
+    if not re.fullmatch(r"\d{44}", key):
         return False
     weights = (2, 3, 4, 5, 6, 7, 8, 9)
     total = sum(int(digit) * weights[index % 8] for index, digit in enumerate(reversed(key[:43])))

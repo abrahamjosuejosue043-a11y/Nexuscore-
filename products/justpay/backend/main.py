@@ -916,7 +916,17 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
             except ValueError:
                 continue
     parse_status = "parsed" if items else "unavailable" if fetch_error else "manual_review"
-    status_message = fetch_error or (None if items else "O portal abriu, mas não apresentou uma tabela de itens que o importador consiga validar com segurança.")
+    page_lower = (page_text or "").lower()
+    captcha_required = any(marker in page_lower for marker in (
+        "digite os caracteres da imagem", "caracteres da imagem", "captcha",
+        "seu navegador não da suporte a javascript", "seu navegador não dá suporte a javascript",
+        "forneça os dados abaixo"
+    ))
+    status_message = fetch_error or (None if items else (
+        "A consulta pública da SEFAZ solicitou validação visual (CAPTCHA) ou execução de JavaScript. O servidor não pode resolver essa etapa em nome do consumidor. Abra a consulta oficial, conclua a validação e importe o DANFE completo para conferir os itens."
+        if captcha_required else
+        "A página oficial foi acessada, mas não entregou os detalhes dos produtos em conteúdo legível. Não foi feita comparação nem inferência de itens."
+    ))
     body = {
         "user_id": user_id, "access_key": access_key, "qr_host": host,
         "issued_at": issued_at, "total_amount": total_amount,

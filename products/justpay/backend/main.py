@@ -748,6 +748,39 @@ def _nfce_parse_items(html: str):
                           "unit_price": round(unit_price, 2), "line_total": round(line_total or unit_price * quantity, 2)})
         if items:
             break
+    # Some SEFAZ layouts render product rows with nested DIV/SPAN elements
+    # instead of a semantic TABLE/TR structure. Recover only explicit
+    # name/quantity/unit/unit-price/line-total sequences from visible text.
+    if not items:
+        cells = [re.sub(r"\\s+", " ", value).strip() for value in parser.all_text if value.strip()]
+        unit_tokens = {"un", "und", "unid", "unidade", "kg", "g", "mg", "l", "lt", "ml", "pc", "pct", "cx", "fd", "dz"}
+        seen = set()
+        for idx, token in enumerate(cells):
+            unit = re.sub(r"[^a-z]", "", unicodedata.normalize("NFKD", token).encode("ascii", "ignore").decode().lower())
+            if unit not in unit_tokens or idx < 2 or idx + 2 >= len(cells):
+                continue
+            quantity = _nfce_decimal(cells[idx - 1])
+            unit_price = _nfce_decimal(cells[idx + 1])
+            line_total = _nfce_decimal(cells[idx + 2])
+            if quantity is None or quantity <= 0 or unit_price is None or unit_price <= 0 or line_total is None:
+                continue
+            name_index = idx - 2
+            # If a product code sits between the description and quantity,
+            # use the preceding text as the product name.
+            if name_index > 0 and re.fullmatch(r"[0-9]{1,20}", cells[name_index] or ""):
+                name_index -= 1
+            name = re.sub(r"\\s+", " ", cells[name_index]).strip()
+            normalized_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+            if len(name) < 2 or any(word in normalized_name for word in ("descricao", "produto", "quantidade", "valor unit", "valor total")):
+                continue
+            key = (normalized_name, round(quantity, 4), round(unit_price, 2), round(line_total, 2))
+            if key in seen:
+                continue
+            seen.add(key)
+            items.append({"name": name[:160], "quantity": quantity, "unit": token[:20],
+                          "unit_price": round(unit_price, 2), "line_total": round(line_total, 2)})
+        if items:
+            return items, " ".join(parser.all_text)
     return items, " ".join(parser.all_text)
 
 def _nfce_similarity(left: str, right: str) -> float:

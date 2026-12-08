@@ -1,0 +1,390 @@
+// Rebuild trigger: package the current consumer web bundle into the APK.
+package com.justpay.ai
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.graphics.Color
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.CookieManager
+import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
+import android.webkit.PermissionRequest
+import android.webkit.GeolocationPermissions
+import android.webkit.ValueCallback
+import android.content.pm.PackageManager
+import android.content.Intent
+import android.net.Uri
+import android.Manifest
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import android.view.ViewGroup
+import android.view.Gravity
+import android.view.Window
+import android.view.WindowManager
+import org.json.JSONObject
+import java.net.URI
+
+class MainActivity : Activity() {
+    private lateinit var appWebView: WebView
+    private var consultationDialog: AlertDialog? = null
+    private var consultationWebView: WebView? = null
+    private var pendingQrUrl: String? = null
+    private var pendingWebPermission: PermissionRequest? = null
+    private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+    private var pendingGeoOrigin: String? = null
+    private var pendingFileChooser: ValueCallback<Array<Uri>>? = null
+    private val mediaPermissionRequest = 4101
+    private val geoPermissionRequest = 4102
+    private val fileChooserRequest = 4103
+
+    private val appOrigin = "https://appassets.androidplatform.net"
+    private lateinit var assetLoader: WebViewAssetLoader
+    private val autoExtractHandler = Handler(Looper.getMainLooper())
+    private var autoExtractAttempts = 0
+    private val autoExtractRunnable = object : Runnable {
+        override fun run() {
+            val web = consultationWebView ?: return
+            if (autoExtractAttempts >= 120) return
+            autoExtractAttempts += 1
+            val script = """
+                (function() {
+                  const tabs = Array.from(document.querySelectorAll('a,button,[role=tab]'));
+                  const itemsTab = tabs.find(el => /produtos|itens/i.test(el.innerText || ''));
+                  if (itemsTab && !itemsTab.dataset.justpayOpened) {
+                    itemsTab.dataset.justpayOpened = '1';
+                    itemsTab.click();
+                  }
+                  const docs = [document];
+                  document.querySelectorAll('iframe').forEach(frame => {
+                    try { if (frame.contentDocument) docs.push(frame.contentDocument); } catch (_) {}
+                  });
+                  const rows = docs.flatMap(doc => Array.from(doc.querySelectorAll('table tr, #tabResult tr, [id*=produto] tr, [id*=item] tr')));
+                  return rows.some(row => {
+                    const text = (row.innerText || '').trim();
+                    const money = (text.match(/\d+[.,]\d{2}/g) || []).length;
+                    const description = text.replace(/R\\$\\s*\\d+(?:\\.\\d{3})*,\\d{2}/g, '').trim();
+                    return description.length >= 4 && money >= 1;
+                  });
+                })();
+            """.trimIndent()
+            web.evaluateJavascript(script) { result ->
+                if (result == "true") extractRenderedReceipt()
+                else autoExtractHandler.postDelayed(this, 1500L)
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(17, 24, 39)
+        window.navigationBarColor = Color.BLACK
+        assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
+        appWebView = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.databaseEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
+                    assetLoader.shouldInterceptRequest(request.url)
+
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val uri = request.url
+                    return uri.scheme != "https" || uri.host != URI(appOrigin).host ||
+                        uri.path?.startsWith("/assets/www/") != true
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    webView: WebView,
+                    filePathCallback: ValueCallback<Array<Uri>>,
+                    fileChooserParams: FileChooserParams
+                ): Boolean {
+                    pendingFileChooser?.onReceiveValue(null)
+                    pendingFileChooser = filePathCallback
+                    return try {
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "image/*"
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+                        }
+                        startActivityForResult(Intent.createChooser(intent, "Selecionar foto do cupom"), fileChooserRequest)
+                        true
+                    } catch (_: Exception) {
+                        pendingFileChooser?.onReceiveValue(null)
+                        pendingFileChooser = null
+                        Toast.makeText(this@MainActivity, "Não foi possível abrir os arquivos deste aparelho.", Toast.LENGTH_LONG).show()
+                        false
+                    }
+                }
+
+                override fun onPermissionRequest(request: PermissionRequest) {
+                    runOnUiThread {
+                        val requested = request.resources
+                        val androidPermissions = mutableListOf<String>()
+                        if (requested.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) androidPermissions.add(Manifest.permission.CAMERA)
+                        if (requested.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) androidPermissions.add(Manifest.permission.RECORD_AUDIO)
+                        if (androidPermissions.isEmpty()) {
+                            request.deny()
+                            return@runOnUiThread
+                        }
+                        val missing = androidPermissions.distinct().filter {
+                            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+                        }
+                        if (missing.isEmpty()) request.grant(requested)
+                        else {
+                            pendingWebPermission?.deny()
+                            pendingWebPermission = request
+                            requestPermissions(missing.toTypedArray(), mediaPermissionRequest)
+                        }
+                    }
+                }
+
+                override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+                    runOnUiThread {
+                        if (origin != appOrigin) {
+                            callback.invoke(origin, false, false)
+                            return@runOnUiThread
+                        }
+                        val permissions = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                        if (permissions.any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
+                            callback.invoke(origin, true, false)
+                        } else {
+                            pendingGeoCallback = callback
+                            pendingGeoOrigin = origin
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Permitir localização no JustPay?")
+                                .setMessage("A localização será acessada somente quando você usar uma função que precise dela. O JustPay não rastreia sua localização em segundo plano.")
+                                .setNegativeButton("Agora não") { _, _ ->
+                                    pendingGeoCallback?.invoke(origin, false, false)
+                                    pendingGeoCallback = null
+                                    pendingGeoOrigin = null
+                                }
+                                .setPositiveButton("Continuar") { _, _ ->
+                                    requestPermissions(permissions, geoPermissionRequest)
+                                }
+                                .setOnCancelListener {
+                                    pendingGeoCallback?.invoke(origin, false, false)
+                                    pendingGeoCallback = null
+                                    pendingGeoOrigin = null
+                                }
+                                .show()
+                        }
+                    }
+                }
+            }
+            addJavascriptInterface(JustPayBridge(), "JustPayNative")
+            loadUrl("$appOrigin/assets/www/index.html")
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(appWebView, true)
+        setContentView(appWebView)
+    }
+
+    @Deprecated("Deprecated in Android API; WebView file chooser callback still uses activity result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == fileChooserRequest) {
+            val callback = pendingFileChooser ?: return
+            val uri = if (resultCode == RESULT_OK) data?.data ?: data?.clipData?.getItemAt(0)?.uri else null
+            callback.onReceiveValue(uri?.let { arrayOf(it) })
+            pendingFileChooser = null
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        when (requestCode) {
+            mediaPermissionRequest -> {
+                val request = pendingWebPermission ?: return
+                val granted = permissions.isNotEmpty() && grantResults.isNotEmpty() &&
+                    permissions.indices.all { grantResults[it] == PackageManager.PERMISSION_GRANTED }
+                if (granted) request.grant(request.resources) else request.deny()
+                pendingWebPermission = null
+            }
+            geoPermissionRequest -> {
+                val callback = pendingGeoCallback ?: return
+                val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+                callback.invoke(pendingGeoOrigin, granted, false)
+                pendingGeoCallback = null
+                pendingGeoOrigin = null
+            }
+        }
+    }
+
+    inner class JustPayBridge {
+        @JavascriptInterface
+        fun openNfce(url: String, qrPayload: String) {
+            runOnUiThread {
+                if (!isAllowedNfceUrl(url) || qrPayload.length !in 10..4096) {
+                    Toast.makeText(this@MainActivity, "Endereço de consulta fiscal inválido.", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                pendingQrUrl = qrPayload
+                showNfceConsultation(url)
+            }
+        }
+    }
+
+    private fun isAllowedNfceUrl(value: String): Boolean = try {
+        val uri = URI(value)
+        val labels = (uri.host ?: "").lowercase().split(".")
+        uri.scheme == "https" && labels.size >= 3 &&
+            labels.dropLast(2).any { it in setOf("fazenda", "sefaz", "nfce", "nfe") } &&
+            labels.takeLast(2) == listOf("gov", "br") &&
+            uri.rawUserInfo == null && (uri.port == -1 || uri.port == 443)
+    } catch (_: Exception) { false }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun showNfceConsultation(url: String) {
+        val web = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    return !isAllowedNfceUrl(request.url.toString())
+                }
+                override fun onPageFinished(view: WebView, finishedUrl: String) {
+                    super.onPageFinished(view, finishedUrl)
+                    if (isAllowedNfceUrl(finishedUrl)) {
+                        autoExtractAttempts = 0
+                        autoExtractHandler.removeCallbacks(autoExtractRunnable)
+                        autoExtractHandler.postDelayed(autoExtractRunnable, 1800L)
+                    }
+                }
+            }
+            loadUrl(url)
+        }
+        consultationWebView = web
+
+        val title = TextView(this).apply {
+            text = "Consulta fiscal oficial · aguardando itens"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setPadding(20, 18, 20, 18)
+            setBackgroundColor(Color.rgb(17, 24, 39))
+        }
+        val extract = Button(this).apply {
+            text = "IMPORTAR ITENS EXIBIDOS NA SEFAZ"
+            setOnClickListener { extractRenderedReceipt() }
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(extract, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        consultationDialog = AlertDialog.Builder(this)
+            .setView(layout)
+            .setOnCancelListener { closeConsultation(false) }
+            .create()
+        consultationDialog?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        consultationDialog?.show()
+        consultationDialog?.window?.setLayout(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT
+        )
+    }
+
+    private fun extractRenderedReceipt() {
+        val web = consultationWebView ?: return
+        web.evaluateJavascript(
+            """(function(){
+                const body = document.body;
+                if (!body) return null;
+                const frames = Array.from(document.querySelectorAll('iframe')).map(frame => {
+                    try {
+                        const doc = frame.contentDocument;
+                        return doc && doc.body ? {text: doc.body.innerText || "", html: doc.body.innerHTML || ""} : null;
+                    } catch (_) { return null; }
+                }).filter(Boolean);
+                return JSON.stringify({
+                    url: location.href,
+                    title: document.title || "",
+                    text: [body.innerText || "", ...frames.map(x => x.text)].join("\\n"),
+                    html: [body.innerHTML || "", ...frames.map(x => x.html)].join("\\n")
+                });
+            })();"""
+        ) { encoded ->
+            try {
+                if (encoded == null || encoded == "null") {
+                    Toast.makeText(this, "A SEFAZ ainda não apresentou o conteúdo da consulta.", Toast.LENGTH_LONG).show()
+                    return@evaluateJavascript
+                }
+                val decoded = org.json.JSONTokener(encoded).nextValue() as? String
+                if (decoded.isNullOrBlank()) return@evaluateJavascript
+                val data = JSONObject(decoded)
+                val sourceUrl = data.optString("url")
+                if (!isAllowedNfceUrl(sourceUrl)) {
+                    Toast.makeText(this, "A página não corresponde ao portal oficial permitido.", Toast.LENGTH_LONG).show()
+                    return@evaluateJavascript
+                }
+                val body = JSONObject().apply {
+                    put("url", sourceUrl)
+                    put("title", data.optString("title"))
+                    put("text", data.optString("text").take(500000))
+                    put("html", data.optString("html").take(1500000))
+                }
+                val payload = JSONObject.quote(body.toString())
+                appWebView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('justpay:nfce-rendered',{detail:JSON.parse($payload)}));",
+                    null
+                )
+                closeConsultation(true)
+            } catch (_: Exception) {
+                Toast.makeText(this, "Não foi possível ler o conteúdo exibido. Tente novamente.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun closeConsultation(imported: Boolean) {
+        autoExtractHandler.removeCallbacks(autoExtractRunnable)
+        consultationWebView?.stopLoading()
+        consultationWebView?.destroy()
+        consultationWebView = null
+        consultationDialog?.dismiss()
+        consultationDialog = null
+        if (!imported) pendingQrUrl = null
+    }
+
+    override fun onBackPressed() {
+        if (consultationDialog?.isShowing == true) {
+            closeConsultation(false)
+        } else if (appWebView.canGoBack()) {
+            appWebView.goBack()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
+    override fun onDestroy() {
+        pendingWebPermission?.deny()
+        pendingWebPermission = null
+        pendingFileChooser?.onReceiveValue(null)
+        pendingFileChooser = null
+        pendingGeoCallback?.invoke(pendingGeoOrigin, false, false)
+        pendingGeoCallback = null
+        closeConsultation(false)
+        appWebView.destroy()
+        super.onDestroy()
+    }
+}

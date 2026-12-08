@@ -1,0 +1,106 @@
+# Rebuild requested for current JustPay Android source.
+name: JustPay Android APK
+
+on:
+  push:
+    branches:
+      - feature/justpay-android-nfce-webview
+    paths:
+      - "products/justpay/android/**"
+      - "products/justpay/consumer/**"
+      - ".github/workflows/justpay-android-apk.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: justpay-android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    name: Package, build and verify JustPay Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: products/justpay/consumer/package.json
+
+      - name: Build consumer interface for offline app shell
+        working-directory: products/justpay/consumer
+        env:
+          VITE_SUPABASE_URL: https://arqkeckbndgtjuzsdbyd.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_l0npkov-5vBmGEwMx5DTag_mpbTg5yM
+        run: |
+          npm install --no-audit --no-fund --include=optional
+          npm install --no-save --no-audit --no-fund rollup@4.40.0 @rollup/rollup-linux-x64-gnu@4.40.0
+          npm run build
+          test -s dist/index.html
+          mkdir -p ../android/app/src/main/assets/www
+          rm -rf ../android/app/src/main/assets/www/*
+          cp -R dist/. ../android/app/src/main/assets/www/
+          test -s ../android/app/src/main/assets/www/index.html
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android platform and build tools
+        run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install Gradle 8.9
+        run: |
+          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-8.9-bin.zip --output /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d /tmp
+          echo "/tmp/gradle-8.9/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        working-directory: products/justpay/android
+        run: gradle --no-daemon --stacktrace assembleDebug
+
+      - name: Verify APK package, launcher icon and bundled app
+        run: |
+          APK="products/justpay/android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "package: name='com.justpay.ai'|application-label:'JustPay'"
+          unzip -l "$APK" | grep -q "assets/www/index.html"
+          unzip -l "$APK" | grep -q "assets/www/assets/"
+          unzip -l "$APK" | grep -q "ic_launcher"
+          APK_BYTES=$(stat -c%s "$APK")
+          APK_MB=$((APK_BYTES / 1024 / 1024))
+          echo "APK_SIZE_BYTES=$APK_BYTES" >> "$GITHUB_ENV"
+          echo "APK_SIZE_MB=$APK_MB" >> "$GITHUB_ENV"
+          echo "APK size: $APK_MB MiB ($APK_BYTES bytes)"
+          if [ "$APK_BYTES" -gt $((35 * 1024 * 1024)) ]; then echo "APK exceeded 35 MiB budget"; exit 1; fi
+          ls -lh "$APK"
+
+      - name: Publish build summary
+        run: |
+          echo "## JustPay Android APK" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Package: com.justpay.ai" >> "$GITHUB_STEP_SUMMARY"
+          echo "- APK size: $APK_SIZE_MB MiB" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Offline consumer bundle: included" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: JustPay-Android-debug
+          path: products/justpay/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

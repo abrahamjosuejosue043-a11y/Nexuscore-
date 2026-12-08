@@ -781,6 +781,24 @@ class ConsumerReceiptImportRequest(BaseModel):
     official_page_url: str | None = Field(default=None, max_length=4000)
     shelf_items: list[dict] = Field(default_factory=list, max_length=100)
 
+def _receipt_match_score(shelf: dict, receipt_item: dict) -> float:
+    shelf_ean = re.sub(r"\\D", "", str(shelf.get("ean") or shelf.get("codigo_ean") or ""))
+    receipt_ean = re.sub(r"\\D", "", str(receipt_item.get("codigo_ean") or ""))
+    if shelf_ean and receipt_ean:
+        return 1.0 if shelf_ean == receipt_ean else 0.0
+    def normalize(value):
+        import unicodedata
+        value = unicodedata.normalize("NFKD", str(value or "").casefold())
+        return " ".join("".join(ch for ch in value if not unicodedata.combining(ch)).split())
+    left = normalize(shelf.get("name"))
+    right = normalize(receipt_item.get("descricao"))
+    if not left or not right:
+        return 0.0
+    if left in right or right in left:
+        return 0.92
+    return SequenceMatcher(None, left, right).ratio()
+
+
 def _safe_shelf_snapshot(rows: list[dict]) -> list[dict]:
     safe = []
     for row in rows[:100]:
@@ -796,7 +814,7 @@ def _safe_shelf_snapshot(rows: list[dict]) -> list[dict]:
             price, quantity = None, 1
         safe.append({
             "name": name, "price": price, "quantity": quantity,
-            "unit": str(row.get("unit") or "un")[:20],
+            "unit": str(row.get("unit") or "un")[:20],\n            "ean": str(row.get("ean") or row.get("codigo_ean") or "")[:14] or None,
             "captured_at": str(row.get("captured_at") or "")[:40] or None,
         })
     return safe
@@ -925,10 +943,10 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
             best = None
             best_score = 0.0
             for receipt_item in unmatched:
-                score = SequenceMatcher(None, shelf_name.casefold(), receipt_item["descricao"].casefold()).ratio()
+                score = _receipt_match_score(shelf, receipt_item)
                 if score > best_score:
                     best, best_score = receipt_item, score
-            if best is not None and best_score >= 0.72:
+            if best is not None and best_score >= (0.58 if len(shelf_name.strip()) <= 6 else 0.72):
                 unmatched.remove(best)
                 shelf_price = shelf.get("price")
                 try:
@@ -1039,10 +1057,10 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
                 continue
             best, score = None, 0.0
             for receipt_item in unmatched:
-                candidate = SequenceMatcher(None, shelf_name.casefold(), receipt_item["descricao"].casefold()).ratio()
+                candidate = _receipt_match_score(shelf, receipt_item)
                 if candidate > score:
                     best, score = receipt_item, candidate
-            if best is None or score < 0.72:
+            if best is None or score < (0.58 if len(shelf_name.strip()) <= 6 else 0.72):
                 reconciliation.append({"name": shelf_name, "match_status": "needs_review", "price_status": "needs_review"})
                 continue
             unmatched.remove(best)

@@ -17,6 +17,16 @@ UF_BY_CODE = {
     "42":"SC","43":"RS","50":"MS","51":"MT","52":"GO","53":"DF",
 }
 
+def is_valid_access_key(value: str) -> bool:
+    if not re.fullmatch(r"\\d{44}", value or ""):
+        return False
+    weights = (2, 3, 4, 5, 6, 7, 8, 9)
+    total = sum(int(digit) * weights[index % 8] for index, digit in enumerate(reversed(value[:43])))
+    remainder = total % 11
+    check_digit = 0 if remainder < 2 else 11 - remainder
+    return check_digit == int(value[43])
+
+
 def identify_fiscal_qr(raw: str) -> dict:
     value = (raw or "").strip()
     parsed = urlparse(value)

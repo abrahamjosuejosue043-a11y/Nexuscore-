@@ -17,6 +17,13 @@ UF_BY_CODE = {
     "42":"SC","43":"RS","50":"MS","51":"MT","52":"GO","53":"DF",
 }
 
+def is_official_fiscal_host(host: str) -> bool:
+    labels = (host or "").lower().strip(".").split(".")
+    return len(labels) >= 3 and labels[-2:] == ["gov", "br"] and any(
+        label in {"fazenda", "sefaz", "nfce", "nfe"} for label in labels[:-2]
+    )
+
+
 def is_valid_access_key(value: str) -> bool:
     if not re.fullmatch(r"\d{44}", value or ""):
         return False

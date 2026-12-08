@@ -1006,6 +1006,16 @@ async def consumer_list_receipts(authorization: str | None = Header(default=None
     await _verify_supabase_user(authorization)
     return {"receipts": [], "count": 0, "status": "history_not_yet_persisted"}
 
+@app.get("/api/manager/fiscal-coverage")
+async def manager_fiscal_coverage(authorization: str | None = Header(default=None)):
+    await _verify_manager_owner(authorization)
+    rows = await _admin_request(
+        "GET", "/rest/v1/justpay_fiscal_extraction_coverage",
+        params={"select": "uf,attempts,success_count,failure_count,taxa_sucesso_itens,bloqueio_captcha,layout_desconhecido,timeout_count,total_mismatch,ultima_tentativa", "order": "uf.asc"},
+    )
+    return {"coverage_by_uf": rows if isinstance(rows, list) else [], "count": len(rows) if isinstance(rows, list) else 0}
+
+
 @app.get("/api/manager/overview")
 async def manager_platform_overview(authorization: str | None = Header(default=None)):
     """Owner-only aggregate operational counts for the JustPay consumer data platform."""

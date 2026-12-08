@@ -202,7 +202,8 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
     for name, call in configured:
         try:
             if task == "consumer_label_scan" and name != "groq":
-                continue\n            answer, model = await call(prompt, image_data)
+                continue
+            answer, model = await call(prompt, image_data)
             action = None
             if task == "consumer_label_scan":
                 try:

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-const _portalUrl = 'https://justpay-manager-portal.onrender.com/';
+const portalUrl = 'https://justpay-manager-portal.onrender.com/';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -80,7 +80,7 @@ class _ManagerPortalPageState extends State<ManagerPortalPage> {
           },
         ),
       )
-      ..loadRequest(Uri.parse(_portalUrl));
+      ..loadRequest(Uri.parse(portalUrl));
   }
 
   Future<void> _reload() async {

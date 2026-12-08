@@ -735,7 +735,7 @@ async def consumer_record_purchase(payload: ConsumerPurchaseRequest, authorizati
 
 
 # National fiscal receipt ingestion. The parser is conservative: no items means no comparison.
-from fiscal_national import identify_fiscal_qr, extract_items_from_html, is_valid_access_key
+from fiscal_national import identify_fiscal_qr, extract_items_from_html, is_valid_access_key, is_official_fiscal_host
 from difflib import SequenceMatcher
 from urllib.parse import urlparse
 
@@ -810,11 +810,9 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
     # Fetch only official fiscal hosts. Never fetch arbitrary user-supplied URLs.
     parsed_url = urlparse(page_url)
     host = (parsed_url.hostname or "").lower()
-    if not html and parsed_url.scheme == "https" and (
-        host.endswith(".fazenda.gov.br") or host.endswith(".sefaz.gov.br") or host.endswith(".fazenda.sp.gov.br")
-    ):
+    if not html and parsed_url.scheme == "https" and is_official_fiscal_host(host):
         try:
-            async with httpx.AsyncClient(timeout=12.0, follow_redirects=True, headers={"User-Agent":"JustPay-AI/1.0"}) as client:
+            async with httpx.AsyncClient(timeout=12.0, follow_redirects=False, headers={"User-Agent":"JustPay-AI/1.0"}) as client:
                 response = await client.get(page_url)
             if response.status_code < 400 and "text/html" in response.headers.get("content-type", ""):
                 html = response.text[:1500000]

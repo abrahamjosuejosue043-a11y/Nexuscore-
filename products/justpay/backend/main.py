@@ -600,6 +600,7 @@ class ShelfReceiptItem(BaseModel):
     quantity: float = Field(default=1, gt=0, le=100000)
     unit: str = Field(default="un", max_length=20)
     captured_at: str | None = Field(default=None, max_length=40)
+    label_photo: str | None = Field(default=None, max_length=300000)
 
 
 class ConsumerReceiptImportRequest(BaseModel):
@@ -762,12 +763,16 @@ def _nfce_similarity(left: str, right: str) -> float:
 
 def _nfce_reconcile(receipt_items, shelf_items):
     results = []
+    used_shelf = set()
     for receipt_item in receipt_items:
-        candidates = [(float(_nfce_similarity(receipt_item["name"], shelf["name"])), shelf) for shelf in shelf_items]
-        score, shelf = max(candidates, key=lambda x: x[0], default=(0.0, None))
+        candidates = [(float(_nfce_similarity(receipt_item["name"], shelf["name"])), idx, shelf)
+                      for idx, shelf in enumerate(shelf_items) if idx not in used_shelf]
+        score, shelf_idx, shelf = max(candidates, key=lambda x: x[0], default=(0.0, -1, None))
         if shelf is None or score < 0.62:
-            results.append({**receipt_item, "match_status": "unmatched", "match_score": round(score, 3)})
+            results.append({**receipt_item, "match_status": "unmatched", "match_score": round(score, 3),
+                            "price_status": "needs_review"})
             continue
+        used_shelf.add(shelf_idx)
         shelf_price = float(shelf["price"])
         fiscal_price = float(receipt_item["unit_price"])
         difference = round((fiscal_price - shelf_price) * float(receipt_item["quantity"]), 2)
@@ -775,7 +780,8 @@ def _nfce_reconcile(receipt_items, shelf_items):
                         "shelf_name": shelf["name"], "shelf_unit_price": round(shelf_price, 2),
                         "difference_total": difference,
                         "price_status": "overcharged" if difference > 0.01 else "undercharged" if difference < -0.01 else "equal",
-                        "shelf_captured_at": shelf.get("captured_at")})
+                        "shelf_captured_at": shelf.get("captured_at"),
+                        "label_photo": shelf.get("label_photo")})
     return results
 
 
@@ -849,7 +855,7 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
     return {"status": parse_status, "saved": True, "receipt_id": receipt_id,
             "access_key": access_key, "issuer_host": host, "issued_at": issued_at,
             "total_amount": total_amount, "items": items, "items_count": len(items),
-            "reconciliation": reconciliation, "shelf_items": [item.model_dump() for item in payload.shelf_items], "status_message": status_message,
+            "reconciliation": reconciliation, "shelf_items": [item.model_dump() for item in payload.shelf_items], "discrepancies": [x for x in reconciliation if x.get("price_status") in ("overcharged", "needs_review")], "status_message": status_message,
             "history_scope": "private_to_account", "analytics_shared": False}
 
 

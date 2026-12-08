@@ -945,7 +945,8 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
                 or rendered_url.port not in (None, 443) or rendered_url.username or rendered_url.password
                 or not rendered_url.path.startswith("/NFCeConsultaPublica/")):
             raise HTTPException(status_code=422, detail="O conteúdo enviado não corresponde ao portal oficial da NFC-e informado no QR Code.")
-        rendered_document = official_html + "<div id='justpay-visible-sefaz-text'>" + html.escape(official_text[:500000]) + "</div>"
+        from xml.sax.saxutils import escape as xml_escape
+        rendered_document = official_html + "<div id='justpay-visible-sefaz-text'>" + xml_escape(official_text[:500000]) + "</div>"
         html = rendered_document[:2000000]
         fetch_error = None
     else:

@@ -17,7 +17,10 @@ import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 import android.webkit.PermissionRequest
 import android.webkit.GeolocationPermissions
+import android.webkit.ValueCallback
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.net.Uri
 import android.Manifest
 import android.widget.Button
 import android.widget.LinearLayout
@@ -38,8 +41,10 @@ class MainActivity : Activity() {
     private var pendingWebPermission: PermissionRequest? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var pendingGeoOrigin: String? = null
+    private var pendingFileChooser: ValueCallback<Array<Uri>>? = null
     private val mediaPermissionRequest = 4101
     private val geoPermissionRequest = 4102
+    private val fileChooserRequest = 4103
 
     private val appOrigin = "https://appassets.androidplatform.net"
     private lateinit var assetLoader: WebViewAssetLoader
@@ -48,7 +53,7 @@ class MainActivity : Activity() {
     private val autoExtractRunnable = object : Runnable {
         override fun run() {
             val web = consultationWebView ?: return
-            if (autoExtractAttempts >= 20) return
+            if (autoExtractAttempts >= 120) return
             autoExtractAttempts += 1
             val script = """
                 (function() {
@@ -66,7 +71,8 @@ class MainActivity : Activity() {
                   return rows.some(row => {
                     const text = (row.innerText || '').trim();
                     const money = (text.match(/\d+[.,]\d{2}/g) || []).length;
-                    return text.length > 12 && money >= 2;
+                    const description = text.replace(/R\\$\\s*\\d+(?:\\.\\d{3})*,\\d{2}/g, '').trim();
+                    return description.length >= 4 && money >= 1;
                   });
                 })();
             """.trimIndent()
@@ -104,6 +110,29 @@ class MainActivity : Activity() {
                 }
             }
             webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    webView: WebView,
+                    filePathCallback: ValueCallback<Array<Uri>>,
+                    fileChooserParams: FileChooserParams
+                ): Boolean {
+                    pendingFileChooser?.onReceiveValue(null)
+                    pendingFileChooser = filePathCallback
+                    return try {
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "image/*"
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+                        }
+                        startActivityForResult(Intent.createChooser(intent, "Selecionar foto do cupom"), fileChooserRequest)
+                        true
+                    } catch (_: Exception) {
+                        pendingFileChooser?.onReceiveValue(null)
+                        pendingFileChooser = null
+                        Toast.makeText(this@MainActivity, "Não foi possível abrir os arquivos deste aparelho.", Toast.LENGTH_LONG).show()
+                        false
+                    }
+                }
+
                 override fun onPermissionRequest(request: PermissionRequest) {
                     runOnUiThread {
                         val requested = request.resources
@@ -165,6 +194,17 @@ class MainActivity : Activity() {
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(appWebView, true)
         setContentView(appWebView)
+    }
+
+    @Deprecated("Deprecated in Android API; WebView file chooser callback still uses activity result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == fileChooserRequest) {
+            val callback = pendingFileChooser ?: return
+            val uri = if (resultCode == RESULT_OK) data?.data ?: data?.clipData?.getItemAt(0)?.uri else null
+            callback.onReceiveValue(uri?.let { arrayOf(it) })
+            pendingFileChooser = null
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -339,6 +379,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         pendingWebPermission?.deny()
         pendingWebPermission = null
+        pendingFileChooser?.onReceiveValue(null)
+        pendingFileChooser = null
         pendingGeoCallback?.invoke(pendingGeoOrigin, false, false)
         pendingGeoCallback = null
         closeConsultation(false)

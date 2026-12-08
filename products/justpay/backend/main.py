@@ -751,7 +751,7 @@ def _fiscal_total(text: str | None):
     if not text:
         return None
     patterns = (
-        r"(?:valor\\s+total(?:\\s+da\\s+nota)?|total\\s+a\\s+pagar)[^0-9]{0,40}(?:R\\$\\s*)?([0-9.]+,[0-9]{2})",
+        r"(?:valor\s+total(?:\s+da\s+nota)?|total\s+a\s+pagar)[^0-9]{0,40}(?:R\\$\s*)?([0-9.]+,[0-9]{2})",
         r"(?:vNF|Valor Total)[^0-9]{0,20}([0-9.]+,[0-9]{2})",
     )
     for pattern in patterns:
@@ -884,7 +884,7 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
         task="consumer_receipt_ocr_structured", authorization=authorization,
     )
     answer = str(result.get("answer") or "").strip()
-    answer = re.sub(r"^\`\`\`(?:json)?\\s*|\\s*\`\`\`$", "", answer, flags=re.I)
+    answer = re.sub(r"^\`\`\`(?:json)?\s*|\s*\`\`\`$", "", answer, flags=re.I)
     try:
         parsed = __import__("json").loads(answer)
     except (ValueError, TypeError):
@@ -910,7 +910,7 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
             continue
         ean = str(row.get("codigo_ean") or "").strip()
         items.append({
-            "descricao": name, "codigo_ean": ean if re.fullmatch(r"\\d{8,14}", ean) else None,
+            "descricao": name, "codigo_ean": ean if re.fullmatch(r"\d{8,14}", ean) else None,
             "quantidade": qty, "unidade": unit,
             "valor_unitario": unit_price, "valor_total": line_total,
         })

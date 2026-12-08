@@ -6,6 +6,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -40,7 +42,8 @@ class MainActivity : Activity() {
 
     private val appOrigin = "https://appassets.androidplatform.net"
     private lateinit var assetLoader: WebViewAssetLoader
-    private val allowedHost = "www.nfce.fazenda.sp.gov.br"
+    private val autoExtractHandler = Handler(Looper.getMainLooper())
+    private var autoExtractAttempts = 0
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -149,11 +152,11 @@ class MainActivity : Activity() {
 
     private fun isAllowedNfceUrl(value: String): Boolean = try {
         val uri = URI(value)
-        uri.scheme == "https" &&
-            uri.host == allowedHost &&
-            uri.rawUserInfo == null &&
-            (uri.port == -1 || uri.port == 443) &&
-            uri.path.startsWith("/NFCeConsultaPublica/")
+        val labels = (uri.host ?: "").lowercase().split(".")
+        uri.scheme == "https" && labels.size >= 3 &&
+            labels.dropLast(2).any { it in setOf("fazenda", "sefaz", "nfce", "nfe") } &&
+            labels.takeLast(2) == listOf("gov", "br") &&
+            uri.rawUserInfo == null && (uri.port == -1 || uri.port == 443)
     } catch (_: Exception) { false }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -176,7 +179,7 @@ class MainActivity : Activity() {
         consultationWebView = web
 
         val title = TextView(this).apply {
-            text = "Consulta oficial SEFAZ-SP"
+            text = "Consulta fiscal oficial · aguardando itens"
             textSize = 18f
             setTextColor(Color.WHITE)
             setPadding(20, 18, 20, 18)

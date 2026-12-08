@@ -10,6 +10,7 @@ export default function AdminOperations({ role }) {
   const [overview, setOverview] = useState(null);
   const [members, setMembers] = useState([]);
   const [queue, setQueue] = useState([]);
+  const [consumerCarts, setConsumerCarts] = useState({ accounts: [], summary: {} });
   const [financeRows, setFinanceRows] = useState([]);
   const [auditRows, setAuditRows] = useState([]);
   const [partners, setPartners] = useState([]);
@@ -87,6 +88,15 @@ export default function AdminOperations({ role }) {
     finally { setLoading(false); }
   }, [request]);
 
+  const loadConsumerCarts = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const result = await request("/api/manager/consumer-carts");
+      setConsumerCarts({ accounts: Array.isArray(result.accounts) ? result.accounts : [], summary: result.summary || {} });
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  }, [request]);
+
   const loadFinance = useCallback(async () => {
     setLoading(true); setError("");
     try {
@@ -140,11 +150,12 @@ export default function AdminOperations({ role }) {
     if (tab === "overview") loadOverview();
     if (tab === "team") loadMembers();
     if (tab === "review") loadQueue();
+    if (tab === "carts") loadConsumerCarts();
     if (tab === "finance") loadFinance();
     if (tab === "audit") loadAudit();
     if (tab === "partners") loadPartners();
     if (tab === "catalog") loadCatalog();
-  }, [tab, role, loadOverview, loadMembers, loadQueue, loadFinance, loadAudit, loadPartners, loadCatalog]);
+  }, [tab, role, loadOverview, loadMembers, loadQueue, loadConsumerCarts, loadFinance, loadAudit, loadPartners, loadCatalog]);
 
   async function generateReport() {
     setBusyId("report"); setError(""); setNotice("");
@@ -341,7 +352,7 @@ export default function AdminOperations({ role }) {
     return <section className="admin-operations"><h2>Operações administrativas</h2><p className="notice">Este conjunto de operações exige uma sessão de proprietário. Seu perfil atual não possui essa permissão.</p></section>;
   }
 
-  const tabs = [["overview", "Visão geral"], ["review", "Revisão de compras"], ["team", "Equipe"], ["catalog", "Catálogo"], ["partners", "Parceiros"], ["reports", "Relatórios B2B"], ["finance", "Financeiro"], ["audit", "Auditoria"]];
+  const tabs = [["overview", "Visão geral"], ["review", "Revisão de compras"], ["carts", "Carrinhos em andamento"], ["team", "Equipe"], ["catalog", "Catálogo"], ["partners", "Parceiros"], ["reports", "Relatórios B2B"], ["finance", "Financeiro"], ["audit", "Auditoria"]];
   const cards = overview ? [
     ["Contas consumidoras", overview.consumer_accounts],
     ["Com consentimento analítico", overview.consenting_consumers],
@@ -357,7 +368,7 @@ export default function AdminOperations({ role }) {
     <section className="admin-operations">
       <div className="admin-operations-heading">
         <div><p className="eyebrow">GESTÃO OPERACIONAL</p><h2>Operações do Manager</h2><p className="muted">Dados reais do backend. Revisões e alterações administrativas críticas possuem autenticação e trilha de auditoria.</p></div>
-        <button className="secondary" onClick={() => tab === "overview" ? loadOverview() : tab === "team" ? loadMembers() : tab === "review" ? loadQueue() : tab === "finance" ? loadFinance() : tab === "audit" ? loadAudit() : tab === "partners" ? loadPartners() : tab === "catalog" ? loadCatalog() : tab === "reports" ? generateReport() : loadAudit()}>Atualizar</button>
+        <button className="secondary" onClick={() => tab === "overview" ? loadOverview() : tab === "team" ? loadMembers() : tab === "review" ? loadQueue() : tab === "carts" ? loadConsumerCarts() : tab === "finance" ? loadFinance() : tab === "audit" ? loadAudit() : tab === "partners" ? loadPartners() : tab === "catalog" ? loadCatalog() : tab === "reports" ? generateReport() : loadAudit()}>Atualizar</button>
       </div>
       <nav className="admin-tabs" aria-label="Módulos operacionais">
         {tabs.map(([id, label]) => <button key={id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setError(""); setNotice(""); }}>{label}</button>)}
@@ -403,6 +414,38 @@ export default function AdminOperations({ role }) {
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {tab === "carts" && !loading && (
+        <div className="admin-list">
+          <div className="admin-list-heading"><h3>Carrinhos em andamento</h3><span>{number(consumerCarts.summary?.cart_items)} produtos no carrinho</span></div>
+          <p className="notice">Estes produtos ainda não representam vendas. Eles permanecem separados do histórico de compras e do faturamento.</p>
+          {!consumerCarts.accounts.length && <p className="notice">Nenhum carrinho disponível para esta conta. Dados de outras contas só aparecem com autorização de compartilhamento detalhado.</p>}
+          {consumerCarts.accounts.map((account, accountIndex) => (
+            <section className="admin-record" key={accountIndex}>
+              <div className="admin-record-main">
+                <strong>{account.scope === "sua_conta" ? "Carrinho da sua conta" : "Carrinho compartilhado com consentimento"}</strong>
+                <small>Atualizado em {account.updated_at ? new Date(account.updated_at).toLocaleString("pt-BR") : "data não informada"}</small>
+              </div>
+              {!!account.cart_items?.length && <>
+                <h4>Produtos no carrinho ({account.cart_items.length})</h4>
+                {account.cart_items.map((item, index) => (
+                  <div className="admin-item" key={index}>
+                    <span>{item.name} · {number(item.quantity)} {item.unit}{item.unit_price == null ? "" : " · " + money(item.unit_price) + " / un."}</span>
+                    <strong>{item.line_total == null ? "—" : money(item.line_total)}</strong>
+                  </div>
+                ))}
+              </>}
+              {!!account.shopping_list_items?.length && <>
+                <h4>Lista de compras ({account.shopping_list_items.length})</h4>
+                {account.shopping_list_items.map((item, index) => (
+                  <div className="admin-item" key={index}><span>{item.name} · {number(item.quantity)} {item.unit}</span><strong>{item.unit_price == null ? "Sem preço" : money(item.unit_price)}</strong></div>
+                ))}
+              </>}
+            </section>
+          ))}
+          <p className="admin-footnote">A conta proprietária pode consultar os próprios dados. Carrinhos de outros consumidores só são exibidos quando há consentimento detalhado ativo. A visualização não altera nem finaliza compras.</p>
         </div>
       )}
 

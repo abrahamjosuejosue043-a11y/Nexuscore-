@@ -803,7 +803,7 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
         )
         try:
             ai_result = await assistant_reply(message=prompt, images=[], task="consumer_receipt_page_parse", authorization=authorization)
-            answer = re.sub(r"^\`\`\`(?:json)?\\s*|\\s*\`\`\`$", "", str(ai_result.get("answer") or "").strip(), flags=re.I)
+            answer = re.sub(r"^\`\`\`(?:json)?\s*|\s*\`\`\`$", "", str(ai_result.get("answer") or "").strip(), flags=re.I)
             structured = __import__("json").loads(answer)
             for row in (structured.get("itens") or [])[:100]:
                 try:
@@ -818,7 +818,7 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
                     ean = str(row.get("codigo_ean") or "").strip()
                     items.append({
                         "descricao": name,
-                        "codigo_ean": ean if re.fullmatch(r"\\d{8,14}", ean) else None,
+                        "codigo_ean": ean if re.fullmatch(r"\d{8,14}", ean) else None,
                         "quantidade": qty, "unidade": unit,
                         "valor_unitario": unit_price, "valor_total": line_total,
                     })

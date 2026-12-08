@@ -996,9 +996,7 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
         "issued_at": issued_at, "total_amount": total_amount,
         "items": items, "shelf_items": [item.model_dump() for item in payload.shelf_items],
         "reconciliation": reconciliation, "ai_parse_provider": ai_parse_provider, "parse_status": parse_status,
-        "status_message": status_message,
-        "import_method": "device_webview" if official_html is not None else "server_fetch",
-        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "status_message": status_message, "updated_at": datetime.now(timezone.utc).isoformat(),
     }
     existing = await _admin_request("GET", "/rest/v1/justpay_consumer_receipts",
         params={"select": "id", "user_id": f"eq.{user_id}", "access_key": f"eq.{access_key}", "limit": "1"})

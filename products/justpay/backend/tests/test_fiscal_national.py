@@ -1,6 +1,6 @@
 import unittest
 
-from fiscal_national import identify_fiscal_qr, extract_items_from_html, is_valid_access_key, is_official_fiscal_host
+from fiscal_national import identify_fiscal_qr, extract_items_from_html, is_valid_access_key, is_official_fiscal_host, extract_visible_text
 from main import _receipt_match_score
 
 
@@ -37,6 +37,13 @@ class NationalFiscalParserTests(unittest.TestCase):
 
     def test_matching_handles_short_ocr_typo_without_ean(self):
         self.assertGreaterEqual(_receipt_match_score({"name": "Amaoz"}, {"descricao": "Arroz", "codigo_ean": None}), 0.58)
+
+    def test_visible_text_ignores_scripts_and_styles(self):
+        text = extract_visible_text("<html><style>hidden style</style><script>hidden script</script><body>Produtos <b>Arroz</b></body></html>")
+        self.assertIn("Produtos", text)
+        self.assertIn("Arroz", text)
+        self.assertNotIn("hidden script", text)
+        self.assertNotIn("hidden style", text)
 
     def test_extracts_only_complete_consistent_rows(self):
         html = """

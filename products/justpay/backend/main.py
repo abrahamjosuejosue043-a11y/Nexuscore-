@@ -1001,7 +1001,8 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
         "itens": items, "items_count": len(items),
         "total_amount": total, "valor_total_cupom": total,
         "items_total": items_sum, "source": "receipt_photo_ocr",
-        "shelf_items": payload.shelf_items, "reconciliation": reconciliation,\n        "discrepancies": reconciliation, "saved": False,
+        "shelf_items": payload.shelf_items, "reconciliation": reconciliation,
+        "discrepancies": reconciliation, "saved": False,
         "status_message": "Itens extraídos da foto e total conferido." if success else "A foto gerou dados parciais ou o total não confere. Revise o cupom; a comparação automática foi bloqueada.",
     }
 

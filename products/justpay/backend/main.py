@@ -605,6 +605,9 @@ class ShelfReceiptItem(BaseModel):
 
 class ConsumerReceiptImportRequest(BaseModel):
     qr_payload: str = Field(min_length=10, max_length=4096)
+    official_page_html: str | None = Field(default=None, max_length=1500000)
+    official_page_text: str | None = Field(default=None, max_length=500000)
+    official_page_url: str | None = Field(default=None, max_length=4096)
     shelf_items: list[ShelfReceiptItem] = Field(default_factory=list, max_length=100)
 
 
@@ -931,10 +934,25 @@ async def _nfce_fetch_page(initial_url):
 async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authorization: str | None = Header(default=None)):
     user_id = await _verify_supabase_user(authorization)
     parsed_url, host, access_key = _nfce_host_and_key(payload.qr_payload)
-    try:
-        html, fetch_error = await _nfce_fetch_page(parsed_url.geturl())
-    except httpx.HTTPError:
-        html, fetch_error = None, "Não foi possível conectar ao portal fiscal agora."
+    official_html = payload.official_page_html
+    official_text = payload.official_page_text or ""
+    if official_html is not None:
+        if not payload.official_page_url:
+            raise HTTPException(status_code=422, detail="A consulta enviada pelo aplicativo não contém o endereço oficial de origem.")
+        rendered_url = urlsplit(payload.official_page_url)
+        rendered_host = (rendered_url.hostname or "").lower().rstrip(".")
+        if (rendered_url.scheme.lower() != "https" or rendered_host != host
+                or rendered_url.port not in (None, 443) or rendered_url.username or rendered_url.password
+                or not rendered_url.path.startswith("/NFCeConsultaPublica/")):
+            raise HTTPException(status_code=422, detail="O conteúdo enviado não corresponde ao portal oficial da NFC-e informado no QR Code.")
+        rendered_document = official_html + "<div id='justpay-visible-sefaz-text'>" + html.escape(official_text[:500000]) + "</div>"
+        html = rendered_document[:2000000]
+        fetch_error = None
+    else:
+        try:
+            html, fetch_error = await _nfce_fetch_page(parsed_url.geturl())
+        except httpx.HTTPError:
+            html, fetch_error = None, "Não foi possível conectar ao portal fiscal agora."
     items, page_text = _nfce_parse_items(html) if html else ([], "")
     ai_parse_provider = None
     if not items and len(page_text.strip()) >= 40:
@@ -978,7 +996,9 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
         "issued_at": issued_at, "total_amount": total_amount,
         "items": items, "shelf_items": [item.model_dump() for item in payload.shelf_items],
         "reconciliation": reconciliation, "ai_parse_provider": ai_parse_provider, "parse_status": parse_status,
-        "status_message": status_message, "updated_at": datetime.now(timezone.utc).isoformat(),
+        "status_message": status_message,
+        "import_method": "device_webview" if official_html is not None else "server_fetch",
+        "updated_at": datetime.now(timezone.utc).isoformat(),
     }
     existing = await _admin_request("GET", "/rest/v1/justpay_consumer_receipts",
         params={"select": "id", "user_id": f"eq.{user_id}", "access_key": f"eq.{access_key}", "limit": "1"})

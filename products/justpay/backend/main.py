@@ -825,10 +825,10 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
     items, page_text = _nfce_parse_items(html) if html else ([], "")
     ai_parse_provider = None
     if not items and len(page_text.strip()) >= 40:
-        safe_text = re.sub(r"(?i)\\b\\d{11,14}\\b", "[DOCUMENTO]", page_text)
-        safe_text = re.sub(r"(?i)(?:\\+?55\\s*)?(?:\\(?\\d{2}\\)?\\s*)?9?\\d{4}[- ]?\\d{4}", "[TELEFONE]", safe_text)
+        safe_text = re.sub(r"(?i)\b\d{11,14}\b", "[DOCUMENTO]", page_text)
+        safe_text = re.sub(r"(?i)(?:\+?55\s*)?(?:\(?\d{2}\)?\s*)?9?\d{4}[- ]?\d{4}", "[TELEFONE]", safe_text)
         try:
-            ai_result = await assistant_reply(message="Extraia os itens desta página fiscal. Texto da NFC-e:\\n" + safe_text[:14000], images=[], task="consumer_nfce_parse", authorization=authorization)
+            ai_result = await assistant_reply(message="Extraia os itens desta página fiscal. Texto da NFC-e:\n" + safe_text[:14000], images=[], task="consumer_nfce_parse", authorization=authorization)
             ai_action = ai_result.get("action") if isinstance(ai_result, dict) else None
             if isinstance(ai_action, dict) and ai_action.get("type") == "nfce_items":
                 items = ai_action.get("items") or []

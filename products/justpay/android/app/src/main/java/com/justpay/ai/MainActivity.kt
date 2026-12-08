@@ -44,6 +44,27 @@ class MainActivity : Activity() {
     private lateinit var assetLoader: WebViewAssetLoader
     private val autoExtractHandler = Handler(Looper.getMainLooper())
     private var autoExtractAttempts = 0
+    private val autoExtractRunnable = object : Runnable {
+        override fun run() {
+            val web = consultationWebView ?: return
+            if (autoExtractAttempts >= 20) return
+            autoExtractAttempts += 1
+            val script = """
+                (function() {
+                  const rows = Array.from(document.querySelectorAll('table tr, #tabResult tr, [id*=produto] tr, [id*=item] tr'));
+                  return rows.some(row => {
+                    const text = (row.innerText || '').trim();
+                    const money = (text.match(/\d+[.,]\d{2}/g) || []).length;
+                    return text.length > 12 && money >= 2;
+                  });
+                })();
+            """.trimIndent()
+            web.evaluateJavascript(script) { result ->
+                if (result == "true") extractRenderedReceipt()
+                else autoExtractHandler.postDelayed(this, 1500L)
+            }
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -170,8 +191,15 @@ class MainActivity : Activity() {
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    val target = request.url
-                    return target.scheme != "https" || target.host != allowedHost
+                    return !isAllowedNfceUrl(request.url.toString())
+                }
+                override fun onPageFinished(view: WebView, finishedUrl: String) {
+                    super.onPageFinished(view, finishedUrl)
+                    if (isAllowedNfceUrl(finishedUrl)) {
+                        autoExtractAttempts = 0
+                        autoExtractHandler.removeCallbacks(autoExtractRunnable)
+                        autoExtractHandler.postDelayed(autoExtractRunnable, 1800L)
+                    }
                 }
             }
             loadUrl(url)
@@ -253,6 +281,7 @@ class MainActivity : Activity() {
     }
 
     private fun closeConsultation(imported: Boolean) {
+        autoExtractHandler.removeCallbacks(autoExtractRunnable)
         consultationWebView?.stopLoading()
         consultationWebView?.destroy()
         consultationWebView = null

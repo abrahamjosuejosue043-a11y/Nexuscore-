@@ -960,7 +960,7 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
     prompt = (
         "Extraia exclusivamente dados legíveis desta foto de cupom fiscal brasileiro. "
         "Não complete lacunas, não adivinhe e não crie produtos. Retorne somente JSON válido, sem markdown, "
-        'com {"valor_total_cupom": número ou null, "itens":[{"descricao":string,"codigo_ean":string ou null,'
+        'com {"chave_acesso": string ou null, "valor_total_cupom": número ou null, "itens":[{"descricao":string,"codigo_ean":string ou null,'
         '"quantidade":número,"unidade":string,"valor_unitario":número,"valor_total":número}]}. '
         "Use ponto decimal nos números. Inclua apenas linhas de produtos com descrição, quantidade e valores legíveis. "
         "Ignore subtotal, descontos, impostos, pagamento e troco como itens. Se não estiver legível, omita o item."
@@ -992,7 +992,7 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
             continue
         if not name or qty <= 0 or unit_price < 0 or line_total < 0:
             continue
-        if abs(round(qty * unit_price, 2) - line_total) > max(0.05, line_total * 0.02):
+        if abs(round(qty * unit_price, 2) - line_total) > 0.02:
             continue
         ean = str(row.get("codigo_ean") or "").strip()
         items.append({
@@ -1036,10 +1036,14 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
                 "difference_total": round((best["valor_unitario"] - shelf_price) * float(shelf.get("quantity") or 1), 2) if shelf_price is not None else None,
                 "price_status": price_status,
             })
+    status_message = "Itens extraídos da foto e total conferido." if success else "A foto gerou dados parciais ou o total não confere. Revise o cupom; a comparação automática foi bloqueada."
+    access_key = str(parsed.get("chave_acesso") or "").strip()
     saved_record = None
-    if success:
-        saved_record = await _save_verified_receipt_purchase(
-            user_id, total, items, sha256(payload.receipt_image.encode("utf-8")).hexdigest()
+    if re.fullmatch(r"\\d{44}", access_key):
+        photo_parse_status = "parsed" if success else ("partial" if items else "manual_review")
+        saved_record = await _save_private_receipt(
+            user_id, access_key, "photo-ocr", total, items, payload.shelf_items,
+            reconciliation, photo_parse_status, status_message,
         )
     return {
         "status": "parsed" if success else "needs_review",
@@ -1050,8 +1054,8 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
         "items_total": items_sum, "source": "receipt_photo_ocr",
         "shelf_items": payload.shelf_items, "reconciliation": reconciliation,
         "discrepancies": reconciliation, "saved": saved_record is not None,
-        "event_id": saved_record.get("event_id") if saved_record else None,
-        "status_message": "Itens extraídos da foto e total conferido." if success else "A foto gerou dados parciais ou o total não confere. Revise o cupom; a comparação automática foi bloqueada.",
+        "event_id": saved_record,
+        "status_message": status_message,
     }
 
 @app.get("/api/consumer/receipts")

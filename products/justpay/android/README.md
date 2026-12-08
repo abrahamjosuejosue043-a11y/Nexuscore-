@@ -24,3 +24,5 @@ This is an initial Android host implementation. A signed APK/AAB, device testing
 ## Automated APK build
 
 Pushing changes to this Android directory on `feature/justpay-android-nfce-webview` runs the GitHub Actions workflow `.github/workflows/justpay-android-apk.yml`. A successful run uploads `app-debug.apk` as the `JustPay-Android-debug` artifact for 30 days. This debug build is for installation/testing and is not a Play Store release or a production-signed package.
+
+Build configuration note: Java compilation and Kotlin compilation both target JVM 17 to keep Gradle task compatibility consistent.

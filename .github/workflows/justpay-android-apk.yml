@@ -36,6 +36,9 @@ jobs:
 
       - name: Build consumer interface for offline app shell
         working-directory: products/justpay/consumer
+        env:
+          VITE_SUPABASE_URL: https://arqkeckbndgtjuzsdbyd.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_l0npkov-5vBmGEwMx5DTag_mpbTg5yM
         run: |
           npm install --no-audit --no-fund --include=optional
           npm install --no-save --no-audit --no-fund rollup@4.40.0 @rollup/rollup-linux-x64-gnu@4.40.0

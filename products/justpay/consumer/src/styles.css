@@ -244,3 +244,5 @@ nav button.active{background:linear-gradient(180deg,#8b7cf622,transparent)}
 
 /* Explicit connection state for offline-first use. */
 .live.offline{color:#ffb36b}.live.offline i{background:#ff9d42;box-shadow:0 0 9px #ff9d42}
+
+.auth-feedback{margin:0;padding:11px 12px;border:1px solid #7c8cff66;border-radius:10px;background:#17213b;color:#dce5ff;font-size:12px;line-height:1.5}

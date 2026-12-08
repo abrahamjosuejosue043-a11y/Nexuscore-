@@ -1,0 +1,198 @@
+package com.justpay.ai
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.graphics.Color
+import android.os.Bundle
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import android.view.ViewGroup
+import android.view.Gravity
+import android.view.Window
+import android.view.WindowManager
+import org.json.JSONObject
+import java.net.URI
+
+class MainActivity : Activity() {
+    private lateinit var appWebView: WebView
+    private var consultationDialog: AlertDialog? = null
+    private var consultationWebView: WebView? = null
+    private var pendingQrUrl: String? = null
+
+    private val appOrigin = "https://justpay-ai-consumer-web.onrender.com"
+    private val allowedHost = "www.nfce.fazenda.sp.gov.br"
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(17, 24, 39)
+        window.navigationBarColor = Color.BLACK
+
+        appWebView = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val uri = request.url
+                    return uri.scheme != "https" || uri.host != URI(appOrigin).host
+                }
+            }
+            webChromeClient = WebChromeClient()
+            addJavascriptInterface(JustPayBridge(), "JustPayNative")
+            loadUrl(appOrigin)
+        }
+        setContentView(appWebView)
+    }
+
+    inner class JustPayBridge {
+        @JavascriptInterface
+        fun openNfce(url: String, qrPayload: String) {
+            runOnUiThread {
+                if (!isAllowedNfceUrl(url) || qrPayload.length !in 10..4096) {
+                    Toast.makeText(this@MainActivity, "Endereço de consulta fiscal inválido.", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                pendingQrUrl = qrPayload
+                showNfceConsultation(url)
+            }
+        }
+    }
+
+    private fun isAllowedNfceUrl(value: String): Boolean = try {
+        val uri = URI(value)
+        uri.scheme == "https" &&
+            uri.host == allowedHost &&
+            uri.rawUserInfo == null &&
+            (uri.port == -1 || uri.port == 443) &&
+            uri.path.startsWith("/NFCeConsultaPublica/")
+    } catch (_: Exception) { false }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun showNfceConsultation(url: String) {
+        val web = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val target = request.url
+                    return target.scheme != "https" || target.host != allowedHost
+                }
+            }
+            loadUrl(url)
+        }
+        consultationWebView = web
+
+        val title = TextView(this).apply {
+            text = "Consulta oficial SEFAZ-SP"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setPadding(20, 18, 20, 18)
+            setBackgroundColor(Color.rgb(17, 24, 39))
+        }
+        val extract = Button(this).apply {
+            text = "IMPORTAR ITENS EXIBIDOS NA SEFAZ"
+            setOnClickListener { extractRenderedReceipt() }
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(extract, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        consultationDialog = AlertDialog.Builder(this)
+            .setView(layout)
+            .setOnCancelListener { closeConsultation(false) }
+            .create()
+        consultationDialog?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        consultationDialog?.show()
+        consultationDialog?.window?.setLayout(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT
+        )
+    }
+
+    private fun extractRenderedReceipt() {
+        val web = consultationWebView ?: return
+        web.evaluateJavascript(
+            """(function(){
+                const body = document.body;
+                if (!body) return null;
+                return JSON.stringify({
+                    url: location.href,
+                    title: document.title || "",
+                    text: body.innerText || "",
+                    html: body.innerHTML || ""
+                });
+            })();"""
+        ) { encoded ->
+            try {
+                if (encoded == null || encoded == "null") {
+                    Toast.makeText(this, "A SEFAZ ainda não apresentou o conteúdo da consulta.", Toast.LENGTH_LONG).show()
+                    return@evaluateJavascript
+                }
+                val decoded = org.json.JSONTokener(encoded).nextValue() as? String
+                if (decoded.isNullOrBlank()) return@evaluateJavascript
+                val data = JSONObject(decoded)
+                val sourceUrl = data.optString("url")
+                if (!isAllowedNfceUrl(sourceUrl)) {
+                    Toast.makeText(this, "A página não corresponde ao portal oficial permitido.", Toast.LENGTH_LONG).show()
+                    return@evaluateJavascript
+                }
+                val body = JSONObject().apply {
+                    put("url", sourceUrl)
+                    put("title", data.optString("title"))
+                    put("text", data.optString("text").take(500000))
+                    put("html", data.optString("html").take(1500000))
+                }
+                val payload = JSONObject.quote(body.toString())
+                appWebView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('justpay:nfce-rendered',{detail:JSON.parse($payload)}));",
+                    null
+                )
+                closeConsultation(true)
+            } catch (_: Exception) {
+                Toast.makeText(this, "Não foi possível ler o conteúdo exibido. Tente novamente.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun closeConsultation(imported: Boolean) {
+        consultationWebView?.stopLoading()
+        consultationWebView?.destroy()
+        consultationWebView = null
+        consultationDialog?.dismiss()
+        consultationDialog = null
+        if (!imported) pendingQrUrl = null
+    }
+
+    override fun onBackPressed() {
+        if (consultationDialog?.isShowing == true) {
+            closeConsultation(false)
+        } else if (appWebView.canGoBack()) {
+            appWebView.goBack()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
+    override fun onDestroy() {
+        closeConsultation(false)
+        appWebView.destroy()
+        super.onDestroy()
+    }
+}

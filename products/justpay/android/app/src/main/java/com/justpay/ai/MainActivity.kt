@@ -1,3 +1,4 @@
+// Rebuild trigger: package the current consumer web bundle into the APK.
 package com.justpay.ai
 
 import android.annotation.SuppressLint

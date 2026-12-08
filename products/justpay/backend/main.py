@@ -810,6 +810,7 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
     # Fetch only official fiscal hosts. Never fetch arbitrary user-supplied URLs.
     parsed_url = urlparse(page_url)
     host = (parsed_url.hostname or "").lower()
+    fetch_failure = None
     if not html and parsed_url.scheme == "https" and is_official_fiscal_host(host):
         try:
             async with httpx.AsyncClient(timeout=12.0, follow_redirects=False, headers={"User-Agent":"JustPay-AI/1.0"}) as client:
@@ -817,8 +818,10 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
             if response.status_code < 400 and "text/html" in response.headers.get("content-type", ""):
                 html = response.text[:1500000]
                 page_text = re.sub(r"<[^>]+>", " ", html)
+        except httpx.TimeoutException:
+            fetch_failure = "timeout"
         except httpx.HTTPError:
-            pass
+            fetch_failure = "network_error"
 
     items = extract_items_from_html(html)
     total = _fiscal_total(page_text)
@@ -869,6 +872,8 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
         failure_reason = None
     elif items:
         failure_reason = "total_mismatch"
+    elif fetch_failure:
+        failure_reason = fetch_failure
     elif any(token in lower_page for token in ("captcha", "não sou um robô", "nao sou um robo", "access denied", "request blocked")):
         failure_reason = "captcha_or_block"
     else:

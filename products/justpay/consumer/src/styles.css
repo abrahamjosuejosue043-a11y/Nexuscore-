@@ -246,3 +246,15 @@ nav button.active{background:linear-gradient(180deg,#8b7cf622,transparent)}
 .live.offline{color:#ffb36b}.live.offline i{background:#ff9d42;box-shadow:0 0 9px #ff9d42}
 
 .auth-feedback{margin:0;padding:11px 12px;border:1px solid #7c8cff66;border-radius:10px;background:#17213b;color:#dce5ff;font-size:12px;line-height:1.5}
+
+
+/* Fiscal receipt controls: preserve the JustPay navy/blue visual language. */
+.receipt-file-picker{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;min-height:58px;padding:14px 16px;border:1px solid #4c83c9;border-radius:15px;background:linear-gradient(135deg,#1b2b50,#111c36);color:#e7efff;text-align:center;line-height:1.35;overflow:hidden}
+.receipt-file-picker svg{width:18px;height:18px;flex:0 0 auto;color:#7fc5ff}
+.receipt-file-picker input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:100px}
+.receipt-transfer-actions{display:grid;gap:9px;margin:14px 0;padding:12px;border:1px solid #426ca955;border-radius:15px;background:linear-gradient(145deg,#142343,#101a31)}
+.receipt-transfer-actions .primary{background:linear-gradient(110deg,#8dcaff,#4d9de8);color:#07182c;box-shadow:0 7px 22px #3289dc25}
+.receipt-transfer-actions .secondary{background:#1a2949;border-color:#4d6fa6;color:#e3edff}
+.receipt-screen .panel{border-color:#344c78;background:linear-gradient(145deg,#141f38,#10182d)}
+.receipt-screen .notice{border-color:#5577a844;background:#26395b55;color:#d1def4}
+.receipt-screen .proof-banner{border-color:#3b8e7055;background:#123b3655}

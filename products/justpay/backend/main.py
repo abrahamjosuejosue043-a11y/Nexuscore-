@@ -5,6 +5,10 @@ from typing import Literal
 import httpx
 import os
 import re
+import unicodedata
+from difflib import SequenceMatcher
+from html.parser import HTMLParser
+from urllib.parse import urlsplit, parse_qs
 
 from ai_gateway import assistant_reply, _verify_manager_owner
 
@@ -586,6 +590,245 @@ class ConsumerPurchaseRequest(BaseModel):
     # Coordinates are transient inputs used only while the app is open; never persisted.
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
+
+
+
+class ShelfReceiptItem(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+    price: float = Field(gt=0, le=100000000)
+    quantity: float = Field(default=1, gt=0, le=100000)
+    unit: str = Field(default="un", max_length=20)
+    captured_at: str | None = Field(default=None, max_length=40)
+
+
+class ConsumerReceiptImportRequest(BaseModel):
+    qr_payload: str = Field(min_length=10, max_length=4096)
+    shelf_items: list[ShelfReceiptItem] = Field(default_factory=list, max_length=100)
+
+
+class _NfceHTMLParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.rows = []
+        self.current_row = None
+        self.current_cell = None
+        self.all_text = []
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if tag == "tr":
+            self.current_row = []
+        elif tag in ("td", "th") and self.current_row is not None:
+            self.current_cell = []
+
+    def handle_data(self, data):
+        value = data.strip()
+        if not value:
+            return
+        self.all_text.append(value)
+        if self.current_cell is not None:
+            self.current_cell.append(value)
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if tag in ("td", "th") and self.current_cell is not None:
+            self.current_row.append(" ".join(self.current_cell).strip())
+            self.current_cell = None
+        elif tag == "tr" and self.current_row is not None:
+            if self.current_row:
+                self.rows.append(self.current_row)
+            self.current_row = None
+            self.current_cell = None
+
+
+def _nfce_host_and_key(qr_payload: str):
+    try:
+        parsed = urlsplit(qr_payload.strip())
+        host = (parsed.hostname or "").lower().rstrip(".")
+        if parsed.scheme.lower() != "https" or not host.endswith(".gov.br") or parsed.username or parsed.password:
+            raise ValueError
+        if parsed.port not in (None, 443) or not any(token in host for token in ("nfce", "fazenda", "sefaz", "svrs", "nfe", "dfe")):
+            raise ValueError
+        query = parse_qs(parsed.query)
+        candidates = []
+        for key in ("p", "chNFe", "chave", "chaveAcesso"):
+            candidates.extend(query.get(key, []))
+        candidates.append(parsed.path)
+        access_key = ""
+        for candidate in candidates:
+            match = re.search(r"(?<!\\d)(\\d{44})(?!\\d)", str(candidate))
+            if match:
+                access_key = match.group(1)
+                break
+        if not access_key:
+            raise ValueError
+        return parsed, host, access_key
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=422, detail="QR Code inválido: não foi possível validar o endereço oficial e a chave de acesso da NFC-e.")
+
+
+def _nfce_decimal(value: str):
+    raw = re.sub(r"[^0-9,.-]", "", str(value or "")).strip()
+    if not raw:
+        return None
+    if "," in raw:
+        raw = raw.replace(".", "").replace(",", ".")
+    try:
+        number = float(raw)
+        return number if number >= 0 and number < 100000000 else None
+    except ValueError:
+        return None
+
+
+def _nfce_parse_items(html: str):
+    parser = _NfceHTMLParser()
+    parser.feed(html[:2_000_000])
+    items = []
+    for rows in [parser.rows]:
+        for row in rows:
+            normalized = [unicodedata.normalize("NFKD", cell).encode("ascii", "ignore").decode().lower() for cell in row]
+            description_index = next((i for i, cell in enumerate(normalized) if any(w in cell for w in ("descricao", "produto", "mercadoria"))), None)
+            if description_index is None:
+                continue
+            header = normalized
+            quantity_index = next((i for i, cell in enumerate(header) if any(w in cell for w in ("qtd", "quantidade"))), None)
+            unit_index = next((i for i, cell in enumerate(header) if cell.strip() in ("un", "und", "unidade")), None)
+            unit_price_index = next((i for i, cell in enumerate(header) if "valor unit" in cell or "preco unit" in cell), None)
+            total_index = next((i for i, cell in enumerate(header) if "valor total" in cell or cell.strip() == "total"), None)
+            if quantity_index is None or (unit_price_index is None and total_index is None):
+                continue
+            header_index = rows.index(row)
+            for data_row in rows[header_index + 1:]:
+                if len(data_row) <= description_index:
+                    continue
+                name = re.sub(r"\\s+", " ", data_row[description_index]).strip()
+                if len(name) < 2 or name.lower() in ("descricao", "produto", "mercadoria"):
+                    continue
+                quantity = _nfce_decimal(data_row[quantity_index]) if quantity_index < len(data_row) else None
+                unit_price = _nfce_decimal(data_row[unit_price_index]) if unit_price is not None and unit_price_index < len(data_row) else None
+                line_total = _nfce_decimal(data_row[total_index]) if total_index is not None and total_index < len(data_row) else None
+                if unit_price is None and line_total is not None and quantity and quantity > 0:
+                    unit_price = line_total / quantity
+                if line_total is None and unit_price is not None and quantity:
+                    line_total = unit_price * quantity
+                if not quantity or not unit_price or unit_price <= 0:
+                    continue
+                unit = data_row[unit_index][:20] if unit_index is not None and unit_index < len(data_row) else "un"
+                items.append({"name": name[:160], "quantity": quantity, "unit": unit or "un",
+                              "unit_price": round(unit_price, 2), "line_total": round(line_total or unit_price * quantity, 2)})
+            if items:
+                break
+        if items:
+            break
+    return items, " ".join(parser.all_text)
+
+
+def _nfce_similarity(left: str, right: str) -> float:
+    def tokens(value):
+        normalized = unicodedata.normalize("NFKD", value.lower()).encode("ascii", "ignore").decode()
+        return set(re.findall(r"[a-z0-9]{2,}", normalized))
+    a, b = tokens(left), tokens(right)
+    if not a or not b:
+        return 0.0
+    overlap = len(a & b) / max(1, len(a | b))
+    return max(SequenceMatcher(None, " ".join(sorted(a)), " ".join(sorted(b))).ratio(), overlap)
+
+
+def _nfce_reconcile(receipt_items, shelf_items):
+    results = []
+    for receipt_item in receipt_items:
+        candidates = [(float(_nfce_similarity(receipt_item["name"], shelf["name"])), shelf) for shelf in shelf_items]
+        score, shelf = max(candidates, key=lambda x: x[0], default=(0.0, None))
+        if shelf is None or score < 0.62:
+            results.append({**receipt_item, "match_status": "unmatched", "match_score": round(score, 3)})
+            continue
+        shelf_price = float(shelf["price"])
+        fiscal_price = float(receipt_item["unit_price"])
+        difference = round((fiscal_price - shelf_price) * float(receipt_item["quantity"]), 2)
+        results.append({**receipt_item, "match_status": "matched", "match_score": round(score, 3),
+                        "shelf_name": shelf["name"], "shelf_unit_price": round(shelf_price, 2),
+                        "difference_total": difference,
+                        "price_status": "overcharged" if difference > 0.01 else "undercharged" if difference < -0.01 else "equal",
+                        "shelf_captured_at": shelf.get("captured_at")})
+    return results
+
+
+async def _nfce_fetch_page(initial_url):
+    current = initial_url
+    async with httpx.AsyncClient(timeout=httpx.Timeout(15.0), follow_redirects=False,
+                                 headers={"User-Agent": "JustPayAI/1.0 (NFC-e consumer receipt lookup)",
+                                          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}) as client:
+        for _ in range(4):
+            response = await client.get(str(current))
+            if response.status_code in (301, 302, 303, 307, 308):
+                location = response.headers.get("location")
+                if not location:
+                    return None, "O portal fiscal redirecionou sem informar o destino."
+                from urllib.parse import urljoin
+                next_url = urljoin(str(current), location)
+                parsed, host, _ = _nfce_host_and_key(next_url)
+                current = parsed.geturl()
+                continue
+            if response.status_code != 200:
+                return None, f"O portal oficial respondeu HTTP {response.status_code}; a consulta não pôde ser importada."
+            if len(response.content) > 2_000_000:
+                return None, "A resposta do portal excedeu o limite seguro de leitura."
+            return response.text, None
+    return None, "O portal fiscal excedeu o limite de redirecionamentos."
+
+
+@app.post("/api/consumer/receipts/import")
+async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authorization: str | None = Header(default=None)):
+    user_id = await _verify_supabase_user(authorization)
+    parsed_url, host, access_key = _nfce_host_and_key(payload.qr_payload)
+    try:
+        html, fetch_error = await _nfce_fetch_page(parsed_url.geturl())
+    except httpx.HTTPError:
+        html, fetch_error = None, "Não foi possível conectar ao portal fiscal agora."
+    items, page_text = _nfce_parse_items(html) if html else ([], "")
+    reconciliation = _nfce_reconcile(items, [item.model_dump() for item in payload.shelf_items])
+    total_match = re.search(r"(?:valor\\s+total(?:\\s+da\\s+nota)?|total\\s+a\\s+pagar)[^0-9]{0,40}(?:R\\$\\s*)?([0-9.]+,[0-9]{2})", page_text, re.I)
+    total_amount = _nfce_decimal(total_match.group(1)) if total_match else (round(sum(x["line_total"] for x in items), 2) if items else None)
+    date_match = re.search(r"([0-3]?[0-9]/[01]?[0-9]/20[0-9]{2}(?:\\s+[0-2]?[0-9]:[0-5][0-9](?::[0-5][0-9])?)?)", page_text)
+    issued_at = None
+    if date_match:
+        for fmt in ("%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%d/%m/%Y"):
+            try:
+                issued_at = datetime.strptime(date_match.group(1), fmt).replace(tzinfo=timezone.utc).isoformat()
+                break
+            except ValueError:
+                continue
+    parse_status = "parsed" if items else "unavailable" if fetch_error else "manual_review"
+    status_message = fetch_error or (None if items else "O portal abriu, mas não apresentou uma tabela de itens que o importador consiga validar com segurança.")
+    body = {
+        "user_id": user_id, "access_key": access_key, "qr_host": host,
+        "issued_at": issued_at, "total_amount": total_amount,
+        "items": items, "shelf_items": [item.model_dump() for item in payload.shelf_items],
+        "reconciliation": reconciliation, "parse_status": parse_status,
+        "status_message": status_message, "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    existing = await _admin_request("GET", "/rest/v1/justpay_consumer_receipts",
+        params={"select": "id", "user_id": f"eq.{user_id}", "access_key": f"eq.{access_key}", "limit": "1"})
+    if existing:
+        saved = await _admin_request("PATCH", "/rest/v1/justpay_consumer_receipts",
+            params={"user_id": f"eq.{user_id}", "access_key": f"eq.{access_key}"}, body=body)
+    else:
+        saved = await _admin_request("POST", "/rest/v1/justpay_consumer_receipts", body=body)
+    receipt_id = saved[0]["id"] if isinstance(saved, list) and saved else (existing[0]["id"] if existing else None)
+    return {"status": parse_status, "saved": True, "receipt_id": receipt_id,
+            "access_key": access_key, "issuer_host": host, "issued_at": issued_at,
+            "total_amount": total_amount, "items": items, "items_count": len(items),
+            "reconciliation": reconciliation, "status_message": status_message,
+            "history_scope": "private_to_account", "analytics_shared": False}
+
+
+@app.get("/api/consumer/receipts")
+async def consumer_list_receipts(authorization: str | None = Header(default=None), limit: int = 20):
+    user_id = await _verify_supabase_user(authorization)
+    rows = await _admin_request("GET", "/rest/v1/justpay_consumer_receipts",
+        params={"select": "id,access_key,qr_host,issued_at,total_amount,items,reconciliation,parse_status,status_message,created_at",
+                "user_id": f"eq.{user_id}", "order": "created_at.desc", "limit": str(min(50, max(1, limit)))})
+    return {"receipts": rows if isinstance(rows, list) else [], "count": len(rows) if isinstance(rows, list) else 0}
 
 
 async def _consumer_consent(user_id: str):

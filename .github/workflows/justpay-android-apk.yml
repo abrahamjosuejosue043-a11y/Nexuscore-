@@ -38,8 +38,7 @@ jobs:
         working-directory: products/justpay/consumer
         run: |
           npm install --no-audit --no-fund --include=optional
-          ROLLUP_VERSION=$(node -p "require('./node_modules/rollup/package.json').version")
-          npm install --no-save --no-audit --no-fund "@rollup/rollup-linux-x64-gnu@$ROLLUP_VERSION"
+          npm install --no-save --no-audit --no-fund rollup@4.40.0 @rollup/rollup-linux-x64-gnu@4.40.0
           npm run build
           test -s dist/index.html
           mkdir -p ../android/app/src/main/assets/www

@@ -72,3 +72,16 @@ nav button.active{color:#a99aff}
 .test-ai{align-self:center;white-space:nowrap;border:1px solid #8b7cf677;border-radius:10px;padding:9px 10px;background:#292052;color:#d9d0ff;font-size:8px;font-weight:800;letter-spacing:.6px}
 .test-ai:disabled{opacity:.6}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
+/* Account, permissions and Innova XR release notes */
+.profile-id{display:grid;gap:7px;padding:14px;border:1px solid #8b7cf655;border-radius:13px;background:linear-gradient(125deg,#211a43,#122b40)}
+.profile-id small{font-size:8px;letter-spacing:1.2px;color:#a8a0ff}
+.profile-id b{font:700 11px/1.5 ui-monospace,monospace;overflow-wrap:anywhere;color:#e4e9ff}
+.profile-id .text-link{justify-self:start}
+.permission-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #8b7cf622;border-bottom:1px solid #8b7cf622}
+.permission-row>div{display:grid;gap:5px}
+.permission-row b{font-size:10px;color:#e5eaff}
+.permission-row small{font-size:9px;line-height:1.5;color:#9ba8ca}
+.permission-row button{flex-shrink:0;white-space:nowrap;font-size:8px;padding:10px}
+.proof-row strong{font-size:8px;letter-spacing:.6px;color:#83e6ff;white-space:nowrap}
+@media(max-width:420px){nav{padding-left:4px;padding-right:4px}nav small{font-size:7px}nav svg{width:17px;height:17px}.profile-id b{font-size:9px}}

@@ -10,6 +10,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
 import android.webkit.PermissionRequest
 import android.webkit.GeolocationPermissions
 import android.content.pm.PackageManager
@@ -36,7 +37,8 @@ class MainActivity : Activity() {
     private val mediaPermissionRequest = 4101
     private val geoPermissionRequest = 4102
 
-    private val appOrigin = "https://justpay-ai-consumer-web.onrender.com"
+    private val appOrigin = "https://appassets.androidplatform.net"
+    private lateinit var assetLoader: WebViewAssetLoader
     private val allowedHost = "www.nfce.fazenda.sp.gov.br"
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -44,6 +46,9 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(17, 24, 39)
         window.navigationBarColor = Color.BLACK
+        assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
 
         appWebView = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -52,9 +57,13 @@ class MainActivity : Activity() {
             settings.allowContentAccess = false
             settings.javaScriptCanOpenWindowsAutomatically = false
             webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
+                    assetLoader.shouldInterceptRequest(request.url)
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val uri = request.url
-                    return uri.scheme != "https" || uri.host != URI(appOrigin).host
+                    return uri.scheme != "https" || uri.host != URI(appOrigin).host ||
+                        !uri.path.startsWith("/assets/www/")
                 }
             }
             webChromeClient = object : WebChromeClient() {
@@ -98,7 +107,7 @@ class MainActivity : Activity() {
                 }
             }
             addJavascriptInterface(JustPayBridge(), "JustPayNative")
-            loadUrl(appOrigin)
+            loadUrl("$appOrigin/assets/www/index.html")
         }
         setContentView(appWebView)
     }

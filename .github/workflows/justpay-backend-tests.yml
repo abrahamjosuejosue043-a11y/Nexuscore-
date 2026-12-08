@@ -3,7 +3,7 @@ name: JustPay backend validation
 on:
   push:
     branches:
-      - feature/justpay-foundation
+      - feature/justpay-foundation\n      - feature/justpay-ai-consumer-web
     paths:
       - "products/justpay/backend/**"
       - ".github/workflows/justpay-backend-tests.yml"

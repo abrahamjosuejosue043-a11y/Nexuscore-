@@ -867,6 +867,7 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
 
 class ConsumerReceiptOcrRequest(BaseModel):
     receipt_image: str = Field(min_length=100, max_length=8500000)
+    shelf_items: list[dict] = Field(default_factory=list, max_length=100)
 
 @app.post("/api/consumer/receipts/ocr")
 async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization: str | None = Header(default=None)):
@@ -920,12 +921,42 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
         total = None
     items_sum = round(sum(item["valor_total"] for item in items), 2)
     success = bool(items) and total is not None and abs(items_sum - total) <= 0.05
+    reconciliation = []
+    if success:
+        unmatched = list(items)
+        for shelf in payload.shelf_items:
+            shelf_name = str(shelf.get("name") or "").strip()
+            if not shelf_name:
+                continue
+            best, score = None, 0.0
+            for receipt_item in unmatched:
+                candidate = SequenceMatcher(None, shelf_name.casefold(), receipt_item["descricao"].casefold()).ratio()
+                if candidate > score:
+                    best, score = receipt_item, candidate
+            if best is None or score < 0.72:
+                reconciliation.append({"name": shelf_name, "match_status": "needs_review", "price_status": "needs_review"})
+                continue
+            unmatched.remove(best)
+            try:
+                shelf_price = float(shelf.get("price"))
+            except (TypeError, ValueError):
+                shelf_price = None
+            price_status = "needs_review"
+            if shelf_price is not None:
+                price_status = "overcharged" if best["valor_unitario"] > shelf_price + 0.02 else ("undercharged" if best["valor_unitario"] < shelf_price - 0.02 else "ok")
+            reconciliation.append({
+                "name": best["descricao"], "shelf_name": shelf_name,
+                "match_status": "matched", "match_confidence": round(score, 3),
+                "shelf_unit_price": shelf_price, "unit_price": best["valor_unitario"],
+                "difference_total": round((best["valor_unitario"] - shelf_price) * float(shelf.get("quantity") or 1), 2) if shelf_price is not None else None,
+                "price_status": price_status,
+            })
     return {
         "status": "parsed" if success else "needs_review",
         "status_extracao": "SUCESSO" if success else "REVISAO",
         "items": items, "items_count": len(items),
         "total_amount": total, "valor_total_cupom": total,
-        "items_total": items_sum, "source": "receipt_photo_ocr",
+        "items_total": items_sum, "source": "receipt_photo_ocr",\n        "shelf_items": payload.shelf_items, "reconciliation": reconciliation,\n        "discrepancies": reconciliation, "saved": False,
         "status_message": "Itens extraídos da foto e total conferido." if success else "A foto gerou dados parciais ou o total não confere. Revise o cupom; a comparação automática foi bloqueada.",
     }
 

@@ -127,7 +127,7 @@ async def _call_groq(message: str, images: list[tuple[str, str]], max_output_tok
     if not key:
         raise RuntimeError("Groq indisponível")
     text_model = _secret("GROQ_MODEL") or "openai/gpt-oss-120b"
-    vision_model = _secret("GROQ_VISION_MODEL") or text_model
+    vision_model = _secret("GROQ_VISION_MODEL") or "qwen/qwen3.8-27b"
     model = vision_model if images else text_model
     content: object = message
     if images:
@@ -181,7 +181,9 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
         "Use valores em BRL quando aplicável. Você pode ajudar a planejar refeições, sugerir receitas, adaptar porções, organizar tarefas, comparar opções e montar listas de compras. Ao sugerir receitas, ofereça opções claras e considere ingredientes comuns, tempo e custo. Nunca afirme que adicionou itens a uma lista sem confirmação do aplicativo."
     )
     task_instruction = ""
-    if task == "consumer_recipe_options":
+    if task == "consumer_label_scan":
+        task_instruction = '\\nVocê está analisando uma imagem de etiqueta de varejo. Extraia somente dados visualmente legíveis; não adivinhe. Retorne SOMENTE JSON válido no formato: {"found":true,"name":"nome do produto","price":5.49,"unit":"un","confidence":0.95}. Se não conseguir ler claramente nome e preço, retorne {"found":false,"name":"","price":null,"unit":"","confidence":0.0}. O preço deve ser número decimal em reais, sem símbolo.'
+    elif task == "consumer_recipe_options":
         task_instruction = '\nRetorne SOMENTE JSON válido, sem markdown: {"answer":"introdução breve e natural","options":[{"id":"op1","name":"nome da receita","description":"descrição curta","time_minutes":30,"servings":2}]}. Ofereça 3 opções variadas e realistas, sem listar ingredientes ainda.'
     elif task == "consumer_shopping_list":
         task_instruction = '\nRetorne SOMENTE JSON válido, sem markdown: {"answer":"explicação curta e natural","items":[{"name":"produto","quantity":"quantidade"}]}. Monte uma lista de compras prática com base no pedido e não invente marcas ou preços. Se faltar contexto, faça uma suposição simples e informe.'
@@ -199,9 +201,32 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
     last_error: Optional[Exception] = None
     for name, call in configured:
         try:
-            answer, model = await call(prompt, image_data)
+            if task == "consumer_label_scan" and name != "groq":\n                continue\n            answer, model = await call(prompt, image_data)
             action = None
-            if task in ("consumer_recipe_options", "consumer_recipe_ingredients", "consumer_shopping_list"):
+            if task == "consumer_label_scan":
+                try:
+                    structured = json.loads(answer)
+                    found = structured.get("found") is True
+                    price = structured.get("price")
+                    try:
+                        price = float(price) if price is not None else None
+                    except (TypeError, ValueError):
+                        price = None
+                    name = str(structured.get("name") or "").strip()[:120]
+                    valid = found and bool(name) and price is not None and 0 < price <= 100000
+                    action = {
+                        "type": "product_label" if valid else "label_not_found",
+                        "found": bool(valid),
+                        "name": name if valid else "",
+                        "price": round(price, 2) if valid else None,
+                        "unit": str(structured.get("unit") or "un")[:20] if valid else "",
+                        "confidence": max(0.0, min(1.0, float(structured.get("confidence") or 0))) if valid else 0.0,
+                    }
+                    answer = "Etiqueta identificada." if valid else "Não consegui confirmar com segurança o nome e o preço. Ajuste o enquadramento e tente novamente."
+                except (ValueError, TypeError, AttributeError):
+                    action = {"type": "label_not_found", "found": False, "name": "", "price": None, "unit": "", "confidence": 0.0}
+                    answer = "Não consegui interpretar os dados da etiqueta. Tente novamente com a câmera mais próxima e estável."
+            elif task in ("consumer_recipe_options", "consumer_recipe_ingredients", "consumer_shopping_list"):
                 try:
                     structured = json.loads(answer)
                     answer = str(structured.get("answer") or "").strip()

@@ -781,6 +781,27 @@ class ConsumerReceiptImportRequest(BaseModel):
     official_page_url: str | None = Field(default=None, max_length=4000)
     shelf_items: list[dict] = Field(default_factory=list, max_length=100)
 
+def _safe_shelf_snapshot(rows: list[dict]) -> list[dict]:
+    safe = []
+    for row in rows[:100]:
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("name") or "").strip()[:160]
+        if not name:
+            continue
+        try:
+            price = round(float(row.get("price")), 2) if row.get("price") is not None else None
+            quantity = float(row.get("quantity") or 1)
+        except (TypeError, ValueError):
+            price, quantity = None, 1
+        safe.append({
+            "name": name, "price": price, "quantity": quantity,
+            "unit": str(row.get("unit") or "un")[:20],
+            "captured_at": str(row.get("captured_at") or "")[:40] or None,
+        })
+    return safe
+
+
 def _fiscal_total(text: str | None):
     if not text:
         return None
@@ -893,7 +914,7 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
         )
     except HTTPException:
         pass
-    shelf_items = payload.shelf_items
+    shelf_items = _safe_shelf_snapshot(payload.shelf_items)
     reconciliation, discrepancies = [], []
     if items:
         unmatched = list(items)
@@ -1008,10 +1029,11 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
         total = None
     items_sum = round(sum(item["valor_total"] for item in items), 2)
     success = bool(items) and total is not None and abs(items_sum - total) <= 0.02
+    shelf_items = _safe_shelf_snapshot(payload.shelf_items)
     reconciliation = []
     if success:
         unmatched = list(items)
-        for shelf in payload.shelf_items:
+        for shelf in shelf_items:
             shelf_name = str(shelf.get("name") or "").strip()
             if not shelf_name:
                 continue
@@ -1044,7 +1066,7 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
     if re.fullmatch(r"\d{44}", access_key):
         photo_parse_status = "parsed" if success else ("partial" if items else "manual_review")
         saved_record = await _save_private_receipt(
-            user_id, access_key, "photo-ocr", total, items, payload.shelf_items,
+            user_id, access_key, "photo-ocr", total, items, shelf_items,
             reconciliation, photo_parse_status, status_message,
         )
     return {
@@ -1054,7 +1076,7 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
         "itens": items, "items_count": len(items),
         "total_amount": total, "valor_total_cupom": total,
         "items_total": items_sum, "source": "receipt_photo_ocr",
-        "shelf_items": payload.shelf_items, "reconciliation": reconciliation,
+        "shelf_items": shelf_items, "reconciliation": reconciliation,
         "discrepancies": reconciliation, "saved": saved_record is not None,
         "event_id": saved_record,
         "status_message": status_message,

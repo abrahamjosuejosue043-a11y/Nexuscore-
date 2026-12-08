@@ -557,6 +557,15 @@ class ConsumerConsentRequest(BaseModel):
     location_while_using: bool = False
 
 
+class ConsumerProfileUpdate(BaseModel):
+    display_name: str | None = Field(default=None, max_length=100)
+    email: str | None = Field(default=None, max_length=254)
+    alert_limit: float | None = Field(default=None, ge=0.01, le=1000000)
+    shopping_list: list[dict] | None = Field(default=None, max_length=200)
+    cart: list[dict] | None = Field(default=None, max_length=200)
+    latest_proof: dict | None = None
+
+
 class PurchaseItemInput(BaseModel):
     product_id: str | None = Field(default=None, max_length=36)
     product_name: str = Field(min_length=1, max_length=160)
@@ -627,6 +636,44 @@ async def consumer_set_consent(payload: ConsumerConsentRequest, authorization: s
     else:
         rows = await _admin_request("POST", "/rest/v1/justpay_user_consents", body=body)
     return {"status": "saved", "consent": rows[0] if isinstance(rows, list) and rows else body}
+
+
+@app.get("/api/consumer/profile")
+async def consumer_get_profile(authorization: str | None = Header(default=None)):
+    user_id = await _verify_supabase_user(authorization)
+    rows = await _admin_request(
+        "GET", "/rest/v1/justpay_consumer_profiles",
+        params={"select": "user_id,display_name,email,alert_limit,shopping_list,cart,latest_proof,created_at,updated_at",
+                "user_id": f"eq.{user_id}", "limit": "1"},
+    )
+    return {"profile": rows[0] if isinstance(rows, list) and rows else None}
+
+
+@app.patch("/api/consumer/profile")
+async def consumer_update_profile(payload: ConsumerProfileUpdate, authorization: str | None = Header(default=None)):
+    user_id = await _verify_supabase_user(authorization)
+    updates = payload.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(status_code=422, detail="Nenhuma alteração de perfil foi informada.")
+    updates["updated_at"] = datetime.now(timezone.utc).isoformat()
+    existing = await _admin_request(
+        "GET", "/rest/v1/justpay_consumer_profiles",
+        params={"select": "user_id", "user_id": f"eq.{user_id}", "limit": "1"},
+    )
+    if existing:
+        rows = await _admin_request(
+            "PATCH", "/rest/v1/justpay_consumer_profiles",
+            params={"user_id": f"eq.{user_id}"},
+            body=updates,
+        )
+    else:
+        rows = await _admin_request(
+            "POST", "/rest/v1/justpay_consumer_profiles",
+            body={"user_id": user_id, **updates},
+        )
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=502, detail="O perfil não foi confirmado no banco de dados.")
+    return {"status": "saved", "profile": rows[0]}
 
 
 @app.get("/api/consumer/stores")

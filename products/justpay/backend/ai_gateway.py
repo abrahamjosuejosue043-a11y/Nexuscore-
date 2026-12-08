@@ -183,6 +183,8 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
     task_instruction = ""
     if task == "consumer_recipe_options":
         task_instruction = '\nRetorne SOMENTE JSON válido, sem markdown: {"answer":"introdução breve e natural","options":[{"id":"op1","name":"nome da receita","description":"descrição curta","time_minutes":30,"servings":2}]}. Ofereça 3 opções variadas e realistas, sem listar ingredientes ainda.'
+    elif task == "consumer_shopping_list":
+        task_instruction = '\nRetorne SOMENTE JSON válido, sem markdown: {"answer":"explicação curta e natural","items":[{"name":"produto","quantity":"quantidade"}]}. Monte uma lista de compras prática com base no pedido e não invente marcas ou preços. Se faltar contexto, faça uma suposição simples e informe.'
     elif task == "consumer_recipe_ingredients":
         task_instruction = '\nRetorne SOMENTE JSON válido, sem markdown: {"answer":"orientação breve","ingredients":[{"name":"ingrediente","quantity":"quantidade","optional":false}],"steps":["passo 1","passo 2"]}. Liste ingredientes com quantidades para 2 porções por padrão e nomes adequados para lista de compras.'
     prompt = f"{system_prompt}{task_instruction}\n\nTarefa: {task}\nSolicitação do usuário: {message}"
@@ -199,11 +201,15 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
         try:
             answer, model = await call(prompt, image_data)
             action = None
-            if task in ("consumer_recipe_options", "consumer_recipe_ingredients"):
+            if task in ("consumer_recipe_options", "consumer_recipe_ingredients", "consumer_shopping_list"):
                 try:
                     structured = json.loads(answer)
                     answer = str(structured.get("answer") or "").strip()
-                    if task == "consumer_recipe_options":
+                    if task == "consumer_shopping_list":
+                        items = structured.get("items")
+                        if isinstance(items, list):
+                            action = {"type": "shopping_list_suggestion", "items": [{"name": str(item.get("name", ""))[:120], "quantity": str(item.get("quantity", ""))[:80]} for item in items[:50] if isinstance(item, dict) and item.get("name")]}
+                    elif task == "consumer_recipe_options":
                         options = structured.get("options")
                         if isinstance(options, list):
                             action = {"type": "recipe_options", "options": [{k: item[k] for k in ("id", "name", "description", "time_minutes", "servings") if k in item} for item in options[:4] if isinstance(item, dict) and item.get("name")]}

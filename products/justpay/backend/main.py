@@ -792,6 +792,28 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
     total = _fiscal_total(page_text)
     status = "parsed" if items else "pending"
     status_extracao = "SUCESSO" if items else "PENDENTE"
+    lower_page = (page_text + " " + html[:120000]).lower()
+    if items:
+        failure_reason = None
+    elif any(token in lower_page for token in ("captcha", "não sou um robô", "nao sou um robo", "access denied", "request blocked")):
+        failure_reason = "captcha_or_block"
+    else:
+        failure_reason = "layout_unknown"
+    # Telemetry is best-effort and stores no user ID, URL, key, or receipt content.
+    try:
+        await _admin_request(
+            "POST", "/rest/v1/justpay_fiscal_extraction_events",
+            body={
+                "uf": identity.get("uf"),
+                "fiscal_model": identity.get("model"),
+                "document_type": identity.get("document_type"),
+                "extraction_status": status_extracao,
+                "failure_reason": failure_reason,
+                "items_count": len(items),
+            },
+        )
+    except HTTPException:
+        pass
     shelf_items = payload.shelf_items
     reconciliation, discrepancies = [], []
     if items:

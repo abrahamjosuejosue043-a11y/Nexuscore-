@@ -1,16 +1,13 @@
 name: justpay_manager
-description: Aplicativo administrativo JustPay Manager.
+description: Aplicativo Android oficial do JustPay Manager baseado no portal web.
 publish_to: "none"
-version: 0.1.0+1
+version: 0.2.0+2
 environment:
   sdk: ">=3.4.0 <4.0.0"
 dependencies:
   flutter:
     sdk: flutter
-  supabase_flutter: ^2.9.1
-  http: ^1.2.2
-  pdf: ^3.11.3
-  printing: ^5.13.4
+  webview_flutter: ^4.10.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

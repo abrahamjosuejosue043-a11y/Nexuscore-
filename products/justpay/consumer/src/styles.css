@@ -241,3 +241,6 @@ nav button.active{background:linear-gradient(180deg,#8b7cf622,transparent)}
  nav button svg{width:20px;height:20px}
  main{padding-left:14px;padding-right:14px}
 }
+
+/* Explicit connection state for offline-first use. */
+.live.offline{color:#ffb36b}.live.offline i{background:#ff9d42;box-shadow:0 0 9px #ff9d42}

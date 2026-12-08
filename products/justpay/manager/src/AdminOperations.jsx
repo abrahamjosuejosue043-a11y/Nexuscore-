@@ -146,6 +146,34 @@ export default function AdminOperations({ role }) {
     if (tab === "catalog") loadCatalog();
   }, [tab, role, loadOverview, loadMembers, loadQueue, loadFinance, loadAudit, loadPartners, loadCatalog]);
 
+  // Keep the active Manager panel current without requiring a manual refresh.
+  // Pause background polling while the tab is hidden and refresh on return.
+  const refreshActiveTab = useCallback(() => {
+    if (role !== "owner" || document.visibilityState === "hidden") return;
+    if (tab === "overview") loadOverview();
+    else if (tab === "team") loadMembers();
+    else if (tab === "review") loadQueue();
+    else if (tab === "finance") loadFinance();
+    else if (tab === "audit") loadAudit();
+    else if (tab === "partners") loadPartners();
+    else if (tab === "catalog") loadCatalog();
+  }, [tab, role, loadOverview, loadMembers, loadQueue, loadFinance, loadAudit, loadPartners, loadCatalog]);
+
+  useEffect(() => {
+    if (role !== "owner") return undefined;
+    const interval = window.setInterval(refreshActiveTab, 60 * 1000);
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") refreshActiveTab();
+    };
+    window.addEventListener("focus", refreshActiveTab);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshActiveTab);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [role, refreshActiveTab]);
+
   async function generateReport() {
     setBusyId("report"); setError(""); setNotice("");
     try {

@@ -683,7 +683,7 @@ def _nfce_decimal(value: str):
 
 def _nfce_parse_items(html: str):
     content = html[:2_000_000]
-    if content.lstrip().startswith("<?xml") or re.search(r"<(?:nfeProc|NFe|infNFe)(?:\\s|>)", content[:500], re.I):
+    if content.lstrip().startswith("<?xml") or re.search(r"<(?:nfeProc|NFe|infNFe)(?:\s|>)", content[:500], re.I):
         try:
             root = ET.fromstring(content)
             def local_name(node):
@@ -730,7 +730,7 @@ def _nfce_parse_items(html: str):
         for data_row in rows[header_index + 1:]:
             if len(data_row) <= description_index:
                 continue
-            name = re.sub(r"\\s+", " ", data_row[description_index]).strip()
+            name = re.sub(r"\s+", " ", data_row[description_index]).strip()
             if len(name) < 2 or name.lower() in ("descricao", "produto", "mercadoria"):
                 continue
             quantity = _nfce_decimal(data_row[quantity_index]) if quantity_index < len(data_row) else None

@@ -839,7 +839,7 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
                     unit = str(row.get("unidade") or "un").strip()[:20]
                 except (AttributeError, TypeError, ValueError):
                     continue
-                if name and qty > 0 and unit_price >= 0 and line_total >= 0 and abs(round(qty * unit_price, 2) - line_total) <= max(0.05, line_total * 0.02):
+                if name and qty > 0 and unit_price >= 0 and line_total >= 0 and abs(round(qty * unit_price, 2) - line_total) <= 0.02:
                     ean = str(row.get("codigo_ean") or "").strip()
                     items.append({
                         "descricao": name,
@@ -853,7 +853,7 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
             # An unavailable or malformed model response must not create an item.
             pass
     extracted_sum = round(sum(item["valor_total"] for item in items), 2)
-    total_matches = total is not None and abs(extracted_sum - total) <= 0.05
+    total_matches = total is not None and abs(extracted_sum - total) <= 0.02
     success = bool(items) and total_matches
     status = "parsed" if success else ("needs_review" if items else "pending")
     status_extracao = "SUCESSO" if success else ("REVISAO" if items else "PENDENTE")
@@ -994,7 +994,7 @@ async def consumer_receipt_ocr(payload: ConsumerReceiptOcrRequest, authorization
     except (TypeError, ValueError):
         total = None
     items_sum = round(sum(item["valor_total"] for item in items), 2)
-    success = bool(items) and total is not None and abs(items_sum - total) <= 0.05
+    success = bool(items) and total is not None and abs(items_sum - total) <= 0.02
     reconciliation = []
     if success:
         unmatched = list(items)

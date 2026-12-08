@@ -104,3 +104,20 @@ nav button.active{color:#a99aff}
 .bubble{animation:messageIn .18s ease-out both}
 @keyframes messageIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.bubble{animation:none}}
+
+/* Lightweight transitions for mobile navigation */
+main{animation:none}
+.screen-content{animation:screen-enter .2s ease-out both;transform-origin:top center}
+@keyframes screen-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+header,nav{backdrop-filter:blur(8px)}
+.hero:after{filter:blur(4px)}
+@media(max-width:600px){
+ .hero:after{animation:none;filter:none;opacity:.55}
+ .screen-content{animation-duration:.16s}
+ header,nav{backdrop-filter:none;background:#0b1220f5}
+ .guard{box-shadow:0 10px 25px #06071888}
+}
+@media(prefers-reduced-motion:reduce){
+ .screen-content{animation:none}
+ .hero:after{animation:none}
+}

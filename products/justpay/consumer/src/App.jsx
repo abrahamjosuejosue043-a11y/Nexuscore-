@@ -7,9 +7,9 @@ const supabaseReady = Boolean(import.meta.env.VITE_SUPABASE_URL && import.meta.e
 const supabase = supabaseReady ? createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY) : null;
 const CONSENT_VERSION = "justpay-consumer-v2-2026-12";
 const demoProducts = [
-  { id:"sukita-2l", name:"Sukita Laranja 2L PET", ean:"7894900011517", shelf:5.49, receipt:6.90, category:"Bebidas", demoCase:true },
+  { id:"sukita-2l", name:"Sukita Laranja 2L PET", ean:null, shelf:5.49, receipt:6.90, category:"Bebidas", demoCase:true },
   { id:"engov-after", name:"Engov After 250ml Tangerina", ean:"7896094919709", shelf:7.59, receipt:7.59, category:"Cuidados" },
-  { id:"panco-bebe", name:"Bolo Panco Bebezinho 210g", ean:"7896019601115", shelf:13.78, receipt:13.78, category:"Padaria" },
+  { id:"panco-bebe", name:"Bolo Panco Bebezinho 210g", ean:null, shelf:13.78, receipt:13.78, category:"Padaria" },
   { id:"rosca-peso", name:"Rosca Recheada Chocolate (peso)", ean:"2810768010764", shelf:10.76, receipt:10.76, category:"Padaria", weighted:true, kg:0.36, kgPrice:29.90 }
 ];
 const money = n => (Number(n)||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
@@ -57,7 +57,7 @@ export default function App(){
   const addProduct=(p)=>{
     setCart(prev=>{const found=prev.find(x=>x.id===p.id);return found?prev.map(x=>x.id===p.id?{...x,qty:x.qty+1}:x):[...prev,{...p,price:p.shelf,receiptPrice:p.receipt,qty:1}];});
     setItems(prev=>prev.map(x=>x.id===p.id?{...x,bought:true}:x));
-    if(!consentPrompt && consent.receiptShare===undefined){setConsentPrompt(true);}
+    if(!consentPrompt && !read("jp-donation-explained",false)){setConsentPrompt(true);localStorage.setItem("jp-donation-explained","true");}
     toast(p.name+" adicionado à auditoria");
   };
   const updateQty=(id,delta)=>setCart(prev=>prev.map(x=>x.id===id?{...x,qty:Math.max(1,x.qty+delta)}:x));
@@ -119,7 +119,7 @@ export default function App(){
     <nav className="bottom-nav">{nav.map(([key,label,Icon])=><button key={key} className={screen===key||(key==="audit"&&screen==="checkout")?"active":""} onClick={()=>go(key)}><Icon size={20}/><small>{label}</small></button>)}</nav>
     <button className="xr-fab" aria-label="Abrir XR AI" onClick={()=>go("xr")}><Sparkles size={25}/></button>
     {notice&&<div className="toast">{notice}</div>}
-    {consentPrompt&&<div className="modal-backdrop"><div className="modal"><button className="modal-close" onClick={()=>setConsentPrompt(false)}><X/></button><ShieldCheck size={32}/><h2>Seus dados, suas escolhas</h2><p>O compartilhamento de dados de compra para inteligência coletiva é opcional. Você pode manter desligado e continuar usando as funções principais.</p><button className="primary full" onClick={()=>{setConsent(p=>({...p,receiptShare:false}));setConsentPrompt(false);}}>ENTENDI • MANTER DESLIGADO</button><button className="ghost full" onClick={()=>{setConsent(p=>({...p,receiptShare:true}));setConsentPrompt(false);}}>QUERO CONHECER A CONTRIBUIÇÃO</button></div></div>}
+    {consentPrompt&&<div className="modal-backdrop"><div className="modal"><button className="modal-close" onClick={()=>setConsentPrompt(false)}><X/></button><ShieldCheck size={32}/><h2>Seus dados, suas escolhas</h2><p>O compartilhamento de dados de compra para inteligência coletiva é opcional. Você pode manter desligado e continuar usando as funções principais.</p><button className="primary full" onClick={()=>{setConsent(p=>({...p,receiptShare:false}));setConsentPrompt(false);}}>ENTENDI • MANTER DESLIGADO</button><button className="ghost full" onClick={()=>{setConsentPrompt(false);setScreen("settings");}}>QUERO CONHECER A CONTRIBUIÇÃO</button></div></div>}
     {showAllNews&&<div className="modal-backdrop"><div className="modal"><button className="modal-close" onClick={()=>setShowAllNews(false)}><X/></button><h2>Novidades JustPay.AI</h2><p>Recursos em preparação pela Innova XR.</p><ul className="news-list"><li><b>Geladeira Inteligente</b><small>EM BREVE · PRODUCT DISCOVERY</small></li><li><b>Carrinho Inteligente</b><small>EM TESTES · PRODUCT DISCOVERY</small></li><li><b>Mapa Colaborativo</b><small>NOVIDADE · PREÇOS DA COMUNIDADE</small></li></ul><button className="primary full" onClick={()=>setShowAllNews(false)}>FECHAR</button></div></div>}
   </div>;
 }

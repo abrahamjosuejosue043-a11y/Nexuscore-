@@ -785,7 +785,7 @@ def _fiscal_total(text: str | None):
     if not text:
         return None
     patterns = (
-        r"(?:valor\s+total(?:\s+da\s+nota)?|total\s+a\s+pagar)[^0-9]{0,40}(?:R\\$\s*)?([0-9.]+,[0-9]{2})",
+        r"(?:valor\s+total(?:\s+da\s+nota)?|total\s+a\s+pagar)[^0-9]{0,40}(?:R\$\s*)?([0-9.]+,[0-9]{2})",
         r"(?:vNF|Valor Total)[^0-9]{0,20}([0-9.]+,[0-9]{2})",
     )
     for pattern in patterns:

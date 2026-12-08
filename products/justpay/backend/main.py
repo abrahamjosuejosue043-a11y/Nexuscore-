@@ -939,12 +939,12 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
     if official_html is not None:
         if not payload.official_page_url:
             raise HTTPException(status_code=422, detail="A consulta enviada pelo aplicativo não contém o endereço oficial de origem.")
-        rendered_url = urlsplit(payload.official_page_url)
-        rendered_host = (rendered_url.hostname or "").lower().rstrip(".")
-        if (rendered_url.scheme.lower() != "https" or rendered_host != host
-                or rendered_url.port not in (None, 443) or rendered_url.username or rendered_url.password
-                or not rendered_url.path.startswith("/NFCeConsultaPublica/")):
+        try:
+            rendered_url, rendered_host, rendered_key = _nfce_host_and_key(payload.official_page_url)
+        except HTTPException:
             raise HTTPException(status_code=422, detail="O conteúdo enviado não corresponde ao portal oficial da NFC-e informado no QR Code.")
+        if rendered_host != host or rendered_key != access_key or not rendered_url.path.startswith("/NFCeConsultaPublica/"):
+            raise HTTPException(status_code=422, detail="A página SEFAZ enviada não corresponde à chave de acesso do QR Code lido.")
         from xml.sax.saxutils import escape as xml_escape
         rendered_document = official_html + "<div id='justpay-visible-sefaz-text'>" + xml_escape(official_text[:500000]) + "</div>"
         html = rendered_document[:2000000]
@@ -956,7 +956,7 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
             html, fetch_error = None, "Não foi possível conectar ao portal fiscal agora."
     items, page_text = _nfce_parse_items(html) if html else ([], "")
     ai_parse_provider = None
-    if not items and len(page_text.strip()) >= 40:
+    if official_html is None and not items and len(page_text.strip()) >= 40:
         safe_text = re.sub(r"(?i)\b\d{11,14}\b", "[DOCUMENTO]", page_text)
         safe_text = re.sub(r"(?i)(?:\+?55\s*)?(?:\(?\d{2}\)?\s*)?9?\d{4}[- ]?\d{4}", "[TELEFONE]", safe_text)
         try:

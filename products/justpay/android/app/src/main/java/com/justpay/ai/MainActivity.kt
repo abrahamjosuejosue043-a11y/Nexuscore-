@@ -51,7 +51,17 @@ class MainActivity : Activity() {
             autoExtractAttempts += 1
             val script = """
                 (function() {
-                  const rows = Array.from(document.querySelectorAll('table tr, #tabResult tr, [id*=produto] tr, [id*=item] tr'));
+                  const tabs = Array.from(document.querySelectorAll('a,button,[role=tab]'));
+                  const itemsTab = tabs.find(el => /produtos|itens/i.test(el.innerText || ''));
+                  if (itemsTab && !itemsTab.dataset.justpayOpened) {
+                    itemsTab.dataset.justpayOpened = '1';
+                    itemsTab.click();
+                  }
+                  const docs = [document];
+                  document.querySelectorAll('iframe').forEach(frame => {
+                    try { if (frame.contentDocument) docs.push(frame.contentDocument); } catch (_) {}
+                  });
+                  const rows = docs.flatMap(doc => Array.from(doc.querySelectorAll('table tr, #tabResult tr, [id*=produto] tr, [id*=item] tr')));
                   return rows.some(row => {
                     const text = (row.innerText || '').trim();
                     const money = (text.match(/\d+[.,]\d{2}/g) || []).length;
@@ -241,11 +251,17 @@ class MainActivity : Activity() {
             """(function(){
                 const body = document.body;
                 if (!body) return null;
+                const frames = Array.from(document.querySelectorAll('iframe')).map(frame => {
+                    try {
+                        const doc = frame.contentDocument;
+                        return doc && doc.body ? {text: doc.body.innerText || "", html: doc.body.innerHTML || ""} : null;
+                    } catch (_) { return null; }
+                }).filter(Boolean);
                 return JSON.stringify({
                     url: location.href,
                     title: document.title || "",
-                    text: body.innerText || "",
-                    html: body.innerHTML || ""
+                    text: [body.innerText || "", ...frames.map(x => x.text)].join("\\n"),
+                    html: [body.innerHTML || "", ...frames.map(x => x.html)].join("\\n")
                 });
             })();"""
         ) { encoded ->

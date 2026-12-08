@@ -176,14 +176,14 @@ async def extrair_qr(payload: QRRequest, authorization: str | None = Header(defa
 
 @router.post("/extrair-foto", response_model=NormalizedReceipt)
 async def extrair_foto(file: UploadFile = File(...), authorization: str | None = Header(default=None)):
-    user_id = await _verify_supabase_user(authorization)
-    _enforce_rate_limit(user_id)
+    # assistant_reply validates the Supabase session and applies the rate limit.
+    # Do not repeat those checks here: doing so would consume two rate-limit slots per photo.
     mime = (file.content_type or "").lower()
     if mime not in {"image/jpeg", "image/png", "image/webp"}:
         raise HTTPException(status_code=415, detail="Envie uma imagem JPEG, PNG ou WEBP.")
     raw = await file.read(MAX_IMAGE_BYTES + 1)
     if len(raw) > MAX_IMAGE_BYTES:
-        raise HTTPException(status_code=413, detail="A foto do cupom deve ter no máximo 8 MB.")
+        raise HTTPException(status_code=413, detail="A foto do cupom deve ter no máximo 4 MB.")
     signatures = {
         "image/jpeg": raw.startswith(b"\xff\xd8\xff"),
         "image/png": raw.startswith(b"\x89PNG\r\n\x1a\n"),

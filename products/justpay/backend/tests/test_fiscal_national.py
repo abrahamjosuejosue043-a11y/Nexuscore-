@@ -1,6 +1,6 @@
 import unittest
 
-from fiscal_national import identify_fiscal_qr, extract_items_from_html, is_valid_access_key
+from fiscal_national import identify_fiscal_qr, extract_items_from_html, is_valid_access_key, is_official_fiscal_host
 
 
 class NationalFiscalParserTests(unittest.TestCase):
@@ -16,6 +16,12 @@ class NationalFiscalParserTests(unittest.TestCase):
         valid = "35261205955701000440656680000111991000221638"
         self.assertTrue(is_valid_access_key(valid))
         self.assertFalse(is_valid_access_key(valid[:-1] + "9"))
+
+    def test_accepts_official_state_portal_host_patterns(self):
+        self.assertTrue(is_official_fiscal_host("www.nfce.fazenda.sp.gov.br"))
+        self.assertTrue(is_official_fiscal_host("www.sefaz.rs.gov.br"))
+        self.assertFalse(is_official_fiscal_host("example.com"))
+        self.assertFalse(is_official_fiscal_host("localhost"))
 
     def test_identifies_sat_model_59(self):
         key = "35261205955701000440590000000000000000000000"

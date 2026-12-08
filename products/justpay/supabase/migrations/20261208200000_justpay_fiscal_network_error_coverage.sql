@@ -10,9 +10,9 @@ select
   count(*) filter (where failure_reason = 'captcha_or_block')::bigint as bloqueio_captcha,
   count(*) filter (where failure_reason = 'layout_unknown')::bigint as layout_desconhecido,
   count(*) filter (where failure_reason = 'timeout')::bigint as timeout_count,
-  count(*) filter (where failure_reason = 'network_error')::bigint as network_error_count,
   count(*) filter (where failure_reason = 'total_mismatch')::bigint as total_mismatch,
-  max(created_at) as ultima_tentativa
+  max(created_at) as ultima_tentativa,
+  count(*) filter (where failure_reason = 'network_error')::bigint as network_error_count
 from public.justpay_fiscal_extraction_events
 group by uf;
 

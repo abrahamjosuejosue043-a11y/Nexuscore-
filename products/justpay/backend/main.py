@@ -766,8 +766,13 @@ async def _nfce_fetch_page(initial_url):
                     return None, "O portal fiscal redirecionou sem informar o destino."
                 from urllib.parse import urljoin
                 next_url = urljoin(str(current), location)
-                parsed, host, _ = _nfce_host_and_key(next_url)
-                current = parsed.geturl()
+                redirected = urlsplit(next_url)
+                redirected_host = (redirected.hostname or "").lower().rstrip(".")
+                if (redirected.scheme.lower() != "https" or not redirected_host.endswith(".gov.br")
+                        or redirected.port not in (None, 443) or redirected.username or redirected.password
+                        or not any(token in redirected_host for token in ("nfce", "fazenda", "sefaz", "svrs", "nfe", "dfe"))):
+                    return None, "O portal fiscal tentou redirecionar para um endereço fora dos domínios oficiais permitidos."
+                current = redirected.geturl()
                 continue
             if response.status_code != 200:
                 return None, f"O portal oficial respondeu HTTP {response.status_code}; a consulta não pôde ser importada."

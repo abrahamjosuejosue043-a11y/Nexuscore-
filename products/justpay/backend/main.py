@@ -8,6 +8,7 @@ import re
 import unicodedata
 from difflib import SequenceMatcher
 from html.parser import HTMLParser
+import xml.etree.ElementTree as ET
 from urllib.parse import urlsplit, parse_qs
 
 from ai_gateway import assistant_reply, _verify_manager_owner
@@ -681,47 +682,72 @@ def _nfce_decimal(value: str):
 
 
 def _nfce_parse_items(html: str):
+    content = html[:2_000_000]
+    if content.lstrip().startswith("<?xml") or re.search(r"<(?:nfeProc|NFe|infNFe)(?:\\s|>)", content[:500], re.I):
+        try:
+            root = ET.fromstring(content)
+            def local_name(node):
+                return node.tag.rsplit("}", 1)[-1]
+            def child_text(node, wanted):
+                return next((child.text.strip() for child in node.iter()
+                             if local_name(child) == wanted and child.text and child.text.strip()), None)
+            items = []
+            for detail in (node for node in root.iter() if local_name(node) == "det"):
+                product = next((node for node in detail if local_name(node) == "prod"), None)
+                if product is None:
+                    continue
+                name = child_text(product, "xProd")
+                quantity = _nfce_decimal(child_text(product, "qCom") or "")
+                unit_price = _nfce_decimal(child_text(product, "vUnCom") or "")
+                line_total = _nfce_decimal(child_text(product, "vProd") or "")
+                if name and quantity and unit_price and unit_price > 0:
+                    items.append({"name": name[:160], "quantity": quantity,
+                                  "unit": (child_text(product, "uCom") or "un")[:20],
+                                  "unit_price": round(unit_price, 2),
+                                  "line_total": round(line_total if line_total is not None else quantity * unit_price, 2)})
+            text = " ".join(node.text.strip() for node in root.iter() if node.text and node.text.strip())
+            return items, text
+        except ET.ParseError:
+            pass
+
     parser = _NfceHTMLParser()
-    parser.feed(html[:2_000_000])
+    parser.feed(content)
     items = []
-    for rows in [parser.rows]:
-        for row in rows:
-            normalized = [unicodedata.normalize("NFKD", cell).encode("ascii", "ignore").decode().lower() for cell in row]
-            description_index = next((i for i, cell in enumerate(normalized) if any(w in cell for w in ("descricao", "produto", "mercadoria"))), None)
-            if description_index is None:
+    rows = parser.rows
+    for row in rows:
+        normalized = [unicodedata.normalize("NFKD", cell).encode("ascii", "ignore").decode().lower() for cell in row]
+        description_index = next((i for i, cell in enumerate(normalized) if any(w in cell for w in ("descricao", "produto", "mercadoria"))), None)
+        if description_index is None:
+            continue
+        header = normalized
+        quantity_index = next((i for i, cell in enumerate(header) if any(w in cell for w in ("qtd", "qtde", "quantidade"))), None)
+        unit_index = next((i for i, cell in enumerate(header) if re.sub(r"[^a-z]", "", cell.strip()) in ("un", "und", "unidade")), None)
+        unit_price_index = next((i for i, cell in enumerate(header) if any(w in cell for w in ("valor unit", "preco unit", "vl unit"))), None)
+        total_index = next((i for i, cell in enumerate(header) if any(w in cell for w in ("valor total", "vl total")) or cell.strip() == "total"), None)
+        if quantity_index is None or (unit_price_index is None and total_index is None):
+            continue
+        header_index = rows.index(row)
+        for data_row in rows[header_index + 1:]:
+            if len(data_row) <= description_index:
                 continue
-            header = normalized
-            quantity_index = next((i for i, cell in enumerate(header) if any(w in cell for w in ("qtd", "qtde", "quantidade"))), None)
-            unit_index = next((i for i, cell in enumerate(header) if re.sub(r"[^a-z]", "", cell.strip()) in ("un", "und", "unidade")), None)
-            unit_price_index = next((i for i, cell in enumerate(header) if any(w in cell for w in ("valor unit", "preco unit", "vl unit"))), None)
-            total_index = next((i for i, cell in enumerate(header) if any(w in cell for w in ("valor total", "vl total")) or cell.strip() == "total"), None)
-            if quantity_index is None or (unit_price_index is None and total_index is None):
+            name = re.sub(r"\\s+", " ", data_row[description_index]).strip()
+            if len(name) < 2 or name.lower() in ("descricao", "produto", "mercadoria"):
                 continue
-            header_index = rows.index(row)
-            for data_row in rows[header_index + 1:]:
-                if len(data_row) <= description_index:
-                    continue
-                name = re.sub(r"\s+", " ", data_row[description_index]).strip()
-                if len(name) < 2 or name.lower() in ("descricao", "produto", "mercadoria"):
-                    continue
-                quantity = _nfce_decimal(data_row[quantity_index]) if quantity_index < len(data_row) else None
-                unit_price = _nfce_decimal(data_row[unit_price_index]) if unit_price_index is not None and unit_price_index < len(data_row) else None
-                line_total = _nfce_decimal(data_row[total_index]) if total_index is not None and total_index < len(data_row) else None
-                if unit_price is None and line_total is not None and quantity and quantity > 0:
-                    unit_price = line_total / quantity
-                if line_total is None and unit_price is not None and quantity:
-                    line_total = unit_price * quantity
-                if not quantity or not unit_price or unit_price <= 0:
-                    continue
-                unit = data_row[unit_index][:20] if unit_index is not None and unit_index < len(data_row) else "un"
-                items.append({"name": name[:160], "quantity": quantity, "unit": unit or "un",
-                              "unit_price": round(unit_price, 2), "line_total": round(line_total or unit_price * quantity, 2)})
-            if items:
-                break
+            quantity = _nfce_decimal(data_row[quantity_index]) if quantity_index < len(data_row) else None
+            unit_price = _nfce_decimal(data_row[unit_price_index]) if unit_price_index is not None and unit_price_index < len(data_row) else None
+            line_total = _nfce_decimal(data_row[total_index]) if total_index is not None and total_index < len(data_row) else None
+            if unit_price is None and line_total is not None and quantity and quantity > 0:
+                unit_price = line_total / quantity
+            if line_total is None and unit_price is not None and quantity:
+                line_total = unit_price * quantity
+            if not quantity or not unit_price or unit_price <= 0:
+                continue
+            unit = data_row[unit_index][:20] if unit_index is not None and unit_index < len(data_row) else "un"
+            items.append({"name": name[:160], "quantity": quantity, "unit": unit or "un",
+                          "unit_price": round(unit_price, 2), "line_total": round(line_total or unit_price * quantity, 2)})
         if items:
             break
     return items, " ".join(parser.all_text)
-
 
 def _nfce_similarity(left: str, right: str) -> float:
     def tokens(value):

@@ -23,8 +23,11 @@ app.include_router(commercial_history_integrity_router)
 # Register static history-series route before the dynamic /{snapshot_id} route below.
 
 origins = [v.strip() for v in os.getenv("CORS_ORIGINS", "").split(",") if v.strip()]
-# Dedicated consumer web origin; preserve all existing Manager/Nexuscore origins.
-origins.append("https://justpay-ai-consumer-web.onrender.com")
+# Dedicated consumer web and Android WebView origins; preserve all existing Manager/Nexuscore origins.
+origins.extend([
+    "https://justpay-ai-consumer-web.onrender.com",
+    "https://appassets.androidplatform.net",
+])
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,

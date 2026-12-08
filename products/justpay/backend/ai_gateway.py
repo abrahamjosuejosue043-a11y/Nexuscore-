@@ -139,7 +139,7 @@ async def _call_groq(message: str, images: list[tuple[str, str]], max_output_tok
         "model": model,
         "messages": [{"role": "user", "content": content}],
         "max_completion_tokens": max_output_tokens,
-        "temperature": 0.72,
+        "temperature": 0.15 if images else 0.72,
     }
     try:
         async with httpx.AsyncClient(timeout=timeout_seconds) as client:
@@ -190,7 +190,7 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
     elif task == "consumer_recipe_ingredients":
         task_instruction = '\nRetorne SOMENTE JSON válido, sem markdown: {"answer":"orientação breve","ingredients":[{"name":"ingrediente","quantity":"quantidade","optional":false}],"steps":["passo 1","passo 2"]}. Liste ingredientes com quantidades para 2 porções por padrão e nomes adequados para lista de compras.'
     prompt = f"{system_prompt}{task_instruction}\n\nTarefa: {task}\nSolicitação do usuário: {message}"
-    primary = (_secret("JUSTPAY_AI_PRIMARY") or "gemini").lower()
+    primary = (_secret("JUSTPAY_AI_PRIMARY") or "groq").lower()
     providers = [("groq", _call_groq), ("gemini", _call_gemini)]
     if primary == "groq":
         providers.reverse()
@@ -205,7 +205,9 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
             action = None
             if task == "consumer_label_scan":
                 try:
-                    structured = json.loads(answer)
+                    raw_json = answer.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+                    json_start, json_end = raw_json.find("{"), raw_json.rfind("}")
+                    structured = json.loads(raw_json[json_start:json_end + 1]) if json_start >= 0 and json_end > json_start else {}
                     found = structured.get("found") is True
                     price = structured.get("price")
                     try:

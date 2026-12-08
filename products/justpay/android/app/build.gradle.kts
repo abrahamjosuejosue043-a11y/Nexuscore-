@@ -1,9 +1,6 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    dependencies {
-        implementation("androidx.webkit:webkit:1.12.1")
-    }
 }
 
 android {
@@ -26,4 +23,8 @@ android {
         versionCode = 1
         versionName = "1.0.0"
     }
+}
+
+dependencies {
+    implementation("androidx.webkit:webkit:1.12.1")
 }

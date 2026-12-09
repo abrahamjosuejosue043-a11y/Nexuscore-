@@ -1095,6 +1095,11 @@ async def manager_consumer_carts(
                 "name": name, "quantity": quantity, "unit": str(raw.get("unit") or "un")[:20],
                 "unit_price": unit_price, "line_total": line_total,
                 "category": str(raw.get("category") or "Geral")[:80],
+                "source": str(raw.get("source") or "não informado")[:40],
+                "price_type": str(raw.get("priceType") or raw.get("price_type") or "não informado")[:40],
+                "captured_at": raw.get("labelCapturedAt") or raw.get("captured_at"),
+                "has_label_evidence": bool(raw.get("labelPhoto") or raw.get("label_photo")),
+                "ean": str(raw.get("ean") or raw.get("barcode") or "")[:14] or None,
             })
         return normalized
 
@@ -1514,6 +1519,10 @@ async def manager_consumer_data_audit(
             "items_with_price": sum(1 for item in carts if item.get("price", item.get("unit_price")) is not None),
             "items_with_quantity": sum(1 for item in carts if item.get("qty", item.get("quantity")) is not None),
             "items_with_category": sum(1 for item in carts if str(item.get("category") or "").strip()),
+            "items_with_source": sum(1 for item in carts if str(item.get("source") or "").strip()),
+            "items_with_capture_time": sum(1 for item in carts if item.get("labelCapturedAt") or item.get("captured_at")),
+            "items_with_ean": sum(1 for item in carts if item.get("ean") or item.get("barcode")),
+            "items_with_label_evidence": sum(1 for item in carts if item.get("labelPhoto") or item.get("label_photo")),
         },
         "shopping_list": {"items": len(lists)},
         "purchases": {

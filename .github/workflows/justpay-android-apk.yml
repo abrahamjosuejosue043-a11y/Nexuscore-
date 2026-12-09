@@ -6,6 +6,7 @@ on:
     branches:
       - feature/justpay-android-nfce-webview
       - feature/os-master-01-clean-release
+      - feature/os-ocr-fiscal-01
     paths:
       - "products/justpay/android/**"
       - "products/justpay/consumer/**"

@@ -564,6 +564,11 @@ class ConsumerConsentRequest(BaseModel):
     detailed_analytics: bool = False
     location_while_using: bool = False
 
+class ConsumerLocationRequest(BaseModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    accuracy_m: float | None = Field(default=None, ge=0, le=100000)
+
 
 class ConsumerProfileUpdate(BaseModel):
     display_name: str | None = Field(default=None, max_length=100)
@@ -1164,7 +1169,55 @@ async def consumer_set_consent(payload: ConsumerConsentRequest, authorization: s
         )
     else:
         rows = await _admin_request("POST", "/rest/v1/justpay_user_consents", body=body)
+    if not payload.location_while_using:
+        # Revoke the latest precise location immediately; the Manager must not keep showing it.
+        await _admin_request(
+            "DELETE", "/rest/v1/justpay_consumer_location_sessions",
+            params={"user_id": f"eq.{user_id}"},
+        )
     return {"status": "saved", "consent": rows[0] if isinstance(rows, list) and rows else body}
+
+
+@app.post("/api/consumer/location")
+async def consumer_share_location(
+    payload: ConsumerLocationRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Store one short-lived precise location only while the user has explicitly consented."""
+    user_id = await _verify_supabase_user(authorization)
+    consent = await _consumer_consent(user_id)
+    if not consent or not consent.get("location_while_using") or consent.get("revoked_at"):
+        raise HTTPException(status_code=403, detail="Autorize a localização durante o uso antes de compartilhar as coordenadas.")
+    now = datetime.now(timezone.utc)
+    body = {
+        "user_id": user_id,
+        "latitude": payload.latitude,
+        "longitude": payload.longitude,
+        "accuracy_m": payload.accuracy_m,
+        "captured_at": now.isoformat(),
+        "expires_at": (now + timedelta(minutes=10)).isoformat(),
+        "updated_at": now.isoformat(),
+    }
+    existing = await _admin_request(
+        "GET", "/rest/v1/justpay_consumer_location_sessions",
+        params={"select": "user_id", "user_id": f"eq.{user_id}", "limit": "1"},
+    )
+    if existing:
+        rows = await _admin_request(
+            "PATCH", "/rest/v1/justpay_consumer_location_sessions",
+            params={"user_id": f"eq.{user_id}"},
+            body={key: value for key, value in body.items() if key != "user_id"},
+        )
+    else:
+        rows = await _admin_request("POST", "/rest/v1/justpay_consumer_location_sessions", body=body)
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=502, detail="As coordenadas não foram confirmadas no banco.")
+    return {
+        "status": "shared",
+        "captured_at": body["captured_at"],
+        "expires_at": body["expires_at"],
+        "accuracy_m": payload.accuracy_m,
+    }
 
 
 @app.get("/api/consumer/profile")
@@ -1304,6 +1357,56 @@ async def consumer_record_purchase(payload: ConsumerPurchaseRequest, authorizati
         "validation_status": result.get("validation_status", "pending"),
         "sharing_scope": sharing_scope,
         "items_received": result.get("items_received", len(payload.items)),
+    }
+
+
+@app.get("/api/manager/consumer-locations")
+async def manager_consumer_locations(
+    authorization: str | None = Header(default=None),
+    response: Response = None,
+):
+    """Owner-only exact locations shared during an active, consented consumer session."""
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    await _verify_manager_owner(authorization)
+    now = datetime.now(timezone.utc)
+    rows = await _admin_request(
+        "GET", "/rest/v1/justpay_consumer_location_sessions",
+        params={
+            "select": "user_id,latitude,longitude,accuracy_m,captured_at,expires_at",
+            "expires_at": "gt." + now.isoformat(),
+            "order": "captured_at.desc",
+            "limit": "1000",
+        },
+    )
+    consents = await _admin_request(
+        "GET", "/rest/v1/justpay_user_consents",
+        params={"select": "user_id,location_while_using,revoked_at", "limit": "1000"},
+    )
+    allowed = {
+        str(row.get("user_id")) for row in (consents if isinstance(consents, list) else [])
+        if row.get("location_while_using") is True and row.get("revoked_at") is None
+    }
+    locations = []
+    for row in rows if isinstance(rows, list) else []:
+        user_id = str(row.get("user_id") or "")
+        if not user_id or user_id not in allowed:
+            continue
+        locations.append({
+            "consumer_ref": "XXR-" + user_id.replace("-", "")[:8].upper(),
+            "latitude": row.get("latitude"),
+            "longitude": row.get("longitude"),
+            "accuracy_m": row.get("accuracy_m"),
+            "captured_at": row.get("captured_at"),
+            "expires_at": row.get("expires_at"),
+            "status": "active",
+        })
+    return {
+        "locations": locations,
+        "count": len(locations),
+        "retention_minutes": 10,
+        "updated_at": now.isoformat(),
     }
 
 

@@ -12,6 +12,7 @@ export default function AdminOperations({ role }) {
   const [queue, setQueue] = useState([]);
   const [consumerCarts, setConsumerCarts] = useState({ accounts: [], summary: {} });
   const [consumerLocations, setConsumerLocations] = useState({ locations: [], count: 0, retention_minutes: 10 });
+  const [consumerDataAudit, setConsumerDataAudit] = useState(null);
   const [financeRows, setFinanceRows] = useState([]);
   const [auditRows, setAuditRows] = useState([]);
   const [partners, setPartners] = useState([]);
@@ -111,6 +112,13 @@ export default function AdminOperations({ role }) {
     finally { setLoading(false); }
   }, [request]);
 
+  const loadConsumerDataAudit = useCallback(async () => {
+    setLoading(true); setError("");
+    try { setConsumerDataAudit(await request("/api/manager/consumer-data-audit")); }
+    catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  }, [request]);
+
   const loadFinance = useCallback(async () => {
     setLoading(true); setError("");
     try {
@@ -166,11 +174,12 @@ export default function AdminOperations({ role }) {
     if (tab === "review") loadQueue();
     if (tab === "carts") loadConsumerCarts();
     if (tab === "locations") loadConsumerLocations();
+    if (tab === "data-audit") loadConsumerDataAudit();
     if (tab === "finance") loadFinance();
     if (tab === "audit") loadAudit();
     if (tab === "partners") loadPartners();
     if (tab === "catalog") loadCatalog();
-  }, [tab, role, loadOverview, loadMembers, loadQueue, loadConsumerCarts, loadConsumerLocations, loadFinance, loadAudit, loadPartners, loadCatalog]);
+  }, [tab, role, loadOverview, loadMembers, loadQueue, loadConsumerCarts, loadConsumerLocations, loadConsumerDataAudit, loadFinance, loadAudit, loadPartners, loadCatalog]);
 
   async function generateReport() {
     setBusyId("report"); setError(""); setNotice("");
@@ -367,7 +376,7 @@ export default function AdminOperations({ role }) {
     return <section className="admin-operations"><h2>Operações administrativas</h2><p className="notice">Este conjunto de operações exige uma sessão de proprietário. Seu perfil atual não possui essa permissão.</p></section>;
   }
 
-  const tabs = [["overview", "Visão geral"], ["review", "Revisão de compras"], ["carts", "Carrinhos em andamento"], ["locations", "Localização em uso"], ["team", "Equipe"], ["catalog", "Catálogo"], ["partners", "Parceiros"], ["reports", "Relatórios B2B"], ["finance", "Financeiro"], ["audit", "Auditoria"]];
+  const tabs = [["overview", "Visão geral"], ["review", "Revisão de compras"], ["carts", "Carrinhos em andamento"], ["locations", "Localização em uso"], ["data-audit", "Diagnóstico de dados"], ["team", "Equipe"], ["catalog", "Catálogo"], ["partners", "Parceiros"], ["reports", "Relatórios B2B"], ["finance", "Financeiro"], ["audit", "Auditoria"]];
   const cards = overview ? [
     ["Contas consumidoras", overview.consumer_accounts],
     ["Com consentimento analítico", overview.consenting_consumers],
@@ -383,7 +392,7 @@ export default function AdminOperations({ role }) {
     <section className="admin-operations">
       <div className="admin-operations-heading">
         <div><p className="eyebrow">GESTÃO OPERACIONAL</p><h2>Operações do Manager</h2><p className="muted">Dados reais do backend. Revisões e alterações administrativas críticas possuem autenticação e trilha de auditoria.</p></div>
-        <button className="secondary" onClick={() => tab === "overview" ? loadOverview() : tab === "team" ? loadMembers() : tab === "review" ? loadQueue() : tab === "carts" ? loadConsumerCarts() : tab === "locations" ? loadConsumerLocations() : tab === "finance" ? loadFinance() : tab === "audit" ? loadAudit() : tab === "partners" ? loadPartners() : tab === "catalog" ? loadCatalog() : tab === "reports" ? generateReport() : loadAudit()}>Atualizar</button>
+        <button className="secondary" onClick={() => tab === "overview" ? loadOverview() : tab === "team" ? loadMembers() : tab === "review" ? loadQueue() : tab === "carts" ? loadConsumerCarts() : tab === "locations" ? loadConsumerLocations() : tab === "data-audit" ? loadConsumerDataAudit() : tab === "finance" ? loadFinance() : tab === "audit" ? loadAudit() : tab === "partners" ? loadPartners() : tab === "catalog" ? loadCatalog() : tab === "reports" ? generateReport() : loadAudit()}>Atualizar</button>
       </div>
       <nav className="admin-tabs" aria-label="Módulos operacionais">
         {tabs.map(([id, label]) => <button key={id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setError(""); setNotice(""); }}>{label}</button>)}
@@ -429,6 +438,37 @@ export default function AdminOperations({ role }) {
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {tab === "data-audit" && !loading && (
+        <div className="admin-list">
+          <div className="admin-list-heading"><h3>Diagnóstico de dados do JustPay.AI</h3><span>{consumerDataAudit?.data_as_of ? new Date(consumerDataAudit.data_as_of).toLocaleString("pt-BR") : "—"}</span></div>
+          {!consumerDataAudit && <p className="notice">Não foi possível carregar o diagnóstico de cobertura.</p>}
+          {consumerDataAudit && <>
+            <p className="notice">Este painel verifica quais informações o aplicativo realmente entrega ao Manager. Os números são indicadores de cobertura, não vendas nem estimativas de comportamento.</p>
+            <div className="admin-kpi-grid">
+              <article className="admin-kpi"><span>Contas cadastradas</span><strong>{number(consumerDataAudit.accounts_total)}</strong></article>
+              <article className="admin-kpi"><span>Contas elegíveis por consentimento</span><strong>{number(consumerDataAudit.accounts_included_by_consent_or_owner)}</strong></article>
+              <article className="admin-kpi"><span>Itens no carrinho</span><strong>{number(consumerDataAudit.cart?.items)}</strong></article>
+              <article className="admin-kpi"><span>Itens na lista</span><strong>{number(consumerDataAudit.shopping_list?.items)}</strong></article>
+              <article className="admin-kpi"><span>Compras registradas</span><strong>{number(consumerDataAudit.purchases?.events)}</strong></article>
+              <article className="admin-kpi"><span>Itens fiscais</span><strong>{number(consumerDataAudit.purchases?.fiscal_items)}</strong></article>
+              <article className="admin-kpi"><span>Compras com loja associada</span><strong>{number(consumerDataAudit.purchases?.events_with_store)}</strong></article>
+              <article className="admin-kpi"><span>Localizações ativas</span><strong>{number(consumerDataAudit.locations?.active_sessions)}</strong></article>
+            </div>
+            <h4>Qualidade dos dados do carrinho</h4>
+            <div className="admin-kpi-grid">
+              <article className="admin-kpi"><span>Com nome</span><strong>{number(consumerDataAudit.cart?.items_with_name)} / {number(consumerDataAudit.cart?.items)}</strong></article>
+              <article className="admin-kpi"><span>Com preço</span><strong>{number(consumerDataAudit.cart?.items_with_price)} / {number(consumerDataAudit.cart?.items)}</strong></article>
+              <article className="admin-kpi"><span>Com quantidade</span><strong>{number(consumerDataAudit.cart?.items_with_quantity)} / {number(consumerDataAudit.cart?.items)}</strong></article>
+              <article className="admin-kpi"><span>Com categoria</span><strong>{number(consumerDataAudit.cart?.items_with_category)} / {number(consumerDataAudit.cart?.items)}</strong></article>
+            </div>
+            <h4>Prontidão para inteligência B2B</h4>
+            <p className="notice">{consumerDataAudit.commercial_readiness?.ready_for_b2b_cohort ? "A amostra atende ao critério mínimo e já possui itens fiscais." : "Ainda não há amostra suficiente para relatórios B2B. O mínimo definido é de 30 consumidores distintos e compras com itens fiscais."}</p>
+            <p className="admin-footnote">Consentimento agregado ativo: {number(consumerDataAudit.aggregate_consent_active)} · Consentimento de localização ativo: {number(consumerDataAudit.location_consent_active)} · Amostra disponível: {number(consumerDataAudit.commercial_readiness?.distinct_consumers_available)} / {number(consumerDataAudit.commercial_readiness?.minimum_distinct_consumers)} consumidores.</p>
+            {consumerDataAudit.truncated && <p className="admin-footnote">A consulta atingiu o limite de leitura; os totais podem estar incompletos e exigem paginação antes de serem usados em relatórios.</p>}
+          </>}
         </div>
       )}
 

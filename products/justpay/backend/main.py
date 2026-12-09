@@ -1460,7 +1460,6 @@ async def manager_consumer_data_audit(
         params={"select": "id,store_id,validation_status,occurred_at", "limit": "10000"},
     )
     events = purchase_events if isinstance(purchase_events, list) else []
-    event_ids = [str(row.get("id")) for row in events if row.get("id")]
     purchase_items = await _admin_request(
         "GET", "/rest/v1/justpay_purchase_items",
         params={"select": "event_id,product_name_snapshot,category_snapshot,quantity,unit,unit_price,line_total",
@@ -1480,12 +1479,26 @@ async def manager_consumer_data_audit(
         if consent_by_user.get(user_id, {}).get("location_while_using") is True
         and consent_by_user.get(user_id, {}).get("revoked_at") is None
     }
-    distinct_consumers = len({
+    included_accounts = len({
         str(profile.get("user_id")) for profile in eligible_profiles if profile.get("user_id")
     })
+    commercial_result = await _admin_request(
+        "POST", "/rest/v1/rpc/justpay_manager_commercial_intelligence",
+        body={"p_minimum_users": MINIMUM_COMMERCIAL_COHORT},
+    )
+    if isinstance(commercial_result, list) and commercial_result:
+        commercial_result = commercial_result[0]
+    commercial_result = commercial_result if isinstance(commercial_result, dict) else {}
+    commercial_distinct = commercial_result.get("distinct_consumers")
+    commercial_ready = (
+        commercial_result.get("data_status") == "available"
+        and isinstance(commercial_distinct, int)
+        and not isinstance(commercial_distinct, bool)
+        and commercial_distinct >= MINIMUM_COMMERCIAL_COHORT
+    )
     return {
         "accounts_total": len(profiles) if isinstance(profiles, list) else 0,
-        "accounts_included_by_consent_or_owner": distinct_consumers,
+        "accounts_included_by_consent_or_owner": included_accounts,
         "aggregate_consent_active": sum(
             1 for row in (consents if isinstance(consents, list) else [])
             if row.get("aggregate_analytics") is True and row.get("revoked_at") is None
@@ -1496,6 +1509,7 @@ async def manager_consumer_data_audit(
         ),
         "cart": {
             "items": len(carts),
+            "profiles_with_latest_proof": sum(1 for profile in eligible_profiles if profile.get("latest_proof")),
             "items_with_name": sum(1 for item in carts if str(item.get("name") or item.get("product_name") or item.get("title") or "").strip()),
             "items_with_price": sum(1 for item in carts if item.get("price", item.get("unit_price")) is not None),
             "items_with_quantity": sum(1 for item in carts if item.get("qty", item.get("quantity")) is not None),
@@ -1512,8 +1526,9 @@ async def manager_consumer_data_audit(
         "locations": {"active_sessions": len(location_users)},
         "commercial_readiness": {
             "minimum_distinct_consumers": MINIMUM_COMMERCIAL_COHORT,
-            "distinct_consumers_available": distinct_consumers,
-            "ready_for_b2b_cohort": distinct_consumers >= MINIMUM_COMMERCIAL_COHORT and len(fiscal_items) > 0,
+            "distinct_consumers_available": commercial_distinct,
+            "data_status": commercial_result.get("data_status", "empty"),
+            "ready_for_b2b_cohort": commercial_ready,
         },
         "data_as_of": datetime.now(timezone.utc).isoformat(),
         "truncated": len(events) >= 10000 or len(fiscal_items) >= 20000,

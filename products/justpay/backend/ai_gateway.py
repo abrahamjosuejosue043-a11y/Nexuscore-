@@ -172,7 +172,7 @@ def _is_retryable_provider_error(exc: Exception) -> bool:
     return bool(re.search(r"HTTP (?:408|409|425|429|500|502|503|504)\b", str(exc)))
 
 
-async def _call_provider_resilient(name: str, call, prompt: str, images, *, max_output_tokens: int, timeout_seconds: float = 28.0):
+async def _call_provider_resilient(name: str, call, prompt: str, images, *, max_output_tokens: int, timeout_seconds: float = 23.0):
     """Retry a single provider once only for transient transport, rate-limit or server failures."""
     for attempt in range(2):
         try:
@@ -244,7 +244,7 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
             answer, model = await _call_provider_resilient(
                 name, call, prompt, image_data,
                 max_output_tokens=output_tokens,
-                timeout_seconds=28.0,
+                timeout_seconds=23.0,
             )
             action = None
             if task == "consumer_label_scan":

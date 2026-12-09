@@ -91,9 +91,12 @@ async def _call_gemini(message: str, images: list[tuple[str, str]], max_output_t
     parts: list[dict] = [{"text": message}]
     for mime, encoded in images:
         parts.append({"inline_data": {"mime_type": mime, "data": encoded}})
+    generation_config = {"maxOutputTokens": max_output_tokens, "temperature": 0.15 if images else 0.72}
+    if images:
+        generation_config["responseMimeType"] = "application/json"
     body = {
         "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {"maxOutputTokens": max_output_tokens, "temperature": 0.72},
+        "generationConfig": generation_config,
     }
     try:
         async with httpx.AsyncClient(timeout=timeout_seconds) as client:
@@ -141,6 +144,8 @@ async def _call_groq(message: str, images: list[tuple[str, str]], max_output_tok
         "max_completion_tokens": max_output_tokens,
         "temperature": 0.15 if images else 0.72,
     }
+    if images:
+        body["response_format"] = {"type": "json_object"}
     try:
         async with httpx.AsyncClient(timeout=timeout_seconds) as client:
             response = await client.post(
@@ -160,6 +165,32 @@ async def _call_groq(message: str, images: list[tuple[str, str]], max_output_tok
     if not answer:
         raise RuntimeError("Resposta Groq vazia")
     return answer, model
+
+def _is_retryable_provider_error(exc: Exception) -> bool:
+    if isinstance(exc, (httpx.TimeoutException, httpx.NetworkError, httpx.TransportError)):
+        return True
+    return bool(re.search(r"HTTP (?:408|409|425|429|500|502|503|504)\\b", str(exc)))
+
+
+async def _call_provider_resilient(name: str, call, prompt: str, images, *, max_output_tokens: int, timeout_seconds: float = 28.0):
+    """Retry a single provider once only for transient transport, rate-limit or server failures."""
+    for attempt in range(2):
+        try:
+            return await call(
+                prompt, images,
+                max_output_tokens=max_output_tokens,
+                timeout_seconds=timeout_seconds,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Provedor %s falhou na tentativa %s (%s: %s).",
+                name, attempt + 1, type(exc).__name__, str(exc)[:120],
+            )
+            if attempt == 0 and _is_retryable_provider_error(exc):
+                await asyncio.sleep(0.8)
+                continue
+            raise
+
 
 async def assistant_reply(message: str, images: list[str], task: str, authorization: Optional[str]):
     user_id = await _verify_supabase_user(authorization)
@@ -195,9 +226,11 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
         task_instruction = '\nRetorne SOMENTE JSON válido, sem markdown: {"answer":"orientação breve","ingredients":[{"name":"ingrediente","quantity":"quantidade","optional":false}],"steps":["passo 1","passo 2"]}. Liste ingredientes com quantidades para 2 porções por padrão e nomes adequados para lista de compras.'
     prompt = f"{system_prompt}{task_instruction}\n\nTarefa: {task}\nSolicitação do usuário: {message}"
     primary = (_secret("JUSTPAY_AI_PRIMARY") or "groq").lower()
-    providers = [("groq", _call_groq), ("gemini", _call_gemini)]
-    if primary == "groq":
-        providers.reverse()
+    provider_map = {"groq": _call_groq, "gemini": _call_gemini}
+    if primary not in provider_map:
+        primary = "groq"
+    fallback = "gemini" if primary == "groq" else "groq"
+    providers = [(name, provider_map[name]) for name in (primary, fallback)]
     configured = [(name, fn) for name, fn in providers if _secret("GROQ_API_KEY" if name == "groq" else "GEMINI_API_KEY")]
     if not configured:
         raise HTTPException(status_code=503, detail="Nenhum provedor Gemini/Groq foi configurado no serviço JustPay.")
@@ -207,7 +240,12 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
         try:
             if task == "consumer_label_scan" and name != "groq":
                 continue
-            answer, model = await call(prompt, image_data)
+            output_tokens = 8192 if task == "consumer_receipt_image_ocr" else 2048
+            answer, model = await _call_provider_resilient(
+                name, call, prompt, image_data,
+                max_output_tokens=output_tokens,
+                timeout_seconds=28.0,
+            )
             action = None
             if task == "consumer_label_scan":
                 try:
@@ -320,9 +358,12 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
             raise
         except Exception as exc:
             last_error = exc
-            logger.warning("Falha no provedor %s (%s); avaliando fallback.", name, type(exc).__name__)
-    logger.error("Todos os provedores de IA falharam (%s).", type(last_error).__name__ if last_error else "unknown")
-    raise HTTPException(status_code=503, detail="A IA está temporariamente indisponível. Tente novamente.")
+            logger.warning("Falha final no provedor %s (%s: %s); avaliando fallback.", name, type(exc).__name__, str(exc)[:120])
+    logger.error("Todos os provedores de IA falharam (%s: %s).", type(last_error).__name__ if last_error else "unknown", str(last_error)[:160] if last_error else "sem detalhe")
+    raise HTTPException(
+        status_code=503,
+        detail="Leitura fiscal temporariamente indisponível (AI_PROVIDERS_UNAVAILABLE). A imagem foi preservada; tente novamente em instantes.",
+    )
 
 
 async def _verify_manager_owner(authorization: Optional[str]) -> str:

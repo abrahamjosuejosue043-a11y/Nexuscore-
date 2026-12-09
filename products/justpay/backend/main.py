@@ -1460,17 +1460,31 @@ async def manager_consumer_data_audit(
 
     carts = [item for profile in eligible_profiles for item in as_items(profile.get("cart"))]
     lists = [item for profile in eligible_profiles for item in as_items(profile.get("shopping_list"))]
+    aggregate_consent_users = {
+        str(row.get("user_id")) for row in (consents if isinstance(consents, list) else [])
+        if row.get("aggregate_analytics") is True and row.get("revoked_at") is None
+    }
     purchase_events = await _admin_request(
         "GET", "/rest/v1/justpay_purchase_events",
-        params={"select": "id,store_id,validation_status,occurred_at", "limit": "10000"},
+        params={"select": "id,user_id,store_id,validation_status,occurred_at,sharing_scope", "limit": "10000"},
     )
-    events = purchase_events if isinstance(purchase_events, list) else []
+    all_events = purchase_events if isinstance(purchase_events, list) else []
+    events = [
+        row for row in all_events
+        if row.get("sharing_scope") == "aggregate"
+        and str(row.get("user_id") or "") in aggregate_consent_users
+    ]
+    aggregate_event_ids = {str(row.get("id")) for row in events if row.get("id")}
     purchase_items = await _admin_request(
         "GET", "/rest/v1/justpay_purchase_items",
         params={"select": "event_id,product_name_snapshot,category_snapshot,quantity,unit,unit_price,line_total",
                 "limit": "20000"},
     )
-    fiscal_items = purchase_items if isinstance(purchase_items, list) else []
+    all_fiscal_items = purchase_items if isinstance(purchase_items, list) else []
+    fiscal_items = [
+        row for row in all_fiscal_items
+        if str(row.get("event_id") or "") in aggregate_event_ids
+    ]
     locations = await _admin_request(
         "GET", "/rest/v1/justpay_consumer_location_sessions",
         params={"select": "user_id,expires_at", "expires_at": "gt." + datetime.now(timezone.utc).isoformat(),
@@ -1487,19 +1501,17 @@ async def manager_consumer_data_audit(
     included_accounts = len({
         str(profile.get("user_id")) for profile in eligible_profiles if profile.get("user_id")
     })
-    commercial_result = await _admin_request(
-        "POST", "/rest/v1/rpc/justpay_manager_commercial_intelligence",
-        body={"p_minimum_users": MINIMUM_COMMERCIAL_COHORT},
-    )
-    if isinstance(commercial_result, list) and commercial_result:
-        commercial_result = commercial_result[0]
-    commercial_result = commercial_result if isinstance(commercial_result, dict) else {}
-    commercial_distinct = commercial_result.get("distinct_consumers")
+    commercial_distinct = len({
+        str(row.get("user_id")) for row in events if row.get("user_id")
+    })
     commercial_ready = (
-        commercial_result.get("data_status") == "available"
-        and isinstance(commercial_distinct, int)
-        and not isinstance(commercial_distinct, bool)
-        and commercial_distinct >= MINIMUM_COMMERCIAL_COHORT
+        commercial_distinct >= MINIMUM_COMMERCIAL_COHORT
+        and len(fiscal_items) > 0
+    )
+    commercial_data_status = (
+        "available" if commercial_ready
+        else "insufficient_cohort" if commercial_distinct > 0
+        else "empty"
     )
     return {
         "accounts_total": len(profiles) if isinstance(profiles, list) else 0,
@@ -1536,11 +1548,11 @@ async def manager_consumer_data_audit(
         "commercial_readiness": {
             "minimum_distinct_consumers": MINIMUM_COMMERCIAL_COHORT,
             "distinct_consumers_available": commercial_distinct,
-            "data_status": commercial_result.get("data_status", "empty"),
+            "data_status": commercial_data_status,
             "ready_for_b2b_cohort": commercial_ready,
         },
         "data_as_of": datetime.now(timezone.utc).isoformat(),
-        "truncated": len(events) >= 10000 or len(fiscal_items) >= 20000,
+        "truncated": len(all_events) >= 10000 or len(all_fiscal_items) >= 20000,
     }
 
 

@@ -13,6 +13,7 @@ export default function AdminOperations({ role }) {
   const [consumerCarts, setConsumerCarts] = useState({ accounts: [], summary: {} });
   const [consumerLocations, setConsumerLocations] = useState({ locations: [], count: 0, retention_minutes: 10 });
   const [consumerDataAudit, setConsumerDataAudit] = useState(null);
+  const [consumerAccounts, setConsumerAccounts] = useState({ accounts: [], summary: {} });
   const [financeRows, setFinanceRows] = useState([]);
   const [auditRows, setAuditRows] = useState([]);
   const [partners, setPartners] = useState([]);
@@ -119,6 +120,15 @@ export default function AdminOperations({ role }) {
     finally { setLoading(false); }
   }, [request]);
 
+  const loadConsumerAccounts = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const result = await request("/api/manager/consumer-accounts");
+      setConsumerAccounts({ accounts: Array.isArray(result.accounts) ? result.accounts : [], summary: result.summary || {} });
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  }, [request]);
+
   const loadFinance = useCallback(async () => {
     setLoading(true); setError("");
     try {
@@ -181,11 +191,12 @@ export default function AdminOperations({ role }) {
     if (tab === "carts") loadConsumerCarts();
     if (tab === "locations") loadConsumerLocations();
     if (tab === "data-audit") loadConsumerDataAudit();
+    if (tab === "accounts") loadConsumerAccounts();
     if (tab === "finance") loadFinance();
     if (tab === "audit") loadAudit();
     if (tab === "partners") loadPartners();
     if (tab === "catalog") loadCatalog();
-  }, [tab, role, loadOverview, loadMembers, loadQueue, loadConsumerCarts, loadConsumerLocations, loadConsumerDataAudit, loadFinance, loadAudit, loadPartners, loadCatalog]);
+  }, [tab, role, loadOverview, loadMembers, loadQueue, loadConsumerCarts, loadConsumerLocations, loadConsumerDataAudit, loadConsumerAccounts, loadFinance, loadAudit, loadPartners, loadCatalog]);
 
   async function generateReport() {
     setBusyId("report"); setError(""); setNotice("");
@@ -382,7 +393,7 @@ export default function AdminOperations({ role }) {
     return <section className="admin-operations"><h2>Operações administrativas</h2><p className="notice">Este conjunto de operações exige uma sessão de proprietário. Seu perfil atual não possui essa permissão.</p></section>;
   }
 
-  const tabs = [["overview", "Visão geral"], ["review", "Revisão de compras"], ["carts", "Carrinhos em andamento"], ["locations", "Localização em uso"], ["data-audit", "Diagnóstico de dados"], ["team", "Equipe"], ["catalog", "Catálogo"], ["partners", "Parceiros"], ["reports", "Relatórios B2B"], ["finance", "Financeiro"], ["audit", "Auditoria"]];
+  const tabs = [["overview", "Visão geral"], ["review", "Revisão de compras"], ["carts", "Carrinhos em andamento"], ["locations", "Localização em uso"], ["data-audit", "Diagnóstico de dados"], ["accounts", "Cadastros"], ["team", "Equipe"], ["catalog", "Catálogo"], ["partners", "Parceiros"], ["reports", "Relatórios B2B"], ["finance", "Financeiro"], ["audit", "Auditoria"]];
   const cards = overview ? [
     ["Contas consumidoras", overview.consumer_accounts],
     ["Com consentimento analítico", overview.consenting_consumers],
@@ -398,7 +409,7 @@ export default function AdminOperations({ role }) {
     <section className="admin-operations">
       <div className="admin-operations-heading">
         <div><p className="eyebrow">GESTÃO OPERACIONAL</p><h2>Operações do Manager</h2><p className="muted">Dados reais do backend. Revisões e alterações administrativas críticas possuem autenticação e trilha de auditoria.</p></div>
-        <button className="secondary" onClick={() => tab === "overview" ? loadOverview() : tab === "team" ? loadMembers() : tab === "review" ? loadQueue() : tab === "carts" ? loadConsumerCarts() : tab === "locations" ? loadConsumerLocations() : tab === "data-audit" ? loadConsumerDataAudit() : tab === "finance" ? loadFinance() : tab === "audit" ? loadAudit() : tab === "partners" ? loadPartners() : tab === "catalog" ? loadCatalog() : tab === "reports" ? generateReport() : loadAudit()}>Atualizar</button>
+        <button className="secondary" onClick={() => tab === "overview" ? loadOverview() : tab === "team" ? loadMembers() : tab === "review" ? loadQueue() : tab === "carts" ? loadConsumerCarts() : tab === "locations" ? loadConsumerLocations() : tab === "data-audit" ? loadConsumerDataAudit() : tab === "accounts" ? loadConsumerAccounts() : tab === "finance" ? loadFinance() : tab === "audit" ? loadAudit() : tab === "partners" ? loadPartners() : tab === "catalog" ? loadCatalog() : tab === "reports" ? generateReport() : loadAudit()}>Atualizar</button>
       </div>
       <nav className="admin-tabs" aria-label="Módulos operacionais">
         {tabs.map(([id, label]) => <button key={id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setError(""); setNotice(""); }}>{label}</button>)}
@@ -444,6 +455,32 @@ export default function AdminOperations({ role }) {
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {tab === "accounts" && !loading && (
+        <div className="admin-list">
+          <div className="admin-list-heading"><h3>Cadastros do JustPay.AI</h3><span>{number(consumerAccounts.summary?.registered_accounts)} contas registradas</span></div>
+          <p className="notice">O Manager mostra os dados individuais da sua conta e de consumidores com consentimento detalhado. Contas com consentimento apenas agregado aparecem somente nos totais, sem identificação individual.</p>
+          <div className="admin-kpi-grid">
+            <article className="admin-kpi"><span>Cadastros</span><strong>{number(consumerAccounts.summary?.registered_accounts)}</strong></article>
+            <article className="admin-kpi"><span>Visualização individual autorizada</span><strong>{number(consumerAccounts.summary?.individual_accounts_visible)}</strong></article>
+            <article className="admin-kpi"><span>Consentimento agregado</span><strong>{number(consumerAccounts.summary?.aggregate_consent_accounts)}</strong></article>
+            <article className="admin-kpi"><span>Contas agregadas com localização ativa</span><strong>{number(consumerAccounts.summary?.aggregate_accounts_with_location)}</strong></article>
+          </div>
+          {!consumerAccounts.accounts.length && <p className="notice">Nenhum cadastro individual disponível para esta conta.</p>}
+          {consumerAccounts.accounts.map((account) => (
+            <article className="admin-record" key={account.consumer_ref}>
+              <div className="admin-record-main">
+                <strong>{account.display_name || account.consumer_ref}</strong>
+                <span>{account.scope === "conta_do_proprietario" ? (account.email || "Conta do proprietário") : "Conta com compartilhamento detalhado"}</span>
+                <small>Cadastro em {account.created_at ? new Date(account.created_at).toLocaleDateString("pt-BR") : "—"} · Última atualização {account.updated_at ? new Date(account.updated_at).toLocaleString("pt-BR") : "—"}</small>
+                <small>{number(account.cart_items)} itens no carrinho · {number(account.shopping_list_items)} itens na lista · {account.has_latest_proof ? "Possui prova recente" : "Sem prova recente"}</small>
+                <small>Consentimento agregado: {account.aggregate_consent ? "ativo" : "não ativo"} · Localização: {account.location_active ? "posição ativa" : account.location_consent ? "autorizada, sem posição ativa" : "não autorizada"}</small>
+              </div>
+            </article>
+          ))}
+          <p className="admin-footnote">Contas somente agregadas: {number(consumerAccounts.summary?.aggregate_cart_items)} itens de carrinho e {number(consumerAccounts.summary?.aggregate_list_items)} itens de lista. Esses totais não identificam consumidores individualmente.</p>
         </div>
       )}
 

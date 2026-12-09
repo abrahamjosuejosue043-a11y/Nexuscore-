@@ -256,7 +256,7 @@ class MainActivity : Activity() {
             }
             if (degrees == 0f) raw else Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(degrees) }, true).also { if (it !== raw) raw.recycle() }
         }
-        val bitmap = if (decoded.config == Bitmap.Config.HARDWARE) decoded.copy(Bitmap.Config.ARGB_8888, false) else decoded
+        val bitmap = if (decoded.config == Bitmap.Config.HARDWARE) (decoded.copy(Bitmap.Config.ARGB_8888, false) ?: throw IllegalStateException("Não foi possível converter a imagem para memória compatível.")) else decoded
         val output = File(cacheDir, "justpay-normalized-" + System.currentTimeMillis() + ".jpg")
         var current = bitmap
         var quality = 94

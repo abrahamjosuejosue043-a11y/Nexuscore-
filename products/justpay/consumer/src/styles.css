@@ -258,3 +258,12 @@ nav button.active{background:linear-gradient(180deg,#8b7cf622,transparent)}
 .receipt-screen .panel{border-color:#344c78;background:linear-gradient(145deg,#141f38,#10182d)}
 .receipt-screen .notice{border-color:#5577a844;background:#26395b55;color:#d1def4}
 .receipt-screen .proof-banner{border-color:#3b8e7055;background:#123b3655}
+
+
+/* OS-OCR-FISCAL-02: clean receipt photo capture screen */
+.receipt-capture-panel{display:grid;gap:14px;padding:22px 18px;text-align:center;background:linear-gradient(155deg,#101b31,#111827);border:1px solid #45618b88;border-radius:22px}
+.receipt-capture-panel>b{font-size:14px;color:#edf4ff}
+.receipt-capture-panel>small{font-size:11px;line-height:1.6;color:#aebed5}
+.receipt-capture-icon{width:68px;height:68px;margin:0 auto;display:grid;place-items:center;border-radius:20px;background:linear-gradient(145deg,#163a61,#252a5c);border:1px solid #6fb5ff66;box-shadow:0 0 30px #3b82f633}
+.receipt-capture-icon svg{width:30px;height:30px;color:#a8d7ff}
+.receipt-capture-panel .receipt-file-picker{width:100%;box-sizing:border-box;margin-top:2px}

@@ -1189,6 +1189,11 @@ async def consumer_share_location(
     if not consent or not consent.get("location_while_using") or consent.get("revoked_at"):
         raise HTTPException(status_code=403, detail="Autorize a localização durante o uso antes de compartilhar as coordenadas.")
     now = datetime.now(timezone.utc)
+    # Opportunistic cleanup keeps expired precise positions from accumulating.
+    await _admin_request(
+        "DELETE", "/rest/v1/justpay_consumer_location_sessions",
+        params={"expires_at": "lte." + now.isoformat()},
+    )
     body = {
         "user_id": user_id,
         "latitude": payload.latitude,
@@ -1371,6 +1376,10 @@ async def manager_consumer_locations(
         response.headers["Pragma"] = "no-cache"
     await _verify_manager_owner(authorization)
     now = datetime.now(timezone.utc)
+    await _admin_request(
+        "DELETE", "/rest/v1/justpay_consumer_location_sessions",
+        params={"expires_at": "lte." + now.isoformat()},
+    )
     rows = await _admin_request(
         "GET", "/rest/v1/justpay_consumer_location_sessions",
         params={

@@ -564,3 +564,41 @@ def test_receipt_ocr_uses_configured_primary_provider_first(monkeypatch):
     assert calls == ["groq"]
     assert result["provider"] == "groq"
     assert result["action"]["items"][0]["name"] == "Arroz"
+
+
+def test_groq_qwen_vision_uses_json_compatible_hidden_instruct_mode():
+    import ai_gateway
+
+    options = ai_gateway._groq_vision_options("qwen/qwen3.8-27b")
+    assert options["response_format"] == {"type": "json_object"}
+    assert options["reasoning_effort"] == "none"
+    assert options["reasoning_format"] == "hidden"
+    assert options["temperature"] == 0.7
+
+
+def test_groq_non_qwen_vision_keeps_provider_json_mode():
+    import ai_gateway
+
+    options = ai_gateway._groq_vision_options("some-other-vision-model")
+    assert options == {"response_format": {"type": "json_object"}}
+
+
+def test_gemini_defaults_to_current_flash_model(monkeypatch):
+    import ai_gateway
+
+    monkeypatch.setattr(ai_gateway, "_secret", lambda _name: "")
+    assert ai_gateway._gemini_model() == "gemini-3.8-flash"
+
+
+def test_provider_error_detail_is_bounded_and_does_not_include_request_data():
+    import httpx
+    import ai_gateway
+
+    response = httpx.Response(
+        400,
+        json={"error": {"status": "INVALID_ARGUMENT", "message": "reasoning_format must be hidden for JSON mode"}},
+    )
+    detail = ai_gateway._safe_provider_error_detail(response)
+    assert "INVALID_ARGUMENT" in detail
+    assert "reasoning_format" in detail
+    assert len(detail) < 240

@@ -63,6 +63,7 @@ class MainActivity : Activity() {
     private val mediaPermissionRequest = 4101
     private val geoPermissionRequest = 4102
     private val fileChooserRequest = 4103
+    private val cameraPermissionRequest = 4104
 
     private val appOrigin = "https://appassets.androidplatform.net"
     private lateinit var assetLoader: WebViewAssetLoader
@@ -217,6 +218,11 @@ class MainActivity : Activity() {
 
 
     private fun openReceiptPicker(preferCamera: Boolean): Boolean {
+        if (preferCamera && Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), cameraPermissionRequest)
+            return true
+        }
         return try {
             if (preferCamera) {
                 val photo = File(cacheDir, "justpay-cupom-" + System.currentTimeMillis() + ".jpg")
@@ -408,6 +414,15 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         when (requestCode) {
+            cameraPermissionRequest -> {
+                val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+                if (granted) {
+                    openReceiptPicker(true)
+                } else {
+                    Toast.makeText(this, "Permissão de câmera não concedida. Você ainda pode selecionar o cupom pela galeria.", Toast.LENGTH_LONG).show()
+                    openReceiptPicker(false)
+                }
+            }
             mediaPermissionRequest -> {
                 val request = pendingWebPermission ?: return
                 val granted = permissions.isNotEmpty() && grantResults.isNotEmpty() &&

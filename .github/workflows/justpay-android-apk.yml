@@ -1,5 +1,5 @@
 # Rebuild requested for current JustPay Android source.
-# OS-OCR-FISCAL-02: native full-resolution receipt camera + robust image decoding.
+# OS-OCR-FISCAL-02: isolated final candidate build; native camera and image decode.
 name: JustPay Android APK
 
 on:

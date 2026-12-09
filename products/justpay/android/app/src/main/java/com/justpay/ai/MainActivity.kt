@@ -334,7 +334,7 @@ class MainActivity : Activity() {
                     }
                     stream.flush()
                 }
-                if (output.length() in 1..3_700_000) break
+                if (output.length() > 0L && output.length() <= 3_700_000L) break
                 if (quality > 70) quality -= 6
                 else {
                     val smaller = Bitmap.createScaledBitmap(current, maxOf(1, (current.width * 0.75).toInt()), maxOf(1, (current.height * 0.75).toInt()), true)
@@ -343,7 +343,7 @@ class MainActivity : Activity() {
                     quality = 82
                 }
             }
-            if (output.length() !in 1..3_700_000) {
+            if (output.length() <= 0L || output.length() > 3_700_000L) {
                 output.delete()
                 throw IllegalArgumentException("A imagem ficou grande demais. Capture o cupom em partes.")
             }

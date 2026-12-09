@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Literal
 import httpx
+import math
 import os
 import re
 import unicodedata
@@ -1403,23 +1404,73 @@ async def manager_consumer_locations(
         str(row.get("user_id")) for row in (consents if isinstance(consents, list) else [])
         if row.get("location_while_using") is True and row.get("revoked_at") is None
     }
+    # Match consented, short-lived consumer positions against the Manager's verified store registry.
+    # A nearby store is a geographic lead, not proof that the consumer visited or purchased there.
+    store_rows = await _admin_request(
+        "GET", "/rest/v1/justpay_stores",
+        params={
+            "select": "id,name,brand,address,city,state,latitude,longitude",
+            "active": "eq.true",
+            "verification_status": "eq.verified",
+            "limit": "2000",
+        },
+    )
+    verified_stores = [
+        store for store in (store_rows if isinstance(store_rows, list) else [])
+        if store.get("latitude") is not None and store.get("longitude") is not None
+    ]
+
+    def distance_km(lat1, lon1, lat2, lon2):
+        earth_radius_km = 6371.0088
+        p1, p2 = math.radians(float(lat1)), math.radians(float(lat2))
+        dp = math.radians(float(lat2) - float(lat1))
+        dl = math.radians(float(lon2) - float(lon1))
+        value = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        return 2 * earth_radius_km * math.asin(min(1.0, math.sqrt(value)))
+
     locations = []
     for row in rows if isinstance(rows, list) else []:
         user_id = str(row.get("user_id") or "")
         if not user_id or user_id not in allowed:
             continue
+        latitude, longitude = row.get("latitude"), row.get("longitude")
+        nearby_markets = []
+        for store in verified_stores:
+            try:
+                distance = distance_km(latitude, longitude, store["latitude"], store["longitude"])
+            except (TypeError, ValueError, KeyError):
+                continue
+            if distance <= 10:
+                nearby_markets.append({
+                    "id": store.get("id"),
+                    "name": store.get("name"),
+                    "brand": store.get("brand"),
+                    "address": store.get("address"),
+                    "city": store.get("city"),
+                    "state": store.get("state"),
+                    "distance_km": round(distance, 2),
+                })
+        nearby_markets.sort(key=lambda market: market["distance_km"])
         locations.append({
             "consumer_ref": "XXR-" + user_id.replace("-", "")[:8].upper(),
-            "latitude": row.get("latitude"),
-            "longitude": row.get("longitude"),
+            "latitude": latitude,
+            "longitude": longitude,
             "accuracy_m": row.get("accuracy_m"),
             "captured_at": row.get("captured_at"),
             "expires_at": row.get("expires_at"),
+            "nearby_markets": nearby_markets[:5],
+            "nearby_market_count": len(nearby_markets),
+            "market_search_url": "https://www.google.com/maps/search/supermercados+e+mercados/@"
+                + str(latitude) + "," + str(longitude) + ",14z",
             "status": "active",
         })
     return {
         "locations": locations,
         "count": len(locations),
+        "verified_stores_in_registry": len(verified_stores),
+        "consumers_with_nearby_verified_markets": sum(1 for location in locations if location["nearby_market_count"]),
+        "matched_nearby_market_references": sum(location["nearby_market_count"] for location in locations),
+        "matching_radius_km": 10,
         "retention_minutes": 10,
         "updated_at": now.isoformat(),
     }

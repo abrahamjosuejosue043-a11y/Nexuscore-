@@ -16,6 +16,7 @@ export default function AdminOperations({ role }) {
   const [consumerAccounts, setConsumerAccounts] = useState({ accounts: [], summary: {} });
   const [financeRows, setFinanceRows] = useState([]);
   const [auditRows, setAuditRows] = useState([]);
+  const [receiptImageAudits, setReceiptImageAudits] = useState([]);
   const [partners, setPartners] = useState([]);
   const [catalogItems, setCatalogItems] = useState([]);
   const [partnerName, setPartnerName] = useState("");
@@ -149,6 +150,8 @@ export default function AdminOperations({ role }) {
         .order("created_at", { ascending: false }).limit(100);
       if (queryError) throw queryError;
       setAuditRows(data || []);
+      const fiscal = await request("/api/manager/receipt-image-audits?limit=100");
+      setReceiptImageAudits(Array.isArray(fiscal.audits) ? fiscal.audits : []);
     } catch (err) { setError(err.message || "Falha ao carregar auditoria."); }
     finally { setLoading(false); }
   }, []);
@@ -739,6 +742,17 @@ export default function AdminOperations({ role }) {
           {auditRows.map((row) => <article className="admin-record" key={row.id}>
             <div className="admin-record-main"><strong>{row.module} · {row.action}</strong><span>{row.summary || "Sem resumo"}</span><small>{new Date(row.created_at).toLocaleString("pt-BR")} · Registro {row.record_id || "sem referência"}</small></div>
           </article>)}
+          <div className="admin-list-heading"><h3>Auditorias fiscais por imagem</h3><span>{receiptImageAudits.length} registros</span></div>
+          {!receiptImageAudits.length && <p className="notice">Nenhuma leitura de cupom por imagem foi registrada.</p>}
+          {receiptImageAudits.map((row) => <article className="admin-record" key={row.id}>
+            <div className="admin-record-main">
+              <strong>{row.audit_status === "validated" ? "Auditoria validada" : row.audit_status === "divergence" ? "Divergência identificada" : row.audit_status === "needs_review" ? "Revisão necessária" : "Cupom extraído · aguardando comparativo"}</strong>
+              <span>{Array.isArray(row.extracted_items) ? row.extracted_items.length : 0} itens · {row.total_amount == null ? "Total não identificado" : money(row.total_amount)}</span>
+              <small>{row.created_at ? new Date(row.created_at).toLocaleString("pt-BR") : "Data não informada"} · Motor: {row.provider || "IA"}</small>
+            </div>
+            <strong className="admin-record-total">{row.audit_status === "divergence" ? "Verificar diferenças" : row.audit_status === "validated" ? "Sem divergências" : "Pendente"}</strong>
+          </article>)}
+          <p className="admin-footnote">Registros operacionais de auditoria. A imagem original do cupom não é armazenada nesta tabela nem exibida a parceiros comerciais.</p>
           <p className="admin-footnote">A trilha é somente leitura nesta tela. Acesso e alterações seguem as políticas RLS do Supabase.</p>
         </div>
       )}

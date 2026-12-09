@@ -7,6 +7,13 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.graphics.ImageDecoder
+import android.os.Build
+import androidx.exifinterface.media.ExifInterface
+import java.io.ByteArrayOutputStream
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -217,19 +224,82 @@ class MainActivity : Activity() {
         setContentView(appWebView)
     }
 
+
+    private fun normalizeReceiptImage(sourceUri: Uri): Uri {
+        val decoded = if (Build.VERSION.SDK_INT >= 28) {
+            val source = ImageDecoder.createSource(contentResolver, sourceUri)
+            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                val originalWidth = info.size.width
+                val originalHeight = info.size.height
+                val scale = minOf(1.0, 4096.0 / maxOf(originalWidth, originalHeight))
+                decoder.setTargetSize(maxOf(1, (originalWidth * scale).toInt()), maxOf(1, (originalHeight * scale).toInt()))
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.isMutableRequired = false
+            }
+        } else {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(sourceUri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("O Android não reconheceu o formato desta imagem.")
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 4096) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+            val raw = contentResolver.openInputStream(sourceUri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                ?: throw IllegalArgumentException("Não foi possível abrir a imagem selecionada.")
+            val orientation = runCatching {
+                contentResolver.openInputStream(sourceUri)?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
+            }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+            val degrees = when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+            if (degrees == 0f) raw else Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(degrees) }, true).also { if (it !== raw) raw.recycle() }
+        }
+        val bitmap = if (decoded.config == Bitmap.Config.HARDWARE) decoded.copy(Bitmap.Config.ARGB_8888, false) else decoded
+        val output = File(cacheDir, "justpay-normalized-" + System.currentTimeMillis() + ".jpg")
+        var current = bitmap
+        var quality = 94
+        var bytes: ByteArray
+        do {
+            val stream = ByteArrayOutputStream()
+            current.compress(Bitmap.CompressFormat.JPEG, quality, stream)
+            bytes = stream.toByteArray()
+            if (bytes.size <= 4_300_000) break
+            if (quality > 82) quality -= 4
+            else {
+                val smaller = Bitmap.createScaledBitmap(current, maxOf(1, (current.width * 0.82).toInt()), maxOf(1, (current.height * 0.82).toInt()), true)
+                if (current !== bitmap) current.recycle()
+                current = smaller
+                quality = 90
+            }
+        } while (current.width > 1600 || bytes.size > 4_300_000)
+        output.outputStream().use { it.write(bytes) }
+        if (current !== bitmap) current.recycle()
+        if (bitmap !== decoded) bitmap.recycle()
+        decoded.recycle()
+        val normalizedUri = FileProvider.getUriForFile(this, packageName + ".fileprovider", output)
+        grantUriPermission(packageName, normalizedUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return normalizedUri
+    }
+
     @Deprecated("Deprecated in Android API; WebView file chooser callback still uses activity result")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == fileChooserRequest) {
             val callback = pendingFileChooser ?: return
-            val uri = if (resultCode == RESULT_OK) {
+            val originalUri = if (resultCode == RESULT_OK) {
                 val captured = pendingCaptureUri
                 val captureAvailable = captured != null && runCatching {
                     contentResolver.openFileDescriptor(captured, "r")?.use { it.statSize > 0 } == true
                 }.getOrDefault(false)
                 if (captureAvailable) captured else data?.data ?: data?.clipData?.getItemAt(0)?.uri
             } else null
-            callback.onReceiveValue(uri?.let { arrayOf(it) })
+            val normalizedUri = if (originalUri != null) runCatching { normalizeReceiptImage(originalUri) }.getOrElse { error ->
+                runOnUiThread { Toast.makeText(this, error.message ?: "Não foi possível converter a imagem do cupom.", Toast.LENGTH_LONG).show() }
+                null
+            } else null
+            callback.onReceiveValue(normalizedUri?.let { arrayOf(it) })
             pendingFileChooser = null
             pendingCaptureUri = null
         }

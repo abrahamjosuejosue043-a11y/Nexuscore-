@@ -21,4 +21,4 @@ REVOKE ALL ON TABLE public.justpay_consumer_location_sessions FROM anon, authent
 GRANT ALL ON TABLE public.justpay_consumer_location_sessions TO service_role;
 
 COMMENT ON TABLE public.justpay_consumer_location_sessions IS
-'Precise consumer location for owner-only operational view; expires after 10 minutes and is deleted immediately when location consent is revoked.';
+'Precise consumer location for owner-only operational view; expires from Manager visibility after 10 minutes, is purged on subsequent location API activity, and is deleted immediately when location consent is revoked.';

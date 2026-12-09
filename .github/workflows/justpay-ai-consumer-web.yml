@@ -1,7 +1,7 @@
 name: JustPay.AI Consumer Web
 on:
   push:
-    branches: [feature/justpay-ai-consumer-web]
+    branches: [feature/justpay-ai-consumer-web, feature/os-master-01-release]
     paths:
       - "products/justpay/consumer/**"
       - "products/justpay/backend/**"

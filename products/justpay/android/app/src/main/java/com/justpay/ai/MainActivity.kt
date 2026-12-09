@@ -227,18 +227,21 @@ class MainActivity : Activity() {
                     clipData = android.content.ClipData.newRawUri("JustPay receipt", captureUri)
                 }
                 val handlers = packageManager.queryIntentActivities(cameraIntent, PackageManager.MATCH_DEFAULT_ONLY)
-                if (handlers.isNotEmpty()) {
-                    handlers.forEach { info ->
-                        val targetPackage = info.activityInfo?.packageName ?: return@forEach
-                        grantUriPermission(targetPackage, captureUri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                    }
-                    pendingCaptureFile = photo
-                    pendingCaptureUri = captureUri
+                handlers.forEach { info ->
+                    val targetPackage = info.activityInfo?.packageName ?: return@forEach
+                    grantUriPermission(targetPackage, captureUri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                }
+                pendingCaptureFile = photo
+                pendingCaptureUri = captureUri
+                try {
                     startActivityForResult(cameraIntent, fileChooserRequest)
                     return true
+                } catch (error: ActivityNotFoundException) {
+                    photo.delete()
+                    pendingCaptureFile = null
+                    pendingCaptureUri = null
+                    Toast.makeText(this, "Câmera nativa indisponível. Abrindo a galeria.", Toast.LENGTH_LONG).show()
                 }
-                photo.delete()
-                Toast.makeText(this, "Câmera nativa indisponível. Abrindo a galeria para selecionar o cupom.", Toast.LENGTH_LONG).show()
             }
             val galleryIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)

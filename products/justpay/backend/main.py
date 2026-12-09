@@ -1544,6 +1544,96 @@ async def manager_consumer_data_audit(
     }
 
 
+@app.get("/api/manager/consumer-accounts")
+async def manager_consumer_accounts(
+    authorization: str | None = Header(default=None),
+    response: Response = None,
+):
+    """Owner-only consumer account registry with detail/aggregate consent boundaries."""
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    owner_id = await _verify_manager_owner(authorization)
+    profiles = await _admin_request(
+        "GET", "/rest/v1/justpay_consumer_profiles",
+        params={"select": "user_id,display_name,email,created_at,updated_at,cart,shopping_list,latest_proof",
+                "order": "created_at.desc", "limit": "5000"},
+    )
+    consents = await _admin_request(
+        "GET", "/rest/v1/justpay_user_consents",
+        params={"select": "user_id,aggregate_analytics,detailed_analytics,location_while_using,revoked_at",
+                "limit": "5000"},
+    )
+    consent_by_user = {
+        str(row.get("user_id")): row for row in (consents if isinstance(consents, list) else [])
+    }
+    now = datetime.now(timezone.utc)
+    locations = await _admin_request(
+        "GET", "/rest/v1/justpay_consumer_location_sessions",
+        params={"select": "user_id,expires_at", "expires_at": "gt." + now.isoformat(), "limit": "5000"},
+    )
+    active_location_ids = {
+        str(row.get("user_id")) for row in (locations if isinstance(locations, list) else [])
+    }
+    accounts = []
+    aggregate_accounts = 0
+    aggregate_cart_items = 0
+    aggregate_list_items = 0
+    aggregate_location_accounts = 0
+    for profile in profiles if isinstance(profiles, list) else []:
+        user_id = str(profile.get("user_id") or "")
+        consent = consent_by_user.get(user_id, {})
+        own = user_id == owner_id
+        aggregate = consent.get("aggregate_analytics") is True and consent.get("revoked_at") is None
+        detailed = consent.get("detailed_analytics") is True and consent.get("revoked_at") is None
+        location_active = (
+            user_id in active_location_ids
+            and consent.get("location_while_using") is True
+            and consent.get("revoked_at") is None
+        )
+        cart_count = len(profile.get("cart")) if isinstance(profile.get("cart"), list) else 0
+        list_count = len(profile.get("shopping_list")) if isinstance(profile.get("shopping_list"), list) else 0
+        if aggregate:
+            aggregate_accounts += 1
+            aggregate_cart_items += cart_count
+            aggregate_list_items += list_count
+            if location_active:
+                aggregate_location_accounts += 1
+        if not own and not detailed:
+            continue
+        accounts.append({
+            "consumer_ref": "Sua conta" if own else "XXR-" + user_id.replace("-", "")[:8].upper(),
+            "scope": "conta_do_proprietario" if own else "consentimento_detalhado",
+            "display_name": profile.get("display_name") if own else None,
+            "email": profile.get("email") if own else None,
+            "created_at": profile.get("created_at"),
+            "updated_at": profile.get("updated_at"),
+            "cart_items": cart_count,
+            "shopping_list_items": list_count,
+            "has_latest_proof": bool(profile.get("latest_proof")),
+            "aggregate_consent": bool(aggregate),
+            "location_consent": bool(consent.get("location_while_using") and consent.get("revoked_at") is None),
+            "location_active": location_active,
+        })
+    return {
+        "accounts": accounts,
+        "summary": {
+            "registered_accounts": len(profiles) if isinstance(profiles, list) else 0,
+            "individual_accounts_visible": len(accounts),
+            "aggregate_consent_accounts": aggregate_accounts,
+            "aggregate_cart_items": aggregate_cart_items,
+            "aggregate_list_items": aggregate_list_items,
+            "aggregate_accounts_with_location": aggregate_location_accounts,
+        },
+        "privacy": {
+            "other_accounts_require_detailed_consent_for_individual_view": True,
+            "aggregate_only_accounts_are_counted_without_individual_identifiers": True,
+            "exact_coordinates_are_available_only_in_the_owner_location_view": True,
+        },
+        "updated_at": now.isoformat(),
+    }
+
+
 @app.get("/api/manager/overview")
 async def manager_platform_overview(authorization: str | None = Header(default=None)):
     """Owner-only aggregate operational counts for the JustPay consumer data platform."""

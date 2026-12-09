@@ -556,7 +556,7 @@ export default function AdminOperations({ role }) {
                   <div className="admin-item" key={index}>
                     <div className="admin-record-main">
                       <span>{item.name} · {number(item.quantity)} {item.unit}{item.unit_price == null ? "" : " · " + money(item.unit_price) + " / un."}</span>
-                      <small>Origem: {item.source} · Tipo de preço: {item.price_type}{item.captured_at ? " · Capturado em " + new Date(item.captured_at).toLocaleString("pt-BR") : ""} · Evidência de etiqueta: {item.has_label_evidence ? "disponível" : "não enviada"}{item.ean ? " · EAN " + item.ean : ""}</small>
+                      <small>Origem: {item.source || "não informada"} · Tipo de preço: {item.price_type || "não informado"}{item.captured_at ? " · Capturado em " + new Date(item.captured_at).toLocaleString("pt-BR") : ""} · Evidência de etiqueta: {item.has_label_evidence ? "disponível" : "não enviada"}{item.ean ? " · EAN " + item.ean : ""}</small>
                     </div>
                     <strong>{item.line_total == null ? "—" : money(item.line_total)}</strong>
                   </div>

@@ -1052,7 +1052,7 @@ async def manager_consumer_carts(
     owner_id = await _verify_manager_owner(authorization)
     profiles = await _admin_request(
         "GET", "/rest/v1/justpay_consumer_profiles",
-        params={"select": "user_id,shopping_list,cart,updated_at", "limit": "1000"},
+        params={"select": "user_id,shopping_list,cart,created_at,updated_at", "limit": "1000"},
     )
     consents = await _admin_request(
         "GET", "/rest/v1/justpay_user_consents",
@@ -1110,6 +1110,7 @@ async def manager_consumer_carts(
             continue
         accounts.append({
             "scope": "sua_conta" if is_owner_data else "compartilhamento_detalhado",
+            "created_at": profile.get("created_at"),
             "updated_at": profile.get("updated_at"),
             "cart_items": cart_items, "shopping_list_items": list_items,
         })

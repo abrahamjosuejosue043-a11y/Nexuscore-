@@ -29,6 +29,10 @@ import android.webkit.GeolocationPermissions
 import android.webkit.ValueCallback
 import android.content.pm.PackageManager
 import android.content.Intent
+import android.content.ActivityNotFoundException
+import java.io.FileOutputStream
+import java.io.PrintWriter
+import java.io.StringWriter
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
@@ -56,6 +60,7 @@ class MainActivity : Activity() {
     private var pendingGeoOrigin: String? = null
     private var pendingFileChooser: ValueCallback<Array<Uri>>? = null
     private var pendingCaptureUri: Uri? = null
+    private var pendingCaptureFile: File? = null
     private val mediaPermissionRequest = 4101
     private val geoPermissionRequest = 4102
     private val fileChooserRequest = 4103
@@ -100,6 +105,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installCrashDiagnostics()
         window.statusBarColor = Color.rgb(17, 24, 39)
         window.navigationBarColor = Color.BLACK
         assetLoader = WebViewAssetLoader.Builder()
@@ -130,35 +136,9 @@ class MainActivity : Activity() {
                     filePathCallback: ValueCallback<Array<Uri>>,
                     fileChooserParams: FileChooserParams
                 ): Boolean {
-                    pendingFileChooser?.onReceiveValue(null)
+                    runCatching { pendingFileChooser?.onReceiveValue(null) }
                     pendingFileChooser = filePathCallback
-                    return try {
-                        if (fileChooserParams.isCaptureEnabled) {
-                            val photo = File(cacheDir, "justpay-cupom-" + System.currentTimeMillis() + ".jpg")
-                            val captureUri = FileProvider.getUriForFile(this@MainActivity, packageName + ".fileprovider", photo)
-                            pendingCaptureUri = captureUri
-                            val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
-                                putExtra(MediaStore.EXTRA_OUTPUT, captureUri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                                clipData = android.content.ClipData.newRawUri("JustPay receipt", captureUri)
-                            }
-                            startActivityForResult(cameraIntent, fileChooserRequest)
-                        } else {
-                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                                addCategory(Intent.CATEGORY_OPENABLE)
-                                type = "image/*"
-                                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
-                            }
-                            startActivityForResult(Intent.createChooser(intent, "Selecionar imagem do cupom"), fileChooserRequest)
-                        }
-                        true
-                    } catch (_: Exception) {
-                        pendingCaptureUri = null
-                        pendingFileChooser?.onReceiveValue(null)
-                        pendingFileChooser = null
-                        Toast.makeText(this@MainActivity, "Não foi possível abrir a câmera ou galeria deste aparelho.", Toast.LENGTH_LONG).show()
-                        false
-                    }
+                    return openReceiptPicker(fileChooserParams.isCaptureEnabled)
                 }
 
                 override fun onPermissionRequest(request: PermissionRequest) {
@@ -224,6 +204,76 @@ class MainActivity : Activity() {
         setContentView(appWebView)
     }
 
+
+    private fun openReceiptPicker(preferCamera: Boolean): Boolean {
+        return try {
+            if (preferCamera) {
+                val photo = File(cacheDir, "justpay-cupom-" + System.currentTimeMillis() + ".jpg")
+                val captureUri = FileProvider.getUriForFile(this, packageName + ".fileprovider", photo)
+                val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                    putExtra(MediaStore.EXTRA_OUTPUT, captureUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    clipData = android.content.ClipData.newRawUri("JustPay receipt", captureUri)
+                }
+                val handlers = packageManager.queryIntentActivities(cameraIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                if (handlers.isNotEmpty()) {
+                    handlers.forEach { info ->
+                        val targetPackage = info.activityInfo?.packageName ?: return@forEach
+                        grantUriPermission(targetPackage, captureUri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    }
+                    pendingCaptureFile = photo
+                    pendingCaptureUri = captureUri
+                    startActivityForResult(cameraIntent, fileChooserRequest)
+                    return true
+                }
+                photo.delete()
+                Toast.makeText(this, "Câmera nativa indisponível. Abrindo a galeria para selecionar o cupom.", Toast.LENGTH_LONG).show()
+            }
+            val galleryIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+            }
+            startActivityForResult(Intent.createChooser(galleryIntent, "Selecionar imagem do cupom"), fileChooserRequest)
+            true
+        } catch (error: ActivityNotFoundException) {
+            finishFileChooserWithError("Este aparelho não encontrou câmera nem galeria compatível.")
+            false
+        } catch (error: SecurityException) {
+            finishFileChooserWithError("O Android bloqueou a abertura da câmera ou galeria. Verifique as permissões do aplicativo.")
+            false
+        } catch (error: Exception) {
+            finishFileChooserWithError("Não foi possível abrir a câmera ou galeria. Tente selecionar a imagem novamente.")
+            false
+        }
+    }
+
+    private fun finishFileChooserWithError(message: String) {
+        pendingCaptureFile?.delete()
+        pendingCaptureFile = null
+        pendingCaptureUri = null
+        runCatching { pendingFileChooser?.onReceiveValue(null) }
+        pendingFileChooser = null
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun installCrashDiagnostics() {
+        val prefs = getSharedPreferences("justpay_native_diagnostics", MODE_PRIVATE)
+        if (prefs.getBoolean("previous_crash", false)) {
+            Toast.makeText(this, "O JustPay foi recuperado de uma falha anterior. O diagnóstico foi preservado.", Toast.LENGTH_LONG).show()
+            prefs.edit().putBoolean("previous_crash", false).apply()
+        }
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching {
+                prefs.edit().putBoolean("previous_crash", true).apply()
+                val writer = StringWriter()
+                error.printStackTrace(PrintWriter(writer))
+                File(filesDir, "justpay-last-crash.txt").writeText("thread=" + thread.name + "\n" + writer.toString().take(16000))
+            }
+            previous?.uncaughtException(thread, error)
+        }
+    }
 
     private fun normalizeReceiptImage(sourceUri: Uri): Uri {
         val decoded = if (Build.VERSION.SDK_INT >= 28) {

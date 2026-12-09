@@ -3,6 +3,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Literal
 import httpx
+import hashlib
+import logging
+import math
 import os
 import re
 import unicodedata
@@ -564,6 +567,11 @@ class ConsumerConsentRequest(BaseModel):
     detailed_analytics: bool = False
     location_while_using: bool = False
 
+class ConsumerLocationRequest(BaseModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    accuracy_m: float | None = Field(default=None, ge=0, le=100000)
+
 
 class ConsumerProfileUpdate(BaseModel):
     display_name: str | None = Field(default=None, max_length=100)
@@ -649,6 +657,20 @@ class _NfceHTMLParser(HTMLParser):
             self.current_cell = None
 
 
+def _nfce_valid_access_key(key: str) -> bool:
+    if not re.fullmatch(r"\d{44}", key or ""):
+        return False
+    if key[:2] not in {"11","12","13","14","15","16","17","21","22","23","24","25","26","27","28","29","31","32","33","35","41","42","43","50","51","52","53"}:
+        return False
+    if key[20:22] not in {"65", "59"}:
+        return False
+    weights = (2, 3, 4, 5, 6, 7, 8, 9)
+    total = sum(int(digit) * weights[index % 8] for index, digit in enumerate(reversed(key[:43])))
+    remainder = total % 11
+    check_digit = 0 if remainder < 2 else 11 - remainder
+    return check_digit == int(key[43])
+
+
 def _nfce_host_and_key(qr_payload: str):
     try:
         parsed = urlsplit(qr_payload.strip())
@@ -668,7 +690,7 @@ def _nfce_host_and_key(qr_payload: str):
             if match:
                 access_key = match.group(1)
                 break
-        if not access_key:
+        if not access_key or not _nfce_valid_access_key(access_key):
             raise ValueError
         return parsed, host, access_key
     except (ValueError, TypeError):
@@ -946,7 +968,7 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
             rendered_url, rendered_host, rendered_key = _nfce_host_and_key(payload.official_page_url)
         except HTTPException:
             raise HTTPException(status_code=422, detail="O conteúdo enviado não corresponde ao portal oficial da NFC-e informado no QR Code.")
-        if rendered_host != host or rendered_key != access_key or not rendered_url.path.startswith("/NFCeConsultaPublica/"):
+        if rendered_host != host or rendered_key != access_key:
             raise HTTPException(status_code=422, detail="A página SEFAZ enviada não corresponde à chave de acesso do QR Code lido.")
         from xml.sax.saxutils import escape as xml_escape
         rendered_document = official_html + "<div id='justpay-visible-sefaz-text'>" + xml_escape(official_text[:500000]) + "</div>"
@@ -959,7 +981,7 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
             html, fetch_error = None, "Não foi possível conectar ao portal fiscal agora."
     items, page_text = _nfce_parse_items(html) if html else ([], "")
     ai_parse_provider = None
-    if official_html is None and not items and len(page_text.strip()) >= 40:
+    if not items and len(page_text.strip()) >= 40:
         safe_text = re.sub(r"(?i)\b\d{11,14}\b", "[DOCUMENTO]", page_text)
         safe_text = re.sub(r"(?i)(?:\+?55\s*)?(?:\(?\d{2}\)?\s*)?9?\d{4}[- ]?\d{4}", "[TELEFONE]", safe_text)
         try:
@@ -1010,11 +1032,71 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
     else:
         saved = await _admin_request("POST", "/rest/v1/justpay_consumer_receipts", body=body)
     receipt_id = saved[0]["id"] if isinstance(saved, list) and saved else (existing[0]["id"] if existing else None)
+
+    # A private receipt becomes an aggregate purchase event only when the fiscal item list
+    # was extracted and the consumer has active aggregate-analytics consent.
+    # Raw receipt images, shelf evidence, CPF and the un-hashed access key are never shared.
+    analytics_shared = False
+    analytics_status = "awaiting_verified_items" if parse_status != "parsed" else "consent_not_granted"
+    analytics_event_id = None
+    analytics_validation_status = None
+    if parse_status == "parsed" and isinstance(items, list) and 1 <= len(items) <= 100:
+        try:
+            consent = await _consumer_consent(user_id)
+            if consent and consent.get("aggregate_analytics") is True and not consent.get("revoked_at"):
+                purchase_items = []
+                for item in items:
+                    if not isinstance(item, dict):
+                        raise ValueError("item fiscal inválido")
+                    name = str(item.get("name") or "").strip()[:160]
+                    quantity = float(item.get("quantity") or 0)
+                    unit_price = float(item.get("unit_price") or 0)
+                    line_total = float(item.get("line_total") if item.get("line_total") is not None else quantity * unit_price)
+                    if not name or quantity <= 0 or unit_price < 0 or line_total < 0:
+                        raise ValueError("campos fiscais incompletos")
+                    purchase_items.append({
+                        "product_id": None, "product_name": name,
+                        "category": str(item.get("category") or "Geral")[:80],
+                        "quantity": quantity, "unit": str(item.get("unit") or "un")[:20],
+                        "unit_price": unit_price, "line_total": line_total,
+                    })
+                fingerprint = hashlib.sha256(access_key.encode("ascii")).hexdigest()
+                event_result = await _admin_request(
+                    "POST", "/rest/v1/rpc/justpay_record_consumer_purchase",
+                    body={
+                        "p_user_id": user_id, "p_store_id": None,
+                        "p_occurred_at": issued_at or datetime.now(timezone.utc).isoformat(),
+                        "p_source": "receipt",
+                        "p_total_amount": total_amount if total_amount is not None else sum(x["line_total"] for x in purchase_items),
+                        "p_receipt_fingerprint": fingerprint, "p_sharing_scope": "aggregate",
+                        "p_consent_version": consent.get("consent_version"), "p_items": purchase_items,
+                    },
+                )
+                if isinstance(event_result, dict) and event_result.get("event_id"):
+                    analytics_shared = True
+                    analytics_event_id = event_result["event_id"]
+                    analytics_validation_status = event_result.get("validation_status")
+                    analytics_status = "duplicate" if event_result.get("duplicate") else "received"
+                else:
+                    analytics_status = "sync_failed"
+            else:
+                analytics_status = "consent_not_granted"
+        except Exception as exc:
+            logging.getLogger("justpay.consumer").warning(
+                "Receipt analytics sync failed (%s)", type(exc).__name__
+            )
+            analytics_status = "sync_failed"
+    elif parse_status == "parsed" and len(items) > 100:
+        analytics_status = "item_limit_exceeded"
+
     return {"status": parse_status, "saved": True, "receipt_id": receipt_id,
             "access_key": access_key, "issuer_host": host, "issued_at": issued_at,
             "total_amount": total_amount, "items": items, "items_count": len(items), "ai_parse_provider": ai_parse_provider,
             "reconciliation": reconciliation, "shelf_items": [item.model_dump() for item in payload.shelf_items], "discrepancies": [x for x in reconciliation if x.get("price_status") in ("overcharged", "undercharged", "needs_review")], "status_message": status_message,
-            "history_scope": "private_to_account", "analytics_shared": False}
+            "history_scope": "private_to_account", "analytics_shared": analytics_shared,
+            "analytics_status": analytics_status, "analytics_event_id": analytics_event_id,
+            "analytics_validation_status": analytics_validation_status,
+            "status_extracao": "SUCESSO" if parse_status == "parsed" and items else "PENDENTE"}
 
 
 @app.get("/api/consumer/receipts")
@@ -1033,6 +1115,103 @@ async def _consumer_consent(user_id: str):
                 "user_id": f"eq.{user_id}", "limit": "1"},
     )
     return rows[0] if isinstance(rows, list) and rows else None
+
+
+@app.get("/api/manager/consumer-carts")
+async def manager_consumer_carts(
+    authorization: str | None = Header(default=None),
+    response: Response = None,
+):
+    """Owner-only view of the owner's own cart and carts shared with detailed consent."""
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    owner_id = await _verify_manager_owner(authorization)
+    profiles = await _admin_request(
+        "GET", "/rest/v1/justpay_consumer_profiles",
+        params={"select": "user_id,shopping_list,cart,created_at,updated_at", "limit": "1000"},
+    )
+    consents = await _admin_request(
+        "GET", "/rest/v1/justpay_user_consents",
+        params={"select": "user_id,detailed_analytics,revoked_at", "limit": "1000"},
+    )
+    detailed_ids = {
+        str(row.get("user_id")) for row in (consents if isinstance(consents, list) else [])
+        if row.get("detailed_analytics") is True and row.get("revoked_at") is None
+    }
+
+    def normalize_items(value):
+        normalized = []
+        if not isinstance(value, list):
+            return normalized
+        for raw in value[:200]:
+            if not isinstance(raw, dict):
+                continue
+            name = str(raw.get("name") or raw.get("product_name") or raw.get("productName") or raw.get("title") or "").strip()[:160]
+            if not name:
+                continue
+            try:
+                quantity = float(raw.get("quantity", raw.get("qty", 1)) or 1)
+                if quantity <= 0 or quantity > 100000:
+                    quantity = 1.0
+            except (TypeError, ValueError):
+                quantity = 1.0
+            try:
+                unit_price = float(raw.get("unit_price", raw.get("price"))) if raw.get("unit_price", raw.get("price")) is not None else None
+                if unit_price is not None and (unit_price < 0 or unit_price > 100000000):
+                    unit_price = None
+            except (TypeError, ValueError):
+                unit_price = None
+            try:
+                line_total = float(raw.get("line_total")) if raw.get("line_total") is not None else (
+                    round(quantity * unit_price, 2) if unit_price is not None else None
+                )
+            except (TypeError, ValueError):
+                line_total = round(quantity * unit_price, 2) if unit_price is not None else None
+            normalized.append({
+                "name": name, "quantity": quantity, "unit": str(raw.get("unit") or "un")[:20],
+                "unit_price": unit_price, "line_total": line_total,
+                "category": str(raw.get("category") or "Geral")[:80],
+                "source": (str(raw.get("source")).strip()[:40] if raw.get("source") else None),
+                "price_type": (str(raw.get("priceType") or raw.get("price_type")).strip()[:40] if (raw.get("priceType") or raw.get("price_type")) else None),
+                "captured_at": raw.get("labelCapturedAt") or raw.get("captured_at"),
+                "has_label_evidence": bool(raw.get("labelPhoto") or raw.get("label_photo")),
+                "ean": str(raw.get("ean") or raw.get("barcode") or "")[:14] or None,
+            })
+        return normalized
+
+    accounts = []
+    for profile in (profiles if isinstance(profiles, list) else []):
+        profile_user_id = str(profile.get("user_id") or "")
+        is_owner_data = profile_user_id == owner_id
+        if not is_owner_data and profile_user_id not in detailed_ids:
+            continue
+        cart_items = normalize_items(profile.get("cart"))
+        list_items = normalize_items(profile.get("shopping_list"))
+        if not cart_items and not list_items:
+            continue
+        accounts.append({
+            "scope": "sua_conta" if is_owner_data else "compartilhamento_detalhado",
+            "created_at": profile.get("created_at"),
+            "updated_at": profile.get("updated_at"),
+            "cart_items": cart_items, "shopping_list_items": list_items,
+        })
+
+    return {
+        "accounts": accounts,
+        "summary": {
+            "visible_accounts": len(accounts),
+            "active_carts": sum(1 for account in accounts if account["cart_items"]),
+            "cart_items": sum(len(account["cart_items"]) for account in accounts),
+            "shopping_list_items": sum(len(account["shopping_list_items"]) for account in accounts),
+        },
+        "privacy": {
+            "own_account_visible": True,
+            "other_accounts_require_detailed_consent": True,
+            "purchase_status": "not_finalized",
+        },
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
 
 
 @app.get("/api/consumer/consent")
@@ -1073,7 +1252,60 @@ async def consumer_set_consent(payload: ConsumerConsentRequest, authorization: s
         )
     else:
         rows = await _admin_request("POST", "/rest/v1/justpay_user_consents", body=body)
+    if not payload.location_while_using:
+        # Revoke the latest precise location immediately; the Manager must not keep showing it.
+        await _admin_request(
+            "DELETE", "/rest/v1/justpay_consumer_location_sessions",
+            params={"user_id": f"eq.{user_id}"},
+        )
     return {"status": "saved", "consent": rows[0] if isinstance(rows, list) and rows else body}
+
+
+@app.post("/api/consumer/location")
+async def consumer_share_location(
+    payload: ConsumerLocationRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Store one short-lived precise location only while the user has explicitly consented."""
+    user_id = await _verify_supabase_user(authorization)
+    consent = await _consumer_consent(user_id)
+    if not consent or not consent.get("location_while_using") or consent.get("revoked_at"):
+        raise HTTPException(status_code=403, detail="Autorize a localização durante o uso antes de compartilhar as coordenadas.")
+    now = datetime.now(timezone.utc)
+    # Opportunistic cleanup keeps expired precise positions from accumulating.
+    await _admin_request(
+        "DELETE", "/rest/v1/justpay_consumer_location_sessions",
+        params={"expires_at": "lte." + now.isoformat()},
+    )
+    body = {
+        "user_id": user_id,
+        "latitude": payload.latitude,
+        "longitude": payload.longitude,
+        "accuracy_m": payload.accuracy_m,
+        "captured_at": now.isoformat(),
+        "expires_at": (now + timedelta(minutes=10)).isoformat(),
+        "updated_at": now.isoformat(),
+    }
+    existing = await _admin_request(
+        "GET", "/rest/v1/justpay_consumer_location_sessions",
+        params={"select": "user_id", "user_id": f"eq.{user_id}", "limit": "1"},
+    )
+    if existing:
+        rows = await _admin_request(
+            "PATCH", "/rest/v1/justpay_consumer_location_sessions",
+            params={"user_id": f"eq.{user_id}"},
+            body={key: value for key, value in body.items() if key != "user_id"},
+        )
+    else:
+        rows = await _admin_request("POST", "/rest/v1/justpay_consumer_location_sessions", body=body)
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=502, detail="As coordenadas não foram confirmadas no banco.")
+    return {
+        "status": "shared",
+        "captured_at": body["captured_at"],
+        "expires_at": body["expires_at"],
+        "accuracy_m": payload.accuracy_m,
+    }
 
 
 @app.get("/api/consumer/profile")
@@ -1213,6 +1445,331 @@ async def consumer_record_purchase(payload: ConsumerPurchaseRequest, authorizati
         "validation_status": result.get("validation_status", "pending"),
         "sharing_scope": sharing_scope,
         "items_received": result.get("items_received", len(payload.items)),
+    }
+
+
+@app.get("/api/manager/consumer-locations")
+async def manager_consumer_locations(
+    authorization: str | None = Header(default=None),
+    response: Response = None,
+):
+    """Owner-only exact locations shared during an active, consented consumer session."""
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    await _verify_manager_owner(authorization)
+    now = datetime.now(timezone.utc)
+    await _admin_request(
+        "DELETE", "/rest/v1/justpay_consumer_location_sessions",
+        params={"expires_at": "lte." + now.isoformat()},
+    )
+    rows = await _admin_request(
+        "GET", "/rest/v1/justpay_consumer_location_sessions",
+        params={
+            "select": "user_id,latitude,longitude,accuracy_m,captured_at,expires_at",
+            "expires_at": "gt." + now.isoformat(),
+            "order": "captured_at.desc",
+            "limit": "1000",
+        },
+    )
+    consents = await _admin_request(
+        "GET", "/rest/v1/justpay_user_consents",
+        params={"select": "user_id,location_while_using,revoked_at", "limit": "1000"},
+    )
+    allowed = {
+        str(row.get("user_id")) for row in (consents if isinstance(consents, list) else [])
+        if row.get("location_while_using") is True and row.get("revoked_at") is None
+    }
+    # Match consented, short-lived consumer positions against the Manager's verified store registry.
+    # A nearby store is a geographic lead, not proof that the consumer visited or purchased there.
+    store_rows = await _admin_request(
+        "GET", "/rest/v1/justpay_stores",
+        params={
+            "select": "id,name,brand,address,city,state,latitude,longitude",
+            "active": "eq.true",
+            "verification_status": "eq.verified",
+            "limit": "2000",
+        },
+    )
+    verified_stores = [
+        store for store in (store_rows if isinstance(store_rows, list) else [])
+        if store.get("latitude") is not None and store.get("longitude") is not None
+    ]
+
+    def distance_km(lat1, lon1, lat2, lon2):
+        earth_radius_km = 6371.0088
+        p1, p2 = math.radians(float(lat1)), math.radians(float(lat2))
+        dp = math.radians(float(lat2) - float(lat1))
+        dl = math.radians(float(lon2) - float(lon1))
+        value = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        return 2 * earth_radius_km * math.asin(min(1.0, math.sqrt(value)))
+
+    locations = []
+    for row in rows if isinstance(rows, list) else []:
+        user_id = str(row.get("user_id") or "")
+        if not user_id or user_id not in allowed:
+            continue
+        latitude, longitude = row.get("latitude"), row.get("longitude")
+        nearby_markets = []
+        for store in verified_stores:
+            try:
+                distance = distance_km(latitude, longitude, store["latitude"], store["longitude"])
+            except (TypeError, ValueError, KeyError):
+                continue
+            if distance <= 10:
+                nearby_markets.append({
+                    "id": store.get("id"),
+                    "name": store.get("name"),
+                    "brand": store.get("brand"),
+                    "address": store.get("address"),
+                    "city": store.get("city"),
+                    "state": store.get("state"),
+                    "distance_km": round(distance, 2),
+                })
+        nearby_markets.sort(key=lambda market: market["distance_km"])
+        locations.append({
+            "consumer_ref": "XXR-" + user_id.replace("-", "")[:8].upper(),
+            "latitude": latitude,
+            "longitude": longitude,
+            "accuracy_m": row.get("accuracy_m"),
+            "captured_at": row.get("captured_at"),
+            "expires_at": row.get("expires_at"),
+            "nearby_markets": nearby_markets[:5],
+            "nearby_market_count": len(nearby_markets),
+            "market_search_url": "https://www.google.com/maps/search/supermercados+e+mercados/@"
+                + str(latitude) + "," + str(longitude) + ",14z",
+            "status": "active",
+        })
+    return {
+        "locations": locations,
+        "count": len(locations),
+        "verified_stores_in_registry": len(verified_stores),
+        "consumers_with_nearby_verified_markets": sum(1 for location in locations if location["nearby_market_count"]),
+        "matched_nearby_market_references": sum(location["nearby_market_count"] for location in locations),
+        "matching_radius_km": 10,
+        "retention_minutes": 10,
+        "updated_at": now.isoformat(),
+    }
+
+
+@app.get("/api/manager/consumer-data-audit")
+async def manager_consumer_data_audit(
+    authorization: str | None = Header(default=None),
+    response: Response = None,
+):
+    """Owner-only data-contract audit; returns coverage counts, never consumer PII or raw baskets."""
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    owner_id = await _verify_manager_owner(authorization)
+    profiles = await _admin_request(
+        "GET", "/rest/v1/justpay_consumer_profiles",
+        params={"select": "user_id,shopping_list,cart,latest_proof,updated_at", "limit": "5000"},
+    )
+    consents = await _admin_request(
+        "GET", "/rest/v1/justpay_user_consents",
+        params={"select": "user_id,aggregate_analytics,location_while_using,revoked_at", "limit": "5000"},
+    )
+    consent_by_user = {
+        str(row.get("user_id")): row for row in (consents if isinstance(consents, list) else [])
+    }
+    eligible_profiles = []
+    for profile in profiles if isinstance(profiles, list) else []:
+        user_id = str(profile.get("user_id") or "")
+        consent = consent_by_user.get(user_id, {})
+        if user_id == owner_id or (
+            consent.get("aggregate_analytics") is True and consent.get("revoked_at") is None
+        ):
+            eligible_profiles.append(profile)
+
+    def as_items(value):
+        return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+    carts = [item for profile in eligible_profiles for item in as_items(profile.get("cart"))]
+    lists = [item for profile in eligible_profiles for item in as_items(profile.get("shopping_list"))]
+    aggregate_consent_users = {
+        str(row.get("user_id")) for row in (consents if isinstance(consents, list) else [])
+        if row.get("aggregate_analytics") is True and row.get("revoked_at") is None
+    }
+    purchase_events = await _admin_request(
+        "GET", "/rest/v1/justpay_purchase_events",
+        params={"select": "id,user_id,store_id,validation_status,occurred_at,sharing_scope", "limit": "10000"},
+    )
+    all_events = purchase_events if isinstance(purchase_events, list) else []
+    events = [
+        row for row in all_events
+        if row.get("sharing_scope") == "aggregate"
+        and str(row.get("user_id") or "") in aggregate_consent_users
+    ]
+    aggregate_event_ids = {str(row.get("id")) for row in events if row.get("id")}
+    purchase_items = await _admin_request(
+        "GET", "/rest/v1/justpay_purchase_items",
+        params={"select": "event_id,product_name_snapshot,category_snapshot,quantity,unit,unit_price,line_total",
+                "limit": "20000"},
+    )
+    all_fiscal_items = purchase_items if isinstance(purchase_items, list) else []
+    fiscal_items = [
+        row for row in all_fiscal_items
+        if str(row.get("event_id") or "") in aggregate_event_ids
+    ]
+    locations = await _admin_request(
+        "GET", "/rest/v1/justpay_consumer_location_sessions",
+        params={"select": "user_id,expires_at", "expires_at": "gt." + datetime.now(timezone.utc).isoformat(),
+                "limit": "5000"},
+    )
+    location_users = {
+        str(row.get("user_id")) for row in (locations if isinstance(locations, list) else [])
+    }
+    location_users = {
+        user_id for user_id in location_users
+        if consent_by_user.get(user_id, {}).get("location_while_using") is True
+        and consent_by_user.get(user_id, {}).get("revoked_at") is None
+    }
+    included_accounts = len({
+        str(profile.get("user_id")) for profile in eligible_profiles if profile.get("user_id")
+    })
+    commercial_distinct = len({
+        str(row.get("user_id")) for row in events if row.get("user_id")
+    })
+    commercial_ready = (
+        commercial_distinct >= MINIMUM_COMMERCIAL_COHORT
+        and len(fiscal_items) > 0
+    )
+    commercial_data_status = (
+        "available" if commercial_ready
+        else "insufficient_cohort" if commercial_distinct > 0
+        else "empty"
+    )
+    return {
+        "accounts_total": len(profiles) if isinstance(profiles, list) else 0,
+        "accounts_included_by_consent_or_owner": included_accounts,
+        "aggregate_consent_active": sum(
+            1 for row in (consents if isinstance(consents, list) else [])
+            if row.get("aggregate_analytics") is True and row.get("revoked_at") is None
+        ),
+        "location_consent_active": sum(
+            1 for row in (consents if isinstance(consents, list) else [])
+            if row.get("location_while_using") is True and row.get("revoked_at") is None
+        ),
+        "cart": {
+            "items": len(carts),
+            "profiles_with_latest_proof": sum(1 for profile in eligible_profiles if profile.get("latest_proof")),
+            "items_with_name": sum(1 for item in carts if str(item.get("name") or item.get("product_name") or item.get("title") or "").strip()),
+            "items_with_price": sum(1 for item in carts if item.get("price", item.get("unit_price")) is not None),
+            "items_with_quantity": sum(1 for item in carts if item.get("qty", item.get("quantity")) is not None),
+            "items_with_category": sum(1 for item in carts if str(item.get("category") or "").strip()),
+            "items_with_source": sum(1 for item in carts if str(item.get("source") or "").strip()),
+            "items_with_capture_time": sum(1 for item in carts if item.get("labelCapturedAt") or item.get("captured_at")),
+            "items_with_ean": sum(1 for item in carts if item.get("ean") or item.get("barcode")),
+            "items_with_label_evidence": sum(1 for item in carts if item.get("labelPhoto") or item.get("label_photo")),
+        },
+        "shopping_list": {"items": len(lists)},
+        "purchases": {
+            "events": len(events),
+            "fiscal_items": len(fiscal_items),
+            "events_with_store": sum(1 for row in events if row.get("store_id")),
+            "validated_events": sum(1 for row in events if row.get("validation_status") == "validated"),
+            "pending_events": sum(1 for row in events if row.get("validation_status") in ("pending", "needs_review")),
+        },
+        "locations": {"active_sessions": len(location_users)},
+        "commercial_readiness": {
+            "minimum_distinct_consumers": MINIMUM_COMMERCIAL_COHORT,
+            "distinct_consumers_available": commercial_distinct,
+            "data_status": commercial_data_status,
+            "ready_for_b2b_cohort": commercial_ready,
+        },
+        "data_as_of": datetime.now(timezone.utc).isoformat(),
+        "truncated": len(all_events) >= 10000 or len(all_fiscal_items) >= 20000,
+    }
+
+
+@app.get("/api/manager/consumer-accounts")
+async def manager_consumer_accounts(
+    authorization: str | None = Header(default=None),
+    response: Response = None,
+):
+    """Owner-only consumer account registry with detail/aggregate consent boundaries."""
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    owner_id = await _verify_manager_owner(authorization)
+    profiles = await _admin_request(
+        "GET", "/rest/v1/justpay_consumer_profiles",
+        params={"select": "user_id,display_name,email,created_at,updated_at,cart,shopping_list,latest_proof",
+                "order": "created_at.desc", "limit": "5000"},
+    )
+    consents = await _admin_request(
+        "GET", "/rest/v1/justpay_user_consents",
+        params={"select": "user_id,aggregate_analytics,detailed_analytics,location_while_using,revoked_at",
+                "limit": "5000"},
+    )
+    consent_by_user = {
+        str(row.get("user_id")): row for row in (consents if isinstance(consents, list) else [])
+    }
+    now = datetime.now(timezone.utc)
+    locations = await _admin_request(
+        "GET", "/rest/v1/justpay_consumer_location_sessions",
+        params={"select": "user_id,expires_at", "expires_at": "gt." + now.isoformat(), "limit": "5000"},
+    )
+    active_location_ids = {
+        str(row.get("user_id")) for row in (locations if isinstance(locations, list) else [])
+    }
+    accounts = []
+    aggregate_accounts = 0
+    aggregate_cart_items = 0
+    aggregate_list_items = 0
+    aggregate_location_accounts = 0
+    for profile in profiles if isinstance(profiles, list) else []:
+        user_id = str(profile.get("user_id") or "")
+        consent = consent_by_user.get(user_id, {})
+        own = user_id == owner_id
+        aggregate = consent.get("aggregate_analytics") is True and consent.get("revoked_at") is None
+        detailed = consent.get("detailed_analytics") is True and consent.get("revoked_at") is None
+        location_active = (
+            user_id in active_location_ids
+            and consent.get("location_while_using") is True
+            and consent.get("revoked_at") is None
+        )
+        cart_count = len(profile.get("cart")) if isinstance(profile.get("cart"), list) else 0
+        list_count = len(profile.get("shopping_list")) if isinstance(profile.get("shopping_list"), list) else 0
+        if aggregate:
+            aggregate_accounts += 1
+            aggregate_cart_items += cart_count
+            aggregate_list_items += list_count
+            if location_active:
+                aggregate_location_accounts += 1
+        if not own and not detailed:
+            continue
+        accounts.append({
+            "consumer_ref": "Sua conta" if own else "XXR-" + user_id.replace("-", "")[:8].upper(),
+            "scope": "conta_do_proprietario" if own else "consentimento_detalhado",
+            "display_name": profile.get("display_name") if own else None,
+            "email": profile.get("email") if own else None,
+            "created_at": profile.get("created_at"),
+            "updated_at": profile.get("updated_at"),
+            "cart_items": cart_count,
+            "shopping_list_items": list_count,
+            "has_latest_proof": bool(profile.get("latest_proof")),
+            "aggregate_consent": bool(aggregate),
+            "location_consent": bool(consent.get("location_while_using") and consent.get("revoked_at") is None),
+            "location_active": location_active,
+        })
+    return {
+        "accounts": accounts,
+        "summary": {
+            "registered_accounts": len(profiles) if isinstance(profiles, list) else 0,
+            "individual_accounts_visible": len(accounts),
+            "aggregate_consent_accounts": aggregate_accounts,
+            "aggregate_cart_items": aggregate_cart_items,
+            "aggregate_list_items": aggregate_list_items,
+            "aggregate_accounts_with_location": aggregate_location_accounts,
+        },
+        "privacy": {
+            "other_accounts_require_detailed_consent_for_individual_view": True,
+            "aggregate_only_accounts_are_counted_without_individual_identifiers": True,
+            "exact_coordinates_are_available_only_in_the_owner_location_view": True,
+        },
+        "updated_at": now.isoformat(),
     }
 
 

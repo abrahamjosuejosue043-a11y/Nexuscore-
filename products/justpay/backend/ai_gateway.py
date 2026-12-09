@@ -183,6 +183,8 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
     task_instruction = ""
     if task == "consumer_label_scan":
         task_instruction = '\nVocê está analisando uma imagem de etiqueta de varejo. Extraia somente dados visualmente legíveis; não adivinhe. Retorne SOMENTE JSON válido no formato: {"found":true,"name":"nome do produto","price":5.49,"unit":"un","confidence":0.95}. Se não conseguir ler claramente nome e preço, retorne {"found":false,"name":"","price":null,"unit":"","confidence":0.0}. O preço deve ser número decimal em reais, sem símbolo.'
+    elif task == "consumer_receipt_image_ocr":
+        task_instruction = '\nLeia o cupom fiscal inteiro na imagem, incluindo todas as linhas. Retorne SOMENTE JSON válido: {"items":[{"name":"descrição legível","quantity":1,"unit":"UN","unit_price":1.23,"line_total":1.23,"confidence":0.96}],"total_amount":12.34,"total_confidence":0.98}. Registre cada item uma vez; separe quantidade, preço unitário e total da linha. Não confunda subtotal, descontos, pagamentos ou troco com itens. Não invente dados. Se ilegível, use null e confiança baixa; se a imagem estiver cortada, retorne items vazios. Ignore CPF, endereço e telefone.';
     elif task == "consumer_nfce_parse":
         task_instruction = '\nVocê é um extrator fiscal. Extraia somente produtos, quantidades e preços explicitamente presentes no texto da NFC-e. Não complete nomes, não estime valores e não invente itens. Ignore CPF, CNPJ, endereço, telefone, pagamentos e dados pessoais. Responda SOMENTE JSON válido: {"items":[{"name":"produto","quantity":1,"unit":"UN","unit_price":1.23,"line_total":1.23}],"total_amount":12.34}. Se não houver dados inequívocos, retorne {"items":[],"total_amount":null}. Valores numéricos devem ser decimais em reais.'
     elif task == "consumer_recipe_options":
@@ -232,6 +234,38 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
                 except (ValueError, TypeError, AttributeError):
                     action = {"type": "label_not_found", "found": False, "name": "", "price": None, "unit": "", "confidence": 0.0}
                     answer = "Não consegui interpretar os dados da etiqueta. Tente novamente com a câmera mais próxima e estável."
+            elif task == "consumer_receipt_image_ocr":
+                try:
+                    raw_json = answer.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+                    json_start, json_end = raw_json.find("{"), raw_json.rfind("}")
+                    structured = json.loads(raw_json[json_start:json_end + 1]) if json_start >= 0 and json_end > json_start else {}
+                    items = []
+                    for item in structured.get("items", [])[:150]:
+                        if not isinstance(item, dict):
+                            continue
+                        name = str(item.get("name") or "").strip()[:160]
+                        try:
+                            quantity = float(item.get("quantity") or 0)
+                            unit_price = float(item.get("unit_price") or 0)
+                            line_total = float(item.get("line_total") or 0)
+                            confidence = max(0.0, min(1.0, float(item.get("confidence") or 0)))
+                        except (TypeError, ValueError):
+                            continue
+                        if name and 0 < quantity <= 100000 and 0 <= unit_price < 100000000 and 0 <= line_total < 100000000:
+                            items.append({"name": name, "quantity": quantity, "unit": str(item.get("unit") or "un")[:20],
+                                          "unit_price": round(unit_price, 2), "line_total": round(line_total, 2),
+                                          "confidence": confidence})
+                    try:
+                        total_amount = float(structured.get("total_amount")) if structured.get("total_amount") is not None else None
+                        total_confidence = max(0.0, min(1.0, float(structured.get("total_confidence") or 0)))
+                    except (TypeError, ValueError):
+                        total_amount, total_confidence = None, 0.0
+                    action = {"type": "receipt_image_items", "items": items, "total_amount": total_amount,
+                              "total_confidence": total_confidence}
+                    answer = "Itens do cupom extraídos." if items else "Não foi possível identificar itens fiscais com segurança."
+                except (ValueError, TypeError, AttributeError):
+                    action = {"type": "receipt_image_items", "items": [], "total_amount": None, "total_confidence": 0.0}
+                    answer = "Não foi possível interpretar o cupom com segurança."
             elif task == "consumer_nfce_parse":
                 try:
                     raw_json = answer.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()

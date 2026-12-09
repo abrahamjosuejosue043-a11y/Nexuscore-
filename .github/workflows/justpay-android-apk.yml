@@ -1,4 +1,5 @@
 # Rebuild requested for current JustPay Android source.
+# OS-OCR-FISCAL-01 final high-resolution camera validation build.
 name: JustPay Android APK
 
 on:

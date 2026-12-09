@@ -24,14 +24,18 @@ permissions:
 
 jobs:
   build-apk:
-    # Prevent a workflow-only commit from publishing an APK with the previous launcher icon.
-    if: hashFiles('products/justpay/android/app/src/main/res/drawable-nodpi/ic_launcher_source.png') != ''
     name: Package, build and verify JustPay Android
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Block builds until the original icon asset is committed
+        if: hashFiles('products/justpay/android/app/src/main/res/drawable-nodpi/ic_launcher_source.png') == ''
+        run: |
+          echo "::error::OS-ICON-JUSTPAY-03 assets are not yet committed. Refusing to publish an APK with the previous icon."
+          exit 1
 
       - name: Verify complete OS-ICON-JUSTPAY-03 resource set
         run: |

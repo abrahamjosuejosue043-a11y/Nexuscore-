@@ -135,7 +135,6 @@ class MainActivity : Activity() {
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                                 clipData = android.content.ClipData.newRawUri("JustPay receipt", captureUri)
                             }
-                            if (cameraIntent.resolveActivity(packageManager) == null) throw IllegalStateException("Câmera indisponível")
                             startActivityForResult(cameraIntent, fileChooserRequest)
                         } else {
                             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {

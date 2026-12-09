@@ -7,6 +7,7 @@ import hashlib
 import logging
 import math
 import os
+from datetime import datetime, timezone
 import re
 import unicodedata
 from difflib import SequenceMatcher
@@ -1156,7 +1157,7 @@ async def consumer_receipt_image_compare(payload: ConsumerReceiptImageCompareReq
     extracted = record.get("extracted_items") if isinstance(record.get("extracted_items"), list) else []
     shelf = [item.model_dump() for item in payload.shelf_items]
     reconciliation = _nfce_reconcile(extracted, shelf)
-    review = any(item.get("price_status") == "needs_review" or float(item.get("match_score") or 0) < 0.72 for item in reconciliation)
+    review = (record.get("total_amount") is None or any(float(item.get("confidence") or 0) < 0.72 for item in extracted) or any(item.get("price_status") == "needs_review" or float(item.get("match_score") or 0) < 0.72 for item in reconciliation))
     divergences = [item for item in reconciliation if item.get("price_status") in ("overcharged", "undercharged")]
     status = "needs_review" if review else "divergence" if divergences else "validated"
     updated = await _admin_request("PATCH", "/rest/v1/justpay_consumer_receipt_image_audits",

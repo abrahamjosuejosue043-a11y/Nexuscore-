@@ -10,6 +10,10 @@ export default function AdminOperations({ role }) {
   const [overview, setOverview] = useState(null);
   const [members, setMembers] = useState([]);
   const [queue, setQueue] = useState([]);
+  const [consumerCarts, setConsumerCarts] = useState({ accounts: [], summary: {} });
+  const [consumerLocations, setConsumerLocations] = useState({ locations: [], count: 0, retention_minutes: 10 });
+  const [consumerDataAudit, setConsumerDataAudit] = useState(null);
+  const [consumerAccounts, setConsumerAccounts] = useState({ accounts: [], summary: {} });
   const [financeRows, setFinanceRows] = useState([]);
   const [auditRows, setAuditRows] = useState([]);
   const [partners, setPartners] = useState([]);
@@ -87,6 +91,44 @@ export default function AdminOperations({ role }) {
     finally { setLoading(false); }
   }, [request]);
 
+  const loadConsumerCarts = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const result = await request("/api/manager/consumer-carts");
+      setConsumerCarts({ accounts: Array.isArray(result.accounts) ? result.accounts : [], summary: result.summary || {} });
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  }, [request]);
+
+  const loadConsumerLocations = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const result = await request("/api/manager/consumer-locations");
+      setConsumerLocations({
+        locations: Array.isArray(result.locations) ? result.locations : [],
+        count: Number(result.count || 0),
+        retention_minutes: Number(result.retention_minutes || 10),
+      });
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  }, [request]);
+
+  const loadConsumerDataAudit = useCallback(async () => {
+    setLoading(true); setError("");
+    try { setConsumerDataAudit(await request("/api/manager/consumer-data-audit")); }
+    catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  }, [request]);
+
+  const loadConsumerAccounts = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const result = await request("/api/manager/consumer-accounts");
+      setConsumerAccounts({ accounts: Array.isArray(result.accounts) ? result.accounts : [], summary: result.summary || {} });
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  }, [request]);
+
   const loadFinance = useCallback(async () => {
     setLoading(true); setError("");
     try {
@@ -137,14 +179,61 @@ export default function AdminOperations({ role }) {
 
   useEffect(() => {
     if (role !== "owner") return;
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+      if (tab === "carts") loadConsumerCarts();
+      else if (tab === "locations") loadConsumerLocations();
+      else if (tab === "data-audit") loadConsumerDataAudit();
+      else if (tab === "accounts") loadConsumerAccounts();
+    };
+    const onVisibility = () => { if (document.visibilityState === "visible") refresh(); };
+    const interval = window.setInterval(refresh, 60000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [role, tab, loadConsumerCarts, loadConsumerLocations, loadConsumerDataAudit, loadConsumerAccounts]);
+
+  useEffect(() => {
+    if (role !== "owner") return undefined;
+    const refreshActiveTab = () => {
+      if (document.visibilityState === "hidden") return;
+      if (tab === "overview") loadOverview();
+      else if (tab === "team") loadMembers();
+      else if (tab === "review") loadQueue();
+      else if (tab === "finance") loadFinance();
+      else if (tab === "audit") loadAudit();
+      else if (tab === "partners") loadPartners();
+      else if (tab === "catalog") loadCatalog();
+    };
+    const onVisibility = () => { if (document.visibilityState === "visible") refreshActiveTab(); };
+    const interval = window.setInterval(refreshActiveTab, 60000);
+    window.addEventListener("focus", refreshActiveTab);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshActiveTab);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [tab, role, loadOverview, loadMembers, loadQueue, loadFinance, loadAudit, loadPartners, loadCatalog]);
+
+  useEffect(() => {
+    if (role !== "owner") return;
     if (tab === "overview") loadOverview();
     if (tab === "team") loadMembers();
     if (tab === "review") loadQueue();
+    if (tab === "carts") loadConsumerCarts();
+    if (tab === "locations") loadConsumerLocations();
+    if (tab === "data-audit") loadConsumerDataAudit();
+    if (tab === "accounts") loadConsumerAccounts();
     if (tab === "finance") loadFinance();
     if (tab === "audit") loadAudit();
     if (tab === "partners") loadPartners();
     if (tab === "catalog") loadCatalog();
-  }, [tab, role, loadOverview, loadMembers, loadQueue, loadFinance, loadAudit, loadPartners, loadCatalog]);
+  }, [tab, role, loadOverview, loadMembers, loadQueue, loadConsumerCarts, loadConsumerLocations, loadConsumerDataAudit, loadConsumerAccounts, loadFinance, loadAudit, loadPartners, loadCatalog]);
 
   async function generateReport() {
     setBusyId("report"); setError(""); setNotice("");
@@ -341,7 +430,7 @@ export default function AdminOperations({ role }) {
     return <section className="admin-operations"><h2>Operações administrativas</h2><p className="notice">Este conjunto de operações exige uma sessão de proprietário. Seu perfil atual não possui essa permissão.</p></section>;
   }
 
-  const tabs = [["overview", "Visão geral"], ["review", "Revisão de compras"], ["team", "Equipe"], ["catalog", "Catálogo"], ["partners", "Parceiros"], ["reports", "Relatórios B2B"], ["finance", "Financeiro"], ["audit", "Auditoria"]];
+  const tabs = [["overview", "Visão geral"], ["review", "Revisão de compras"], ["carts", "Carrinhos em andamento"], ["locations", "Localização em uso"], ["data-audit", "Diagnóstico de dados"], ["accounts", "Cadastros"], ["team", "Equipe"], ["catalog", "Catálogo"], ["partners", "Parceiros"], ["reports", "Relatórios B2B"], ["finance", "Financeiro"], ["audit", "Auditoria"]];
   const cards = overview ? [
     ["Contas consumidoras", overview.consumer_accounts],
     ["Com consentimento analítico", overview.consenting_consumers],
@@ -357,7 +446,7 @@ export default function AdminOperations({ role }) {
     <section className="admin-operations">
       <div className="admin-operations-heading">
         <div><p className="eyebrow">GESTÃO OPERACIONAL</p><h2>Operações do Manager</h2><p className="muted">Dados reais do backend. Revisões e alterações administrativas críticas possuem autenticação e trilha de auditoria.</p></div>
-        <button className="secondary" onClick={() => tab === "overview" ? loadOverview() : tab === "team" ? loadMembers() : tab === "review" ? loadQueue() : tab === "finance" ? loadFinance() : tab === "audit" ? loadAudit() : tab === "partners" ? loadPartners() : tab === "catalog" ? loadCatalog() : tab === "reports" ? generateReport() : loadAudit()}>Atualizar</button>
+        <button className="secondary" onClick={() => tab === "overview" ? loadOverview() : tab === "team" ? loadMembers() : tab === "review" ? loadQueue() : tab === "carts" ? loadConsumerCarts() : tab === "locations" ? loadConsumerLocations() : tab === "data-audit" ? loadConsumerDataAudit() : tab === "accounts" ? loadConsumerAccounts() : tab === "finance" ? loadFinance() : tab === "audit" ? loadAudit() : tab === "partners" ? loadPartners() : tab === "catalog" ? loadCatalog() : tab === "reports" ? generateReport() : loadAudit()}>Atualizar</button>
       </div>
       <nav className="admin-tabs" aria-label="Módulos operacionais">
         {tabs.map(([id, label]) => <button key={id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setError(""); setNotice(""); }}>{label}</button>)}
@@ -403,6 +492,140 @@ export default function AdminOperations({ role }) {
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {tab === "accounts" && !loading && (
+        <div className="admin-list">
+          <div className="admin-list-heading"><h3>Cadastros do JustPay.AI</h3><span>{number(consumerAccounts.summary?.registered_accounts)} contas registradas</span></div>
+          <p className="notice">O Manager mostra os dados individuais da sua conta e de consumidores com consentimento detalhado. Contas com consentimento apenas agregado aparecem somente nos totais, sem identificação individual.</p>
+          <div className="admin-kpi-grid">
+            <article className="admin-kpi"><span>Cadastros</span><strong>{number(consumerAccounts.summary?.registered_accounts)}</strong></article>
+            <article className="admin-kpi"><span>Visualização individual autorizada</span><strong>{number(consumerAccounts.summary?.individual_accounts_visible)}</strong></article>
+            <article className="admin-kpi"><span>Consentimento agregado</span><strong>{number(consumerAccounts.summary?.aggregate_consent_accounts)}</strong></article>
+            <article className="admin-kpi"><span>Contas agregadas com localização ativa</span><strong>{number(consumerAccounts.summary?.aggregate_accounts_with_location)}</strong></article>
+          </div>
+          {!consumerAccounts.accounts.length && <p className="notice">Nenhum cadastro individual disponível para esta conta.</p>}
+          {consumerAccounts.accounts.map((account) => (
+            <article className="admin-record" key={account.consumer_ref}>
+              <div className="admin-record-main">
+                <strong>{account.display_name || account.consumer_ref}</strong>
+                <span>{account.scope === "conta_do_proprietario" ? (account.email || "Conta do proprietário") : "Conta com compartilhamento detalhado"}</span>
+                <small>Cadastro em {account.created_at ? new Date(account.created_at).toLocaleDateString("pt-BR") : "—"} · Última atualização {account.updated_at ? new Date(account.updated_at).toLocaleString("pt-BR") : "—"}</small>
+                <small>{number(account.cart_items)} itens no carrinho · {number(account.shopping_list_items)} itens na lista · {account.has_latest_proof ? "Possui prova recente" : "Sem prova recente"}</small>
+                <small>Consentimento agregado: {account.aggregate_consent ? "ativo" : "não ativo"} · Localização: {account.location_active ? "posição ativa" : account.location_consent ? "autorizada, sem posição ativa" : "não autorizada"}</small>
+              </div>
+            </article>
+          ))}
+          <p className="admin-footnote">Contas somente agregadas: {number(consumerAccounts.summary?.aggregate_cart_items)} itens de carrinho e {number(consumerAccounts.summary?.aggregate_list_items)} itens de lista. Esses totais não identificam consumidores individualmente.</p>
+        </div>
+      )}
+
+      {tab === "data-audit" && !loading && (
+        <div className="admin-list">
+          <div className="admin-list-heading"><h3>Diagnóstico de dados do JustPay.AI</h3><span>{consumerDataAudit?.data_as_of ? new Date(consumerDataAudit.data_as_of).toLocaleString("pt-BR") : "—"}</span></div>
+          {!consumerDataAudit && <p className="notice">Não foi possível carregar o diagnóstico de cobertura.</p>}
+          {consumerDataAudit && <>
+            <p className="notice">Este painel verifica quais informações o aplicativo realmente entrega ao Manager. Os números são indicadores de cobertura, não vendas nem estimativas de comportamento.</p>
+            <div className="admin-kpi-grid">
+              <article className="admin-kpi"><span>Contas cadastradas</span><strong>{number(consumerDataAudit.accounts_total)}</strong></article>
+              <article className="admin-kpi"><span>Contas elegíveis por consentimento</span><strong>{number(consumerDataAudit.accounts_included_by_consent_or_owner)}</strong></article>
+              <article className="admin-kpi"><span>Itens no carrinho</span><strong>{number(consumerDataAudit.cart?.items)}</strong></article>
+              <article className="admin-kpi"><span>Itens na lista</span><strong>{number(consumerDataAudit.shopping_list?.items)}</strong></article>
+              <article className="admin-kpi"><span>Perfis com prova recente</span><strong>{number(consumerDataAudit.cart?.profiles_with_latest_proof)}</strong></article>
+              <article className="admin-kpi"><span>Compras registradas</span><strong>{number(consumerDataAudit.purchases?.events)}</strong></article>
+              <article className="admin-kpi"><span>Itens fiscais</span><strong>{number(consumerDataAudit.purchases?.fiscal_items)}</strong></article>
+              <article className="admin-kpi"><span>Compras com loja associada</span><strong>{number(consumerDataAudit.purchases?.events_with_store)}</strong></article>
+              <article className="admin-kpi"><span>Localizações ativas</span><strong>{number(consumerDataAudit.locations?.active_sessions)}</strong></article>
+            </div>
+            <h4>Qualidade dos dados do carrinho</h4>
+            <div className="admin-kpi-grid">
+              <article className="admin-kpi"><span>Com nome</span><strong>{number(consumerDataAudit.cart?.items_with_name)} / {number(consumerDataAudit.cart?.items)}</strong></article>
+              <article className="admin-kpi"><span>Com preço</span><strong>{number(consumerDataAudit.cart?.items_with_price)} / {number(consumerDataAudit.cart?.items)}</strong></article>
+              <article className="admin-kpi"><span>Com quantidade</span><strong>{number(consumerDataAudit.cart?.items_with_quantity)} / {number(consumerDataAudit.cart?.items)}</strong></article>
+              <article className="admin-kpi"><span>Com categoria</span><strong>{number(consumerDataAudit.cart?.items_with_category)} / {number(consumerDataAudit.cart?.items)}</strong></article>
+              <article className="admin-kpi"><span>Com origem identificada</span><strong>{number(consumerDataAudit.cart?.items_with_source)} / {number(consumerDataAudit.cart?.items)}</strong></article>
+              <article className="admin-kpi"><span>Com horário de captura</span><strong>{number(consumerDataAudit.cart?.items_with_capture_time)} / {number(consumerDataAudit.cart?.items)}</strong></article>
+              <article className="admin-kpi"><span>Com EAN/GTIN</span><strong>{number(consumerDataAudit.cart?.items_with_ean)} / {number(consumerDataAudit.cart?.items)}</strong></article>
+              <article className="admin-kpi"><span>Com evidência de etiqueta</span><strong>{number(consumerDataAudit.cart?.items_with_label_evidence)} / {number(consumerDataAudit.cart?.items)}</strong></article>
+            </div>
+            <h4>Prontidão para inteligência B2B</h4>
+            <p className="notice">{consumerDataAudit.commercial_readiness?.ready_for_b2b_cohort ? "A amostra atende ao critério mínimo e já possui itens fiscais." : "Ainda não há amostra suficiente para relatórios B2B. O mínimo definido é de 30 consumidores distintos e compras com itens fiscais."}</p>
+            <p className="admin-footnote">Consentimento agregado ativo: {number(consumerDataAudit.aggregate_consent_active)} · Consentimento de localização ativo: {number(consumerDataAudit.location_consent_active)} · Amostra disponível: {number(consumerDataAudit.commercial_readiness?.distinct_consumers_available)} / {number(consumerDataAudit.commercial_readiness?.minimum_distinct_consumers)} consumidores.</p>
+            {consumerDataAudit.truncated && <p className="admin-footnote">A consulta atingiu o limite de leitura; os totais podem estar incompletos e exigem paginação antes de serem usados em relatórios.</p>}
+          </>}
+        </div>
+      )}
+
+      {tab === "locations" && !loading && (
+        <div className="admin-list">
+          <div className="admin-list-heading"><h3>Localização compartilhada durante o uso</h3><span>{number(consumerLocations.count)} sessões ativas</span></div>
+          <p className="notice">As coordenadas recebidas e a precisão reportada pelo Android são visíveis somente ao proprietário do Manager, quando o consumidor concedeu a permissão de localização durante o uso. Cada posição expira após {consumerLocations.retention_minutes} minutos sem atualização; a revogação remove o registro imediatamente. O Manager cruza cada posição com mercados ativos e verificados cadastrados em até {consumerLocations.matching_radius_km || 10} km. Proximidade indica oportunidade comercial, não comprova visita ou compra.</p>
+          <div className="admin-kpi-grid">
+            <article className="admin-kpi"><span>Mercados verificados no cadastro</span><strong>{number(consumerLocations.verified_stores_in_registry)}</strong></article>
+            <article className="admin-kpi"><span>Consumidores com mercados próximos</span><strong>{number(consumerLocations.consumers_with_nearby_verified_markets)}</strong></article>
+            <article className="admin-kpi"><span>Referências de mercados próximos</span><strong>{number(consumerLocations.matched_nearby_market_references)}</strong></article>
+          </div>
+          {!consumerLocations.locations.length && <p className="notice">Nenhuma localização ativa foi compartilhada. O aplicativo precisa estar aberto, com a permissão nativa concedida e o compartilhamento de localização ativado.</p>}
+          {consumerLocations.locations.map((location) => (
+            <article className="admin-record" key={location.consumer_ref}>
+              <div className="admin-record-main">
+                <strong>{location.consumer_ref}</strong>
+                <span>Latitude {Number(location.latitude).toFixed(6)} · Longitude {Number(location.longitude).toFixed(6)}</span>
+                <small>Precisão informada: {location.accuracy_m == null ? "não disponível" : "±" + number(Math.round(location.accuracy_m)) + " m"} · Capturada em {location.captured_at ? new Date(location.captured_at).toLocaleString("pt-BR") : "—"}</small>
+                <small>Expira em {location.expires_at ? new Date(location.expires_at).toLocaleTimeString("pt-BR") : "—"}</small>
+              </div>
+              <a className="secondary" href={"https://www.google.com/maps?q=" + encodeURIComponent(location.latitude + "," + location.longitude)} target="_blank" rel="noreferrer">Abrir posição no mapa</a>
+              <div className="admin-record-main">
+                <strong>Mercados verificados em até 10 km ({number(location.nearby_market_count)})</strong>
+                {location.nearby_markets?.length ? location.nearby_markets.map((market) => (
+                  <div className="admin-item" key={market.id}>
+                    <div className="admin-record-main">
+                      <span>{market.name || market.brand || "Mercado cadastrado"}{market.brand && market.name ? " · " + market.brand : ""}</span>
+                      <small>{market.address || "Endereço não informado"}{market.city ? " · " + market.city : ""}{market.state ? "/" + market.state : ""} · {number(market.distance_km)} km</small>
+                    </div>
+                    <a className="secondary" href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent((market.name || "mercado") + " " + (market.address || "") + " " + (market.city || "") + " " + (market.state || ""))} target="_blank" rel="noreferrer">Ver mercado</a>
+                  </div>
+                )) : <p className="notice">Nenhum mercado verificado cadastrado em até 10 km. Consulte a busca de mercados no mapa para identificar estabelecimentos ainda não cadastrados.</p>}
+                <a className="secondary" href={location.market_search_url} target="_blank" rel="noreferrer">Buscar mercados próximos no mapa</a>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {tab === "carts" && !loading && (
+        <div className="admin-list">
+          <div className="admin-list-heading"><h3>Carrinhos em andamento</h3><span>{number(consumerCarts.summary?.cart_items)} produtos no carrinho</span></div>
+          <p className="notice">Estes produtos ainda não representam vendas. Eles permanecem separados do histórico de compras e do faturamento.</p>
+          {!consumerCarts.accounts.length && <p className="notice">Nenhum carrinho disponível para esta conta. Dados de outras contas só aparecem com autorização de compartilhamento detalhado.</p>}
+          {consumerCarts.accounts.map((account, accountIndex) => (
+            <section className="admin-record" key={accountIndex}>
+              <div className="admin-record-main">
+                <strong>{account.scope === "sua_conta" ? "Carrinho da sua conta" : "Carrinho compartilhado com consentimento"}</strong>
+                <small>Cadastro em {account.created_at ? new Date(account.created_at).toLocaleDateString("pt-BR") : "—"} · Atualizado em {account.updated_at ? new Date(account.updated_at).toLocaleString("pt-BR") : "data não informada"}</small>
+              </div>
+              {!!account.cart_items?.length && <>
+                <h4>Produtos no carrinho ({account.cart_items.length})</h4>
+                {account.cart_items.map((item, index) => (
+                  <div className="admin-item" key={index}>
+                    <div className="admin-record-main">
+                      <span>{item.name} · {number(item.quantity)} {item.unit}{item.unit_price == null ? "" : " · " + money(item.unit_price) + " / un."}</span>
+                      <small>Origem: {item.source || "não informada"} · Tipo de preço: {item.price_type || "não informado"}{item.captured_at ? " · Capturado em " + new Date(item.captured_at).toLocaleString("pt-BR") : ""} · Evidência de etiqueta: {item.has_label_evidence ? "disponível" : "não enviada"}{item.ean ? " · EAN " + item.ean : ""}</small>
+                    </div>
+                    <strong>{item.line_total == null ? "—" : money(item.line_total)}</strong>
+                  </div>
+                ))}
+              </>}
+              {!!account.shopping_list_items?.length && <>
+                <h4>Lista de compras ({account.shopping_list_items.length})</h4>
+                {account.shopping_list_items.map((item, index) => (
+                  <div className="admin-item" key={index}><span>{item.name} · {number(item.quantity)} {item.unit}</span><strong>{item.unit_price == null ? "Sem preço" : money(item.unit_price)}</strong></div>
+                ))}
+              </>}
+            </section>
+          ))}
+          <p className="admin-footnote">A conta proprietária pode consultar os próprios dados. Carrinhos de outros consumidores só são exibidos quando há consentimento detalhado ativo. A visualização não altera nem finaliza compras.</p>
         </div>
       )}
 

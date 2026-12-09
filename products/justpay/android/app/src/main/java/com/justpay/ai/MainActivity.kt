@@ -13,7 +13,6 @@ import android.graphics.Matrix
 import android.graphics.ImageDecoder
 import android.os.Build
 import androidx.exifinterface.media.ExifInterface
-import java.io.ByteArrayOutputStream
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -321,28 +320,38 @@ class MainActivity : Activity() {
         val bitmap = if (decoded.config == Bitmap.Config.HARDWARE) (decoded.copy(Bitmap.Config.ARGB_8888, false) ?: throw IllegalStateException("Não foi possível converter a imagem para memória compatível.")) else decoded
         val output = File(cacheDir, "justpay-normalized-" + System.currentTimeMillis() + ".jpg")
         var current = bitmap
-        var quality = 94
-        var bytes: ByteArray
-        do {
-            val stream = ByteArrayOutputStream()
-            current.compress(Bitmap.CompressFormat.JPEG, quality, stream)
-            bytes = stream.toByteArray()
-            if (bytes.size <= 3_700_000) break
-            if (quality > 82) quality -= 4
-            else {
-                val smaller = Bitmap.createScaledBitmap(current, maxOf(1, (current.width * 0.82).toInt()), maxOf(1, (current.height * 0.82).toInt()), true)
-                if (current !== bitmap) current.recycle()
-                current = smaller
-                quality = 90
+        var quality = 88
+        try {
+            var attempts = 0
+            while (attempts < 10) {
+                attempts += 1
+                FileOutputStream(output, false).use { stream ->
+                    if (!current.compress(Bitmap.CompressFormat.JPEG, quality, stream)) {
+                        throw IllegalStateException("Não foi possível preparar a foto do cupom.")
+                    }
+                    stream.flush()
+                }
+                if (output.length() in 1..3_700_000) break
+                if (quality > 70) quality -= 6
+                else {
+                    val smaller = Bitmap.createScaledBitmap(current, maxOf(1, (current.width * 0.75).toInt()), maxOf(1, (current.height * 0.75).toInt()), true)
+                    if (current !== bitmap) current.recycle()
+                    current = smaller
+                    quality = 82
+                }
             }
-        } while (current.width > 1600 || bytes.size > 3_700_000)
-        output.outputStream().use { it.write(bytes) }
-        if (current !== bitmap) current.recycle()
-        if (bitmap !== decoded) bitmap.recycle()
-        decoded.recycle()
-        val normalizedUri = FileProvider.getUriForFile(this, packageName + ".fileprovider", output)
-        grantUriPermission(packageName, normalizedUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        return normalizedUri
+            if (output.length() !in 1..3_700_000) {
+                output.delete()
+                throw IllegalArgumentException("A imagem ficou grande demais. Capture o cupom em partes.")
+            }
+            val normalizedUri = FileProvider.getUriForFile(this, packageName + ".fileprovider", output)
+            grantUriPermission(packageName, normalizedUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            return normalizedUri
+        } finally {
+            if (current !== bitmap && !current.isRecycled) current.recycle()
+            if (bitmap !== decoded && !bitmap.isRecycled) bitmap.recycle()
+            if (!decoded.isRecycled) decoded.recycle()
+        }
     }
 
     @Deprecated("Deprecated in Android API; WebView file chooser callback still uses activity result")

@@ -395,8 +395,8 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == fileChooserRequest) {
             val callback = pendingFileChooser
-            val captured = pendingCaptureUri
             val captureFile = pendingCaptureFile
+            val captured = pendingCaptureUri ?: captureFile?.let { runCatching { FileProvider.getUriForFile(this, packageName + ".fileprovider", it) }.getOrNull() }
             val capturedReady = captureFile?.let { it.exists() && it.length() > 0L } == true
             val originalUri = when {
                 capturedReady -> captured
@@ -431,6 +431,7 @@ class MainActivity : Activity() {
             }
             if (originalUri == null) {
                 captureFile?.delete()
+                receiptCapturePrefs.edit().remove("pending_capture_file").apply()
                 runCatching { callback.onReceiveValue(null) }
             } else {
                 Thread {

@@ -178,10 +178,24 @@ export default function AdminOperations({ role }) {
   }, []);
 
   useEffect(() => {
-    if (role !== "owner" || tab !== "locations") return;
-    const interval = window.setInterval(() => loadConsumerLocations(), 60000);
-    return () => window.clearInterval(interval);
-  }, [role, tab, loadConsumerLocations]);
+    if (role !== "owner") return;
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+      if (tab === "carts") loadConsumerCarts();
+      else if (tab === "locations") loadConsumerLocations();
+      else if (tab === "data-audit") loadConsumerDataAudit();
+      else if (tab === "accounts") loadConsumerAccounts();
+    };
+    const onVisibility = () => { if (document.visibilityState === "visible") refresh(); };
+    const interval = window.setInterval(refresh, 60000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [role, tab, loadConsumerCarts, loadConsumerLocations, loadConsumerDataAudit, loadConsumerAccounts]);
 
   useEffect(() => {
     if (role !== "owner") return;

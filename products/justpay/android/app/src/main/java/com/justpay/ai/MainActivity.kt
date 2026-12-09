@@ -124,6 +124,18 @@ class MainActivity : Activity() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
                     assetLoader.shouldInterceptRequest(request.url)
 
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            runCatching { pendingFileChooser?.onReceiveValue(null) }
+                            pendingFileChooser = null
+                            Toast.makeText(this@MainActivity, "A tela de leitura foi reiniciada com segurança. Tente novamente.", Toast.LENGTH_LONG).show()
+                            recreate()
+                        }
+                    }
+                    return true
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val uri = request.url
                     return uri.scheme != "https" || uri.host != URI(appOrigin).host ||
@@ -281,7 +293,7 @@ class MainActivity : Activity() {
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 val originalWidth = info.size.width
                 val originalHeight = info.size.height
-                val scale = minOf(1.0, 4096.0 / maxOf(originalWidth, originalHeight))
+                val scale = minOf(1.0, 3072.0 / maxOf(originalWidth, originalHeight))
                 decoder.setTargetSize(maxOf(1, (originalWidth * scale).toInt()), maxOf(1, (originalHeight * scale).toInt()))
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 decoder.isMutableRequired = false
@@ -291,7 +303,7 @@ class MainActivity : Activity() {
             contentResolver.openInputStream(sourceUri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("O Android não reconheceu o formato desta imagem.")
             var sample = 1
-            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 4096) sample *= 2
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 3072) sample *= 2
             val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
             val raw = contentResolver.openInputStream(sourceUri)?.use { BitmapFactory.decodeStream(it, null, options) }
                 ?: throw IllegalArgumentException("Não foi possível abrir a imagem selecionada.")

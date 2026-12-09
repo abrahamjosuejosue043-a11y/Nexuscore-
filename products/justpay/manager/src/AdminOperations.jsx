@@ -537,7 +537,12 @@ export default function AdminOperations({ role }) {
       {tab === "locations" && !loading && (
         <div className="admin-list">
           <div className="admin-list-heading"><h3>Localização compartilhada durante o uso</h3><span>{number(consumerLocations.count)} sessões ativas</span></div>
-          <p className="notice">As coordenadas recebidas e a precisão reportada pelo Android são visíveis somente ao proprietário do Manager, quando o consumidor concedeu a permissão de localização durante o uso. Cada posição expira após {consumerLocations.retention_minutes} minutos sem atualização; a revogação remove o registro imediatamente. Não use esta tela para identificar uma compra ou afirmar que o consumidor esteve em uma loja específica.</p>
+          <p className="notice">As coordenadas recebidas e a precisão reportada pelo Android são visíveis somente ao proprietário do Manager, quando o consumidor concedeu a permissão de localização durante o uso. Cada posição expira após {consumerLocations.retention_minutes} minutos sem atualização; a revogação remove o registro imediatamente. O Manager cruza cada posição com mercados ativos e verificados cadastrados em até {consumerLocations.matching_radius_km || 10} km. Proximidade indica oportunidade comercial, não comprova visita ou compra.</p>
+          <div className="admin-kpi-grid">
+            <article className="admin-kpi"><span>Mercados verificados no cadastro</span><strong>{number(consumerLocations.verified_stores_in_registry)}</strong></article>
+            <article className="admin-kpi"><span>Consumidores com mercados próximos</span><strong>{number(consumerLocations.consumers_with_nearby_verified_markets)}</strong></article>
+            <article className="admin-kpi"><span>Referências de mercados próximos</span><strong>{number(consumerLocations.matched_nearby_market_references)}</strong></article>
+          </div>
           {!consumerLocations.locations.length && <p className="notice">Nenhuma localização ativa foi compartilhada. O aplicativo precisa estar aberto, com a permissão nativa concedida e o compartilhamento de localização ativado.</p>}
           {consumerLocations.locations.map((location) => (
             <article className="admin-record" key={location.consumer_ref}>
@@ -547,7 +552,20 @@ export default function AdminOperations({ role }) {
                 <small>Precisão informada: {location.accuracy_m == null ? "não disponível" : "±" + number(Math.round(location.accuracy_m)) + " m"} · Capturada em {location.captured_at ? new Date(location.captured_at).toLocaleString("pt-BR") : "—"}</small>
                 <small>Expira em {location.expires_at ? new Date(location.expires_at).toLocaleTimeString("pt-BR") : "—"}</small>
               </div>
-              <a className="secondary" href={"https://www.google.com/maps?q=" + encodeURIComponent(location.latitude + "," + location.longitude)} target="_blank" rel="noreferrer">Abrir no mapa</a>
+              <a className="secondary" href={"https://www.google.com/maps?q=" + encodeURIComponent(location.latitude + "," + location.longitude)} target="_blank" rel="noreferrer">Abrir posição no mapa</a>
+              <div className="admin-record-main">
+                <strong>Mercados verificados em até 10 km ({number(location.nearby_market_count)})</strong>
+                {location.nearby_markets?.length ? location.nearby_markets.map((market) => (
+                  <div className="admin-item" key={market.id}>
+                    <div className="admin-record-main">
+                      <span>{market.name || market.brand || "Mercado cadastrado"}{market.brand && market.name ? " · " + market.brand : ""}</span>
+                      <small>{market.address || "Endereço não informado"}{market.city ? " · " + market.city : ""}{market.state ? "/" + market.state : ""} · {number(market.distance_km)} km</small>
+                    </div>
+                    <a className="secondary" href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent((market.name || "mercado") + " " + (market.address || "") + " " + (market.city || "") + " " + (market.state || ""))} target="_blank" rel="noreferrer">Ver mercado</a>
+                  </div>
+                )) : <p className="notice">Nenhum mercado verificado cadastrado em até 10 km. Consulte a busca de mercados no mapa para identificar estabelecimentos ainda não cadastrados.</p>}
+                <a className="secondary" href={location.market_search_url} target="_blank" rel="noreferrer">Buscar mercados próximos no mapa</a>
+              </div>
             </article>
           ))}
         </div>

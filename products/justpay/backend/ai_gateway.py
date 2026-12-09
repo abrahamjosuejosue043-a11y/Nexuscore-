@@ -83,11 +83,26 @@ def _decode_images(images: list[str]) -> list[tuple[str, str]]:
         raise HTTPException(status_code=413, detail="O conjunto de imagens excede 6 MB.")
     return decoded
 
+def _safe_provider_error_detail(response: httpx.Response) -> str:
+    """Extract only bounded provider error metadata; never log request bodies or credentials."""
+    try:
+        payload = response.json()
+        error = payload.get("error", payload) if isinstance(payload, dict) else {}
+        if not isinstance(error, dict):
+            return "provider_rejected_request"
+        code = str(error.get("status") or error.get("code") or "").strip()[:48]
+        message = re.sub(r"\s+", " ", str(error.get("message") or "")).strip()[:180]
+        fields = [part for part in (code, message) if part]
+        return " | ".join(fields) or "provider_rejected_request"
+    except (ValueError, TypeError, AttributeError):
+        return "provider_rejected_request"
+
+
 async def _call_gemini(message: str, images: list[tuple[str, str]], max_output_tokens: int = 2048, timeout_seconds: float = 45.0) -> tuple[str, str]:
     key = _secret("GEMINI_API_KEY")
     if not key:
         raise RuntimeError("Gemini indisponível")
-    model = _secret("GEMINI_CHAT_MODEL") or "gemini-2.5-flash"
+    model = _secret("GEMINI_CHAT_MODEL") or "gemini-3.8-flash"
     parts: list[dict] = [{"text": message}]
     for mime, encoded in images:
         parts.append({"inline_data": {"mime_type": mime, "data": encoded}})
@@ -108,9 +123,8 @@ async def _call_gemini(message: str, images: list[tuple[str, str]], max_output_t
     except httpx.HTTPError as exc:
         raise RuntimeError("Gemini indisponível") from exc
     if response.status_code != 200:
-        # Try the alternate provider for invalid model, quota, or credential failures;
-        # never return the provider's raw error body to the consumer.
-        raise RuntimeError(f"Gemini HTTP {response.status_code}")
+        detail = _safe_provider_error_detail(response)
+        raise RuntimeError(f"Gemini HTTP {response.status_code}: {detail}")
     try:
         data = response.json()
         candidates = data.get("candidates") or []
@@ -146,6 +160,12 @@ async def _call_groq(message: str, images: list[tuple[str, str]], max_output_tok
     }
     if images:
         body["response_format"] = {"type": "json_object"}
+        if model == "qwen/qwen3.8-27b":
+            # Qwen JSON mode requires an explicit non-raw reasoning format.
+            # Instruct mode is lower-latency and better suited to deterministic OCR.
+            body["reasoning_effort"] = "none"
+            body["reasoning_format"] = "hidden"
+            body["temperature"] = 0.7
     try:
         async with httpx.AsyncClient(timeout=timeout_seconds) as client:
             response = await client.post(
@@ -156,7 +176,8 @@ async def _call_groq(message: str, images: list[tuple[str, str]], max_output_tok
     except httpx.HTTPError as exc:
         raise RuntimeError("Groq indisponível") from exc
     if response.status_code != 200:
-        raise RuntimeError(f"Groq HTTP {response.status_code}")
+        detail = _safe_provider_error_detail(response)
+        raise RuntimeError(f"Groq HTTP {response.status_code}: {detail}")
     try:
         data = response.json()
         answer = str(data["choices"][0]["message"]["content"] or "").strip()

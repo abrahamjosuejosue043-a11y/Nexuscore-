@@ -470,6 +470,10 @@ export default function AdminOperations({ role }) {
               <article className="admin-kpi"><span>Com preço</span><strong>{number(consumerDataAudit.cart?.items_with_price)} / {number(consumerDataAudit.cart?.items)}</strong></article>
               <article className="admin-kpi"><span>Com quantidade</span><strong>{number(consumerDataAudit.cart?.items_with_quantity)} / {number(consumerDataAudit.cart?.items)}</strong></article>
               <article className="admin-kpi"><span>Com categoria</span><strong>{number(consumerDataAudit.cart?.items_with_category)} / {number(consumerDataAudit.cart?.items)}</strong></article>
+              <article className="admin-kpi"><span>Com origem identificada</span><strong>{number(consumerDataAudit.cart?.items_with_source)} / {number(consumerDataAudit.cart?.items)}</strong></article>
+              <article className="admin-kpi"><span>Com horário de captura</span><strong>{number(consumerDataAudit.cart?.items_with_capture_time)} / {number(consumerDataAudit.cart?.items)}</strong></article>
+              <article className="admin-kpi"><span>Com EAN/GTIN</span><strong>{number(consumerDataAudit.cart?.items_with_ean)} / {number(consumerDataAudit.cart?.items)}</strong></article>
+              <article className="admin-kpi"><span>Com evidência de etiqueta</span><strong>{number(consumerDataAudit.cart?.items_with_label_evidence)} / {number(consumerDataAudit.cart?.items)}</strong></article>
             </div>
             <h4>Prontidão para inteligência B2B</h4>
             <p className="notice">{consumerDataAudit.commercial_readiness?.ready_for_b2b_cohort ? "A amostra atende ao critério mínimo e já possui itens fiscais." : "Ainda não há amostra suficiente para relatórios B2B. O mínimo definido é de 30 consumidores distintos e compras com itens fiscais."}</p>
@@ -513,7 +517,10 @@ export default function AdminOperations({ role }) {
                 <h4>Produtos no carrinho ({account.cart_items.length})</h4>
                 {account.cart_items.map((item, index) => (
                   <div className="admin-item" key={index}>
-                    <span>{item.name} · {number(item.quantity)} {item.unit}{item.unit_price == null ? "" : " · " + money(item.unit_price) + " / un."}</span>
+                    <div className="admin-record-main">
+                      <span>{item.name} · {number(item.quantity)} {item.unit}{item.unit_price == null ? "" : " · " + money(item.unit_price) + " / un."}</span>
+                      <small>Origem: {item.source} · Tipo de preço: {item.price_type}{item.captured_at ? " · Capturado em " + new Date(item.captured_at).toLocaleString("pt-BR") : ""} · Evidência de etiqueta: {item.has_label_evidence ? "disponível" : "não enviada"}{item.ean ? " · EAN " + item.ean : ""}</small>
+                    </div>
                     <strong>{item.line_total == null ? "—" : money(item.line_total)}</strong>
                   </div>
                 ))}

@@ -537,7 +537,7 @@ export default function AdminOperations({ role }) {
       {tab === "locations" && !loading && (
         <div className="admin-list">
           <div className="admin-list-heading"><h3>Localização compartilhada durante o uso</h3><span>{number(consumerLocations.count)} sessões ativas</span></div>
-          <p className="notice">Estas coordenadas exatas são visíveis somente ao proprietário do Manager, quando o consumidor concedeu a permissão de localização durante o uso. Cada posição expira após {consumerLocations.retention_minutes} minutos sem atualização; a revogação remove o registro imediatamente. Não use esta tela para identificar uma compra ou afirmar que o consumidor esteve em uma loja específica.</p>
+          <p className="notice">As coordenadas recebidas e a precisão reportada pelo Android são visíveis somente ao proprietário do Manager, quando o consumidor concedeu a permissão de localização durante o uso. Cada posição expira após {consumerLocations.retention_minutes} minutos sem atualização; a revogação remove o registro imediatamente. Não use esta tela para identificar uma compra ou afirmar que o consumidor esteve em uma loja específica.</p>
           {!consumerLocations.locations.length && <p className="notice">Nenhuma localização ativa foi compartilhada. O aplicativo precisa estar aberto, com a permissão nativa concedida e o compartilhamento de localização ativado.</p>}
           {consumerLocations.locations.map((location) => (
             <article className="admin-record" key={location.consumer_ref}>

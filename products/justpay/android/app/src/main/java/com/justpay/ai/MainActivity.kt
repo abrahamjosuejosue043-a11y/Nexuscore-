@@ -128,11 +128,12 @@ class MainActivity : Activity() {
                     return try {
                         if (fileChooserParams.isCaptureEnabled) {
                             val photo = File(cacheDir, "justpay-cupom-" + System.currentTimeMillis() + ".jpg")
-                            pendingCaptureUri = FileProvider.getUriForFile(this@MainActivity, packageName + ".fileprovider", photo)
+                            val captureUri = FileProvider.getUriForFile(this@MainActivity, packageName + ".fileprovider", photo)
+                            pendingCaptureUri = captureUri
                             val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
-                                putExtra(MediaStore.EXTRA_OUTPUT, pendingCaptureUri)
+                                putExtra(MediaStore.EXTRA_OUTPUT, captureUri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                                clipData = android.content.ClipData.newRawUri("JustPay receipt", pendingCaptureUri)
+                                clipData = android.content.ClipData.newRawUri("JustPay receipt", captureUri)
                             }
                             if (cameraIntent.resolveActivity(packageManager) == null) throw IllegalStateException("Câmera indisponível")
                             startActivityForResult(cameraIntent, fileChooserRequest)

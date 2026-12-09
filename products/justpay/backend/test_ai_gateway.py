@@ -485,3 +485,82 @@ def test_copilot_operational_context_uses_only_aggregate_allowlisted_data(monkey
     assert "Arroz" in result
     assert "must-not-leak" not in result
     assert "private_email" not in result
+
+
+
+def test_ai_provider_retry_classifier_only_retries_transient_failures():
+    import ai_gateway
+
+    assert ai_gateway._is_retryable_provider_error(RuntimeError("Groq HTTP 429")) is True
+    assert ai_gateway._is_retryable_provider_error(RuntimeError("Gemini HTTP 503")) is True
+    assert ai_gateway._is_retryable_provider_error(RuntimeError("Gemini HTTP 401")) is False
+
+
+def test_ai_provider_retry_retries_once_on_transient_status(monkeypatch):
+    import asyncio
+    import ai_gateway
+
+    attempts = []
+
+    async def fake_sleep(_seconds):
+        return None
+
+    async def flaky_call(prompt, images, **kwargs):
+        attempts.append(kwargs)
+        if len(attempts) == 1:
+            raise RuntimeError("Groq HTTP 503")
+        return "{}", "qwen/qwen3.8-27b"
+
+    monkeypatch.setattr(ai_gateway.asyncio, "sleep", fake_sleep)
+    result = asyncio.run(ai_gateway._call_provider_resilient(
+        "groq", flaky_call, "prompt", [("image/jpeg", "abc")],
+        max_output_tokens=8192, timeout_seconds=28.0,
+    ))
+
+    assert result == ("{}", "qwen/qwen3.8-27b")
+    assert len(attempts) == 2
+    assert attempts[0]["max_output_tokens"] == 8192
+
+
+def test_receipt_ocr_uses_configured_primary_provider_first(monkeypatch):
+    import asyncio
+    import ai_gateway
+
+    calls = []
+
+    async def verify(_authorization):
+        return "00000000-0000-0000-0000-000000000001"
+
+    def secret(name):
+        values = {
+            "JUSTPAY_AI_PRIMARY": "groq",
+            "GROQ_API_KEY": "configured",
+            "GEMINI_API_KEY": "configured",
+        }
+        return values.get(name, "")
+
+    async def groq(prompt, images, **kwargs):
+        calls.append("groq")
+        return '{"items":[{"name":"Arroz","quantity":1,"unit":"UN","unit_price":5.5,"line_total":5.5,"confidence":0.98}],"total_amount":5.5,"total_confidence":0.98}', "qwen/qwen3.8-27b"
+
+    async def gemini(prompt, images, **kwargs):
+        calls.append("gemini")
+        raise AssertionError("Gemini should only be called after Groq fails")
+
+    monkeypatch.setattr(ai_gateway, "_verify_supabase_user", verify)
+    monkeypatch.setattr(ai_gateway, "_enforce_rate_limit", lambda _user: None)
+    monkeypatch.setattr(ai_gateway, "_decode_images", lambda _images: [("image/jpeg", "abc")])
+    monkeypatch.setattr(ai_gateway, "_secret", secret)
+    monkeypatch.setattr(ai_gateway, "_call_groq", groq)
+    monkeypatch.setattr(ai_gateway, "_call_gemini", gemini)
+
+    result = asyncio.run(ai_gateway.assistant_reply(
+        message="Leia o cupom inteiro.",
+        images=["data:image/jpeg;base64,YWJj"],
+        task="consumer_receipt_image_ocr",
+        authorization="Bearer test",
+    ))
+
+    assert calls == ["groq"]
+    assert result["provider"] == "groq"
+    assert result["action"]["items"][0]["name"] == "Arroz"

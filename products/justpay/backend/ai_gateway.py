@@ -98,11 +98,15 @@ def _safe_provider_error_detail(response: httpx.Response) -> str:
         return "provider_rejected_request"
 
 
+def _gemini_model() -> str:
+    return _secret("GEMINI_CHAT_MODEL") or "gemini-3.8-flash"
+
+
 async def _call_gemini(message: str, images: list[tuple[str, str]], max_output_tokens: int = 2048, timeout_seconds: float = 45.0) -> tuple[str, str]:
     key = _secret("GEMINI_API_KEY")
     if not key:
         raise RuntimeError("Gemini indisponível")
-    model = _secret("GEMINI_CHAT_MODEL") or "gemini-3.8-flash"
+    model = _gemini_model()
     parts: list[dict] = [{"text": message}]
     for mime, encoded in images:
         parts.append({"inline_data": {"mime_type": mime, "data": encoded}})

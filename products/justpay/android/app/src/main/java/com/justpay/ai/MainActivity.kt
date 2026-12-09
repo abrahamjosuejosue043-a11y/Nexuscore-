@@ -1,6 +1,8 @@
 // Rebuild trigger: package the current consumer web bundle into the APK.
 package com.justpay.ai
 
+// OS-OCR-FISCAL-01: keep Android's native document picker available for full-resolution receipt photos.
+
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog

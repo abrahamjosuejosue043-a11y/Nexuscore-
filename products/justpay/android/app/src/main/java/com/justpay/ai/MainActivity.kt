@@ -224,8 +224,10 @@ class MainActivity : Activity() {
             val callback = pendingFileChooser ?: return
             val uri = if (resultCode == RESULT_OK) {
                 val captured = pendingCaptureUri
-                if (captured != null && contentResolver.openFileDescriptor(captured, "r")?.use { it.statSize > 0 } == true) captured
-                else data?.data ?: data?.clipData?.getItemAt(0)?.uri
+                val captureAvailable = captured != null && runCatching {
+                    contentResolver.openFileDescriptor(captured, "r")?.use { it.statSize > 0 } == true
+                }.getOrDefault(false)
+                if (captureAvailable) captured else data?.data ?: data?.clipData?.getItemAt(0)?.uri
             } else null
             callback.onReceiveValue(uri?.let { arrayOf(it) })
             pendingFileChooser = null

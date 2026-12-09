@@ -1,5 +1,5 @@
 # Rebuild requested for current JustPay Android source.
-# OS-OCR-FISCAL-02: native full-resolution receipt camera + robust image decoding.
+# OS-ICON-JUSTPAY-05: build only after the canonical full-resolution icon source lands.
 name: JustPay Android APK
 
 on:
@@ -24,12 +24,30 @@ permissions:
 
 jobs:
   build-apk:
+    # Prevent a workflow-only commit from publishing an APK with the previous launcher icon.
+    if: hashFiles('products/justpay/android/app/src/main/res/drawable-nodpi/ic_launcher_source.png') != ''
     name: Package, build and verify JustPay Android
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Verify complete OS-ICON-JUSTPAY-03 resource set
+        run: |
+          RES="products/justpay/android/app/src/main/res"
+          test -s "$RES/drawable-nodpi/ic_launcher_source.png"
+          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            test -s "$RES/mipmap-$density/ic_launcher.png"
+            test -s "$RES/mipmap-$density/ic_launcher_round.png"
+            test -s "$RES/mipmap-$density/ic_launcher_foreground.png"
+          done
+          test -s "$RES/mipmap-anydpi-v26/ic_launcher.xml"
+          test -s "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
+          test -s "$RES/values/ic_launcher_background.xml"
+          grep -q 'android:icon="@mipmap/ic_launcher"' products/justpay/android/app/src/main/AndroidManifest.xml
+          grep -q 'android:roundIcon="@mipmap/ic_launcher_round"' products/justpay/android/app/src/main/AndroidManifest.xml
+          echo "All 19 icon resources and manifest references verified."
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -123,6 +141,7 @@ jobs:
           echo "## JustPay Android APK" >> "$GITHUB_STEP_SUMMARY"
           echo "- Package: com.justpay.ai" >> "$GITHUB_STEP_SUMMARY"
           echo "- APK size: $APK_SIZE_MB MiB" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Launcher: OS-ICON-JUSTPAY-03 assets verified" >> "$GITHUB_STEP_SUMMARY"
           echo "- Offline consumer bundle: included" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK artifact

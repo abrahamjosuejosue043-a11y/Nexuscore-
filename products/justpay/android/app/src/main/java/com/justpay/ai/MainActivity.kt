@@ -21,6 +21,7 @@ import android.webkit.ValueCallback
 import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import android.Manifest
 import android.widget.Button
 import android.widget.LinearLayout
@@ -229,6 +230,16 @@ class MainActivity : Activity() {
     }
 
     inner class JustPayBridge {
+        @JavascriptInterface
+        fun openAppSettings() {
+            runOnUiThread {
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", packageName, null)
+                }
+                startActivity(intent)
+            }
+        }
+
         @JavascriptInterface
         fun openNfce(url: String, qrPayload: String) {
             runOnUiThread {

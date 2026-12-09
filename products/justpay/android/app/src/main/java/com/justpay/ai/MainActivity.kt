@@ -669,6 +669,27 @@ class MainActivity : Activity() {
         if (!imported) pendingQrUrl = null
     }
 
+    override fun onPause() {
+        runCatching { appWebView.onPause() }
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        runCatching { if (::appWebView.isInitialized) appWebView.onResume() }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && ::appWebView.isInitialized) {
+            runOnUiThread {
+                runCatching {
+                    appWebView.evaluateJavascript("window.dispatchEvent(new Event('justpay:memory-pressure'))", null)
+                }
+            }
+        }
+    }
+
     override fun onBackPressed() {
         if (consultationDialog?.isShowing == true) {
             closeConsultation(false)

@@ -506,7 +506,7 @@ export default function AdminOperations({ role }) {
             <section className="admin-record" key={accountIndex}>
               <div className="admin-record-main">
                 <strong>{account.scope === "sua_conta" ? "Carrinho da sua conta" : "Carrinho compartilhado com consentimento"}</strong>
-                <small>Atualizado em {account.updated_at ? new Date(account.updated_at).toLocaleString("pt-BR") : "data não informada"}</small>
+                <small>Cadastro em {account.created_at ? new Date(account.created_at).toLocaleDateString("pt-BR") : "—"} · Atualizado em {account.updated_at ? new Date(account.updated_at).toLocaleString("pt-BR") : "data não informada"}</small>
               </div>
               {!!account.cart_items?.length && <>
                 <h4>Produtos no carrinho ({account.cart_items.length})</h4>

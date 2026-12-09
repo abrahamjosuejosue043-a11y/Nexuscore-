@@ -197,6 +197,30 @@ export default function AdminOperations({ role }) {
     };
   }, [role, tab, loadConsumerCarts, loadConsumerLocations, loadConsumerDataAudit, loadConsumerAccounts]);
 
+  // Refresh legacy operational tabs as well as the consumer-data tabs above.
+  useEffect(() => {
+    if (role !== "owner") return undefined;
+    const refreshActiveTab = () => {
+      if (document.visibilityState === "hidden") return;
+      if (tab === "overview") loadOverview();
+      else if (tab === "team") loadMembers();
+      else if (tab === "review") loadQueue();
+      else if (tab === "finance") loadFinance();
+      else if (tab === "audit") loadAudit();
+      else if (tab === "partners") loadPartners();
+      else if (tab === "catalog") loadCatalog();
+    };
+    const onVisibility = () => { if (document.visibilityState === "visible") refreshActiveTab(); };
+    const interval = window.setInterval(refreshActiveTab, 60000);
+    window.addEventListener("focus", refreshActiveTab);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshActiveTab);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [tab, role, loadOverview, loadMembers, loadQueue, loadFinance, loadAudit, loadPartners, loadCatalog]);
+
   useEffect(() => {
     if (role !== "owner") return;
     if (tab === "overview") loadOverview();

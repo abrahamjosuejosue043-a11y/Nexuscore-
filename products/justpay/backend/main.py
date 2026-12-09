@@ -7,6 +7,7 @@ import hashlib
 import logging
 import math
 import os
+from datetime import datetime, timezone
 import re
 import unicodedata
 from difflib import SequenceMatcher
@@ -623,6 +624,15 @@ class ConsumerReceiptImportRequest(BaseModel):
     shelf_items: list[ShelfReceiptItem] = Field(default_factory=list, max_length=100)
 
 
+class ConsumerReceiptImageOCRRequest(BaseModel):
+    receipt_image: str = Field(min_length=100, max_length=5500000)
+
+
+class ConsumerReceiptImageCompareRequest(BaseModel):
+    audit_id: str = Field(min_length=36, max_length=36)
+    shelf_items: list[ShelfReceiptItem] = Field(default_factory=list, max_length=100)
+
+
 class _NfceHTMLParser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -1098,6 +1108,80 @@ async def consumer_import_receipt(payload: ConsumerReceiptImportRequest, authori
             "analytics_status": analytics_status, "analytics_event_id": analytics_event_id,
             "analytics_validation_status": analytics_validation_status,
             "status_extracao": "SUCESSO" if parse_status == "parsed" and items else "PENDENTE"}
+
+
+@app.post("/api/consumer/receipts/ocr")
+async def consumer_receipt_image_ocr(payload: ConsumerReceiptImageOCRRequest, authorization: str | None = Header(default=None)):
+    user_id = await _verify_supabase_user(authorization)
+    image = payload.receipt_image.strip()
+    if not re.fullmatch(r"data:image/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+", image):
+        raise HTTPException(status_code=422, detail="Imagem inválida. Envie uma foto JPEG, PNG ou WebP.")
+    try:
+        result = await assistant_reply(
+            message="Leia o cupom fiscal completo da imagem. Extraia itens, quantidade, preço unitário, total por linha e total geral.",
+            images=[image], task="consumer_receipt_image_ocr", authorization=authorization,
+        )
+    except HTTPException:
+        raise
+    action = result.get("action") if isinstance(result, dict) else None
+    if not isinstance(action, dict) or action.get("type") != "receipt_image_items":
+        raise HTTPException(status_code=502, detail="A IA não retornou uma extração fiscal estruturada.")
+    items = action.get("items") if isinstance(action.get("items"), list) else []
+    total_amount = action.get("total_amount")
+    if not items:
+        raise HTTPException(status_code=422, detail="Não foi possível ler itens suficientes. Fotografe o cupom inteiro, plano e com boa iluminação.")
+    low_confidence = [item for item in items if float(item.get("confidence") or 0) < 0.72]
+    row = await _admin_request("POST", "/rest/v1/justpay_consumer_receipt_image_audits", body={
+        "user_id": user_id, "extracted_items": items, "cart_snapshot": [],
+        "reconciliation": [], "total_amount": total_amount,
+        "audit_status": "extracted", "provider": result.get("provider"),
+    })
+    if not isinstance(row, list) or not row:
+        raise HTTPException(status_code=502, detail="A extração foi feita, mas não foi confirmada no histórico.")
+    return {"audit_id": row[0].get("id"), "status": "extracted", "items": items,
+            "items_count": len(items), "total_amount": total_amount,
+            "total_confidence": action.get("total_confidence"),
+            "needs_manual_review": bool(low_confidence) or total_amount is None,
+            "low_confidence_items": len(low_confidence), "provider": result.get("provider")}
+
+
+@app.post("/api/consumer/receipts/compare")
+async def consumer_receipt_image_compare(payload: ConsumerReceiptImageCompareRequest, authorization: str | None = Header(default=None)):
+    user_id = await _verify_supabase_user(authorization)
+    rows = await _admin_request("GET", "/rest/v1/justpay_consumer_receipt_image_audits",
+        params={"select": "id,user_id,extracted_items,total_amount,audit_status",
+                "id": f"eq.{payload.audit_id}", "user_id": f"eq.{user_id}", "limit": "1"})
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=404, detail="Leitura fiscal não encontrada para esta conta.")
+    record = rows[0]
+    extracted = record.get("extracted_items") if isinstance(record.get("extracted_items"), list) else []
+    shelf = [item.model_dump() for item in payload.shelf_items]
+    reconciliation = _nfce_reconcile(extracted, shelf)
+    review = (record.get("total_amount") is None or any(float(item.get("confidence") or 0) < 0.72 for item in extracted) or any(item.get("price_status") == "needs_review" or float(item.get("match_score") or 0) < 0.72 for item in reconciliation))
+    divergences = [item for item in reconciliation if item.get("price_status") in ("overcharged", "undercharged")]
+    status = "needs_review" if review else "divergence" if divergences else "validated"
+    updated = await _admin_request("PATCH", "/rest/v1/justpay_consumer_receipt_image_audits",
+        params={"id": f"eq.{payload.audit_id}", "user_id": f"eq.{user_id}"},
+        body={"cart_snapshot": shelf, "reconciliation": reconciliation, "audit_status": status,
+              "updated_at": datetime.now(timezone.utc).isoformat()})
+    if not isinstance(updated, list) or not updated:
+        raise HTTPException(status_code=502, detail="O resultado da auditoria não foi confirmado no banco.")
+    return {"audit_id": payload.audit_id, "status": status, "reconciliation": reconciliation,
+            "divergences": divergences, "total_difference": round(sum(float(x.get("difference_total") or 0) for x in divergences), 2),
+            "items_count": len(extracted), "receipt_total": record.get("total_amount"),
+            "message": "Há itens que precisam de revisão manual." if status == "needs_review" else
+                       "Divergências identificadas entre gôndola e cupom." if status == "divergence" else
+                       "Tudo certo! Nenhuma divergência encontrada nos itens comparáveis."}
+
+
+@app.get("/api/manager/receipt-image-audits")
+async def manager_receipt_image_audits(authorization: str | None = Header(default=None), limit: int = 100):
+    await _verify_manager_owner(authorization)
+    limit = max(1, min(int(limit), 200))
+    rows = await _admin_request("GET", "/rest/v1/justpay_consumer_receipt_image_audits",
+        params={"select": "id,extracted_items,reconciliation,total_amount,audit_status,provider,created_at,updated_at",
+                "order": "created_at.desc", "limit": str(limit)})
+    return {"audits": rows if isinstance(rows, list) else [], "count": len(rows) if isinstance(rows, list) else 0}
 
 
 @app.get("/api/consumer/receipts")

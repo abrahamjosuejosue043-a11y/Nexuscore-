@@ -139,6 +139,18 @@ async def _call_gemini(message: str, images: list[tuple[str, str]], max_output_t
         raise RuntimeError("Resposta Gemini vazia")
     return answer, str(data.get("modelVersion") or model)
 
+def _groq_vision_options(model: str) -> dict:
+    options = {"response_format": {"type": "json_object"}}
+    if model == "qwen/qwen3.8-27b":
+        # Qwen JSON mode requires hidden/parsed reasoning; instruct mode is ideal for OCR.
+        options.update({
+            "reasoning_effort": "none",
+            "reasoning_format": "hidden",
+            "temperature": 0.7,
+        })
+    return options
+
+
 async def _call_groq(message: str, images: list[tuple[str, str]], max_output_tokens: int = 2048, timeout_seconds: float = 45.0) -> tuple[str, str]:
     key = _secret("GROQ_API_KEY")
     if not key:
@@ -159,13 +171,7 @@ async def _call_groq(message: str, images: list[tuple[str, str]], max_output_tok
         "temperature": 0.15 if images else 0.72,
     }
     if images:
-        body["response_format"] = {"type": "json_object"}
-        if model == "qwen/qwen3.8-27b":
-            # Qwen JSON mode requires an explicit non-raw reasoning format.
-            # Instruct mode is lower-latency and better suited to deterministic OCR.
-            body["reasoning_effort"] = "none"
-            body["reasoning_format"] = "hidden"
-            body["temperature"] = 0.7
+        body.update(_groq_vision_options(model))
     try:
         async with httpx.AsyncClient(timeout=timeout_seconds) as client:
             response = await client.post(
@@ -265,7 +271,7 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
             answer, model = await _call_provider_resilient(
                 name, call, prompt, image_data,
                 max_output_tokens=output_tokens,
-                timeout_seconds=23.0,
+                timeout_seconds=35.0,
             )
             action = None
             if task == "consumer_label_scan":

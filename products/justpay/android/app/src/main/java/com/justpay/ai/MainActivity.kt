@@ -349,25 +349,45 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == fileChooserRequest) {
-            val callback = pendingFileChooser ?: return
-            val originalUri = if (resultCode == RESULT_OK) {
-                val captured = pendingCaptureUri
-                val captureAvailable = captured != null && runCatching {
-                    contentResolver.openFileDescriptor(captured, "r")?.use { it.statSize > 0 } == true
-                }.getOrDefault(false)
-                if (captureAvailable) captured else data?.data ?: data?.clipData?.getItemAt(0)?.uri
-            } else null
+            val callback = pendingFileChooser
+            val captured = pendingCaptureUri
+            val captureFile = pendingCaptureFile
+            val capturedReady = captureFile?.let { it.exists() && it.length() > 0L } == true
+            val originalUri = when {
+                capturedReady -> captured
+                resultCode == RESULT_OK -> data?.data ?: data?.clipData?.getItemAt(0)?.uri
+                else -> null
+            }
             pendingFileChooser = null
             pendingCaptureUri = null
+            pendingCaptureFile = null
+            if (callback == null) {
+                captureFile?.delete()
+                return
+            }
             if (originalUri == null) {
-                callback.onReceiveValue(null)
+                captureFile?.delete()
+                runCatching { callback.onReceiveValue(null) }
             } else {
                 Thread {
-                    val normalizedUri = runCatching { normalizeReceiptImage(originalUri) }.getOrElse { error ->
-                        runOnUiThread { Toast.makeText(this, error.message ?: "Não foi possível converter a imagem do cupom.", Toast.LENGTH_LONG).show() }
+                    val normalizedUri = try {
+                        normalizeReceiptImage(originalUri)
+                    } catch (error: OutOfMemoryError) {
+                        runCatching { captureFile?.delete() }
+                        null
+                    } catch (error: Exception) {
+                        runCatching { captureFile?.delete() }
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) Toast.makeText(this, error.message ?: "Não foi possível preparar a imagem.", Toast.LENGTH_LONG).show()
+                        }
                         null
                     }
-                    runOnUiThread { callback.onReceiveValue(normalizedUri?.let { arrayOf(it) }) }
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            runCatching { callback.onReceiveValue(normalizedUri?.let { arrayOf(it) }) }
+                        } else runCatching { callback.onReceiveValue(null) }
+                        captureFile?.delete()
+                    }
                 }.start()
             }
         }
@@ -555,12 +575,16 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         pendingWebPermission?.deny()
         pendingWebPermission = null
-        pendingFileChooser?.onReceiveValue(null)
+        runCatching { pendingFileChooser?.onReceiveValue(null) }
         pendingFileChooser = null
+        pendingCaptureFile?.delete()
+        pendingCaptureFile = null
+        pendingCaptureUri = null
         pendingGeoCallback?.invoke(pendingGeoOrigin, false, false)
         pendingGeoCallback = null
         closeConsultation(false)
-        appWebView.destroy()
+        runCatching { appWebView.stopLoading() }
+        runCatching { appWebView.destroy() }
         super.onDestroy()
     }
 }

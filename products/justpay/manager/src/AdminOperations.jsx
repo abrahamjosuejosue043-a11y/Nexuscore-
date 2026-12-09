@@ -168,6 +168,12 @@ export default function AdminOperations({ role }) {
   }, []);
 
   useEffect(() => {
+    if (role !== "owner" || tab !== "locations") return;
+    const interval = window.setInterval(() => loadConsumerLocations(), 60000);
+    return () => window.clearInterval(interval);
+  }, [role, tab, loadConsumerLocations]);
+
+  useEffect(() => {
     if (role !== "owner") return;
     if (tab === "overview") loadOverview();
     if (tab === "team") loadMembers();

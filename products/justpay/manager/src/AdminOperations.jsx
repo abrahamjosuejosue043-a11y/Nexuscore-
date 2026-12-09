@@ -11,6 +11,7 @@ export default function AdminOperations({ role }) {
   const [members, setMembers] = useState([]);
   const [queue, setQueue] = useState([]);
   const [consumerCarts, setConsumerCarts] = useState({ accounts: [], summary: {} });
+  const [consumerLocations, setConsumerLocations] = useState({ locations: [], count: 0, retention_minutes: 10 });
   const [financeRows, setFinanceRows] = useState([]);
   const [auditRows, setAuditRows] = useState([]);
   const [partners, setPartners] = useState([]);
@@ -97,6 +98,19 @@ export default function AdminOperations({ role }) {
     finally { setLoading(false); }
   }, [request]);
 
+  const loadConsumerLocations = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const result = await request("/api/manager/consumer-locations");
+      setConsumerLocations({
+        locations: Array.isArray(result.locations) ? result.locations : [],
+        count: Number(result.count || 0),
+        retention_minutes: Number(result.retention_minutes || 10),
+      });
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  }, [request]);
+
   const loadFinance = useCallback(async () => {
     setLoading(true); setError("");
     try {
@@ -151,11 +165,12 @@ export default function AdminOperations({ role }) {
     if (tab === "team") loadMembers();
     if (tab === "review") loadQueue();
     if (tab === "carts") loadConsumerCarts();
+    if (tab === "locations") loadConsumerLocations();
     if (tab === "finance") loadFinance();
     if (tab === "audit") loadAudit();
     if (tab === "partners") loadPartners();
     if (tab === "catalog") loadCatalog();
-  }, [tab, role, loadOverview, loadMembers, loadQueue, loadConsumerCarts, loadFinance, loadAudit, loadPartners, loadCatalog]);
+  }, [tab, role, loadOverview, loadMembers, loadQueue, loadConsumerCarts, loadConsumerLocations, loadFinance, loadAudit, loadPartners, loadCatalog]);
 
   async function generateReport() {
     setBusyId("report"); setError(""); setNotice("");
@@ -352,7 +367,7 @@ export default function AdminOperations({ role }) {
     return <section className="admin-operations"><h2>Operações administrativas</h2><p className="notice">Este conjunto de operações exige uma sessão de proprietário. Seu perfil atual não possui essa permissão.</p></section>;
   }
 
-  const tabs = [["overview", "Visão geral"], ["review", "Revisão de compras"], ["carts", "Carrinhos em andamento"], ["team", "Equipe"], ["catalog", "Catálogo"], ["partners", "Parceiros"], ["reports", "Relatórios B2B"], ["finance", "Financeiro"], ["audit", "Auditoria"]];
+  const tabs = [["overview", "Visão geral"], ["review", "Revisão de compras"], ["carts", "Carrinhos em andamento"], ["locations", "Localização em uso"], ["team", "Equipe"], ["catalog", "Catálogo"], ["partners", "Parceiros"], ["reports", "Relatórios B2B"], ["finance", "Financeiro"], ["audit", "Auditoria"]];
   const cards = overview ? [
     ["Contas consumidoras", overview.consumer_accounts],
     ["Com consentimento analítico", overview.consenting_consumers],
@@ -368,7 +383,7 @@ export default function AdminOperations({ role }) {
     <section className="admin-operations">
       <div className="admin-operations-heading">
         <div><p className="eyebrow">GESTÃO OPERACIONAL</p><h2>Operações do Manager</h2><p className="muted">Dados reais do backend. Revisões e alterações administrativas críticas possuem autenticação e trilha de auditoria.</p></div>
-        <button className="secondary" onClick={() => tab === "overview" ? loadOverview() : tab === "team" ? loadMembers() : tab === "review" ? loadQueue() : tab === "carts" ? loadConsumerCarts() : tab === "finance" ? loadFinance() : tab === "audit" ? loadAudit() : tab === "partners" ? loadPartners() : tab === "catalog" ? loadCatalog() : tab === "reports" ? generateReport() : loadAudit()}>Atualizar</button>
+        <button className="secondary" onClick={() => tab === "overview" ? loadOverview() : tab === "team" ? loadMembers() : tab === "review" ? loadQueue() : tab === "carts" ? loadConsumerCarts() : tab === "locations" ? loadConsumerLocations() : tab === "finance" ? loadFinance() : tab === "audit" ? loadAudit() : tab === "partners" ? loadPartners() : tab === "catalog" ? loadCatalog() : tab === "reports" ? generateReport() : loadAudit()}>Atualizar</button>
       </div>
       <nav className="admin-tabs" aria-label="Módulos operacionais">
         {tabs.map(([id, label]) => <button key={id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setError(""); setNotice(""); }}>{label}</button>)}
@@ -412,6 +427,25 @@ export default function AdminOperations({ role }) {
                 <button disabled={busyId === event.event_id} onClick={() => reviewPurchase(event, "validated")}>Validar</button>
                 <button className="danger" disabled={busyId === event.event_id} onClick={() => reviewPurchase(event, "rejected")}>Rejeitar</button>
               </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {tab === "locations" && !loading && (
+        <div className="admin-list">
+          <div className="admin-list-heading"><h3>Localização compartilhada durante o uso</h3><span>{number(consumerLocations.count)} sessões ativas</span></div>
+          <p className="notice">Estas coordenadas exatas são visíveis somente ao proprietário do Manager, quando o consumidor concedeu a permissão de localização durante o uso. Cada posição expira após {consumerLocations.retention_minutes} minutos sem atualização; a revogação remove o registro imediatamente. Não use esta tela para identificar uma compra ou afirmar que o consumidor esteve em uma loja específica.</p>
+          {!consumerLocations.locations.length && <p className="notice">Nenhuma localização ativa foi compartilhada. O aplicativo precisa estar aberto, com a permissão nativa concedida e o compartilhamento de localização ativado.</p>}
+          {consumerLocations.locations.map((location) => (
+            <article className="admin-record" key={location.consumer_ref}>
+              <div className="admin-record-main">
+                <strong>{location.consumer_ref}</strong>
+                <span>Latitude {Number(location.latitude).toFixed(6)} · Longitude {Number(location.longitude).toFixed(6)}</span>
+                <small>Precisão informada: {location.accuracy_m == null ? "não disponível" : "±" + number(Math.round(location.accuracy_m)) + " m"} · Capturada em {location.captured_at ? new Date(location.captured_at).toLocaleString("pt-BR") : "—"}</small>
+                <small>Expira em {location.expires_at ? new Date(location.expires_at).toLocaleTimeString("pt-BR") : "—"}</small>
+              </div>
+              <a className="secondary" href={"https://www.google.com/maps?q=" + encodeURIComponent(location.latitude + "," + location.longitude)} target="_blank" rel="noreferrer">Abrir no mapa</a>
             </article>
           ))}
         </div>

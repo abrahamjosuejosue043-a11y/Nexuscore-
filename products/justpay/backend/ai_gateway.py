@@ -281,7 +281,7 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
                     for item in structured.get("items", [])[:150]:
                         if not isinstance(item, dict):
                             continue
-                        name = str(item.get("name") or "").strip()[:160]
+                        item_name = str(item.get("name") or "").strip()[:160]
                         try:
                             quantity = float(item.get("quantity") or 0)
                             unit_price = float(item.get("unit_price") or 0)
@@ -289,8 +289,8 @@ async def assistant_reply(message: str, images: list[str], task: str, authorizat
                             confidence = max(0.0, min(1.0, float(item.get("confidence") or 0)))
                         except (TypeError, ValueError):
                             continue
-                        if name and 0 < quantity <= 100000 and 0 <= unit_price < 100000000 and 0 <= line_total < 100000000:
-                            items.append({"name": name, "quantity": quantity, "unit": str(item.get("unit") or "un")[:20],
+                        if item_name and 0 < quantity <= 100000 and 0 <= unit_price < 100000000 and 0 <= line_total < 100000000:
+                            items.append({"name": item_name, "quantity": quantity, "unit": str(item.get("unit") or "un")[:20],
                                           "unit_price": round(unit_price, 2), "line_total": round(line_total, 2),
                                           "confidence": confidence})
                     try:

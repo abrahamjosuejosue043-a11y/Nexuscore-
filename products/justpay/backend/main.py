@@ -1410,6 +1410,106 @@ async def manager_consumer_locations(
     }
 
 
+@app.get("/api/manager/consumer-data-audit")
+async def manager_consumer_data_audit(
+    authorization: str | None = Header(default=None),
+    response: Response = None,
+):
+    """Owner-only data-contract audit; returns coverage counts, never consumer PII or raw baskets."""
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    owner_id = await _verify_manager_owner(authorization)
+    profiles = await _admin_request(
+        "GET", "/rest/v1/justpay_consumer_profiles",
+        params={"select": "user_id,shopping_list,cart,latest_proof,updated_at", "limit": "5000"},
+    )
+    consents = await _admin_request(
+        "GET", "/rest/v1/justpay_user_consents",
+        params={"select": "user_id,aggregate_analytics,location_while_using,revoked_at", "limit": "5000"},
+    )
+    consent_by_user = {
+        str(row.get("user_id")): row for row in (consents if isinstance(consents, list) else [])
+    }
+    eligible_profiles = []
+    for profile in profiles if isinstance(profiles, list) else []:
+        user_id = str(profile.get("user_id") or "")
+        consent = consent_by_user.get(user_id, {})
+        if user_id == owner_id or (
+            consent.get("aggregate_analytics") is True and consent.get("revoked_at") is None
+        ):
+            eligible_profiles.append(profile)
+
+    def as_items(value):
+        return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+    carts = [item for profile in eligible_profiles for item in as_items(profile.get("cart"))]
+    lists = [item for profile in eligible_profiles for item in as_items(profile.get("shopping_list"))]
+    purchase_events = await _admin_request(
+        "GET", "/rest/v1/justpay_purchase_events",
+        params={"select": "id,store_id,validation_status,occurred_at", "limit": "10000"},
+    )
+    events = purchase_events if isinstance(purchase_events, list) else []
+    event_ids = [str(row.get("id")) for row in events if row.get("id")]
+    purchase_items = await _admin_request(
+        "GET", "/rest/v1/justpay_purchase_items",
+        params={"select": "event_id,product_name_snapshot,category_snapshot,quantity,unit,unit_price,line_total",
+                "limit": "20000"},
+    )
+    fiscal_items = purchase_items if isinstance(purchase_items, list) else []
+    locations = await _admin_request(
+        "GET", "/rest/v1/justpay_consumer_location_sessions",
+        params={"select": "user_id,expires_at", "expires_at": "gt." + datetime.now(timezone.utc).isoformat(),
+                "limit": "5000"},
+    )
+    location_users = {
+        str(row.get("user_id")) for row in (locations if isinstance(locations, list) else [])
+    }
+    location_users = {
+        user_id for user_id in location_users
+        if consent_by_user.get(user_id, {}).get("location_while_using") is True
+        and consent_by_user.get(user_id, {}).get("revoked_at") is None
+    }
+    distinct_consumers = len({
+        str(profile.get("user_id")) for profile in eligible_profiles if profile.get("user_id")
+    })
+    return {
+        "accounts_total": len(profiles) if isinstance(profiles, list) else 0,
+        "accounts_included_by_consent_or_owner": distinct_consumers,
+        "aggregate_consent_active": sum(
+            1 for row in (consents if isinstance(consents, list) else [])
+            if row.get("aggregate_analytics") is True and row.get("revoked_at") is None
+        ),
+        "location_consent_active": sum(
+            1 for row in (consents if isinstance(consents, list) else [])
+            if row.get("location_while_using") is True and row.get("revoked_at") is None
+        ),
+        "cart": {
+            "items": len(carts),
+            "items_with_name": sum(1 for item in carts if str(item.get("name") or item.get("product_name") or item.get("title") or "").strip()),
+            "items_with_price": sum(1 for item in carts if item.get("price", item.get("unit_price")) is not None),
+            "items_with_quantity": sum(1 for item in carts if item.get("qty", item.get("quantity")) is not None),
+            "items_with_category": sum(1 for item in carts if str(item.get("category") or "").strip()),
+        },
+        "shopping_list": {"items": len(lists)},
+        "purchases": {
+            "events": len(events),
+            "fiscal_items": len(fiscal_items),
+            "events_with_store": sum(1 for row in events if row.get("store_id")),
+            "validated_events": sum(1 for row in events if row.get("validation_status") == "validated"),
+            "pending_events": sum(1 for row in events if row.get("validation_status") in ("pending", "needs_review")),
+        },
+        "locations": {"active_sessions": len(location_users)},
+        "commercial_readiness": {
+            "minimum_distinct_consumers": MINIMUM_COMMERCIAL_COHORT,
+            "distinct_consumers_available": distinct_consumers,
+            "ready_for_b2b_cohort": distinct_consumers >= MINIMUM_COMMERCIAL_COHORT and len(fiscal_items) > 0,
+        },
+        "data_as_of": datetime.now(timezone.utc).isoformat(),
+        "truncated": len(events) >= 10000 or len(fiscal_items) >= 20000,
+    }
+
+
 @app.get("/api/manager/overview")
 async def manager_platform_overview(authorization: str | None = Header(default=None)):
     """Owner-only aggregate operational counts for the JustPay consumer data platform."""

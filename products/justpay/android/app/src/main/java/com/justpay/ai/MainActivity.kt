@@ -23,6 +23,9 @@ import android.webkit.ValueCallback
 import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
+import androidx.core.content.FileProvider
+import java.io.File
 import android.provider.Settings
 import android.Manifest
 import android.widget.Button
@@ -45,6 +48,7 @@ class MainActivity : Activity() {
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var pendingGeoOrigin: String? = null
     private var pendingFileChooser: ValueCallback<Array<Uri>>? = null
+    private var pendingCaptureUri: Uri? = null
     private val mediaPermissionRequest = 4101
     private val geoPermissionRequest = 4102
     private val fileChooserRequest = 4103
@@ -122,17 +126,30 @@ class MainActivity : Activity() {
                     pendingFileChooser?.onReceiveValue(null)
                     pendingFileChooser = filePathCallback
                     return try {
-                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "image/*"
-                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+                        if (fileChooserParams.isCaptureEnabled) {
+                            val photo = File(cacheDir, "justpay-cupom-" + System.currentTimeMillis() + ".jpg")
+                            pendingCaptureUri = FileProvider.getUriForFile(this@MainActivity, packageName + ".fileprovider", photo)
+                            val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                                putExtra(MediaStore.EXTRA_OUTPUT, pendingCaptureUri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                                clipData = android.content.ClipData.newRawUri("JustPay receipt", pendingCaptureUri)
+                            }
+                            if (cameraIntent.resolveActivity(packageManager) == null) throw IllegalStateException("Câmera indisponível")
+                            startActivityForResult(cameraIntent, fileChooserRequest)
+                        } else {
+                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "image/*"
+                                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+                            }
+                            startActivityForResult(Intent.createChooser(intent, "Selecionar imagem do cupom"), fileChooserRequest)
                         }
-                        startActivityForResult(Intent.createChooser(intent, "Selecionar foto do cupom"), fileChooserRequest)
                         true
                     } catch (_: Exception) {
+                        pendingCaptureUri = null
                         pendingFileChooser?.onReceiveValue(null)
                         pendingFileChooser = null
-                        Toast.makeText(this@MainActivity, "Não foi possível abrir os arquivos deste aparelho.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@MainActivity, "Não foi possível abrir a câmera ou galeria deste aparelho.", Toast.LENGTH_LONG).show()
                         false
                     }
                 }
@@ -205,9 +222,14 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == fileChooserRequest) {
             val callback = pendingFileChooser ?: return
-            val uri = if (resultCode == RESULT_OK) data?.data ?: data?.clipData?.getItemAt(0)?.uri else null
+            val uri = if (resultCode == RESULT_OK) {
+                val captured = pendingCaptureUri
+                if (captured != null && contentResolver.openFileDescriptor(captured, "r")?.use { it.statSize > 0 } == true) captured
+                else data?.data ?: data?.clipData?.getItemAt(0)?.uri
+            } else null
             callback.onReceiveValue(uri?.let { arrayOf(it) })
             pendingFileChooser = null
+            pendingCaptureUri = null
         }
     }
 

@@ -169,7 +169,7 @@ async def _call_groq(message: str, images: list[tuple[str, str]], max_output_tok
 def _is_retryable_provider_error(exc: Exception) -> bool:
     if isinstance(exc, (httpx.TimeoutException, httpx.NetworkError, httpx.TransportError)):
         return True
-    return bool(re.search(r"HTTP (?:408|409|425|429|500|502|503|504)\\b", str(exc)))
+    return bool(re.search(r"HTTP (?:408|409|425|429|500|502|503|504)\b", str(exc)))
 
 
 async def _call_provider_resilient(name: str, call, prompt: str, images, *, max_output_tokens: int, timeout_seconds: float = 28.0):

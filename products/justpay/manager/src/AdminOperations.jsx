@@ -458,6 +458,7 @@ export default function AdminOperations({ role }) {
               <article className="admin-kpi"><span>Contas elegíveis por consentimento</span><strong>{number(consumerDataAudit.accounts_included_by_consent_or_owner)}</strong></article>
               <article className="admin-kpi"><span>Itens no carrinho</span><strong>{number(consumerDataAudit.cart?.items)}</strong></article>
               <article className="admin-kpi"><span>Itens na lista</span><strong>{number(consumerDataAudit.shopping_list?.items)}</strong></article>
+              <article className="admin-kpi"><span>Perfis com prova recente</span><strong>{number(consumerDataAudit.cart?.profiles_with_latest_proof)}</strong></article>
               <article className="admin-kpi"><span>Compras registradas</span><strong>{number(consumerDataAudit.purchases?.events)}</strong></article>
               <article className="admin-kpi"><span>Itens fiscais</span><strong>{number(consumerDataAudit.purchases?.fiscal_items)}</strong></article>
               <article className="admin-kpi"><span>Compras com loja associada</span><strong>{number(consumerDataAudit.purchases?.events_with_store)}</strong></article>

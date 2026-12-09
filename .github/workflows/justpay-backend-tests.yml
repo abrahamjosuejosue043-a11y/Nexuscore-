@@ -3,7 +3,8 @@ name: JustPay backend validation
 on:
   push:
     branches:
-      - feature/justpay-foundation\n      - feature/justpay-ai-consumer-web
+      - feature/justpay-foundation
+      - feature/os-master-01-release\n      - feature/justpay-ai-consumer-web
       - feature/justpay-android-nfce-webview
     paths:
       - "products/justpay/backend/**"

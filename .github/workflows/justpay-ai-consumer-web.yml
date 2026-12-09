@@ -1,0 +1,38 @@
+name: JustPay.AI Consumer Web
+on:
+  push:
+    branches: [feature/justpay-ai-consumer-web, feature/os-master-01-clean-release]
+    paths:
+      - "products/justpay/consumer/**"
+      - "products/justpay/backend/**"
+      - ".github/workflows/justpay-ai-consumer-web.yml"
+  pull_request:
+    paths:
+      - "products/justpay/consumer/**"
+      - "products/justpay/backend/**"
+jobs:
+  web-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: products/justpay/consumer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run build
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: pip install -r products/justpay/backend/requirements.txt pytest
+      - name: Run JustPay backend tests
+        env:
+          PYTHONPATH: products/justpay/backend
+        run: pytest -q products/justpay/backend

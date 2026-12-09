@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/justpay-foundation
+      - feature/os-master-01-release
     paths:
       - "products/justpay/manager/**"
       - "products/justpay/backend/**"

@@ -265,7 +265,7 @@ class MainActivity : Activity() {
             val stream = ByteArrayOutputStream()
             current.compress(Bitmap.CompressFormat.JPEG, quality, stream)
             bytes = stream.toByteArray()
-            if (bytes.size <= 4_300_000) break
+            if (bytes.size <= 3_700_000) break
             if (quality > 82) quality -= 4
             else {
                 val smaller = Bitmap.createScaledBitmap(current, maxOf(1, (current.width * 0.82).toInt()), maxOf(1, (current.height * 0.82).toInt()), true)
@@ -273,7 +273,7 @@ class MainActivity : Activity() {
                 current = smaller
                 quality = 90
             }
-        } while (current.width > 1600 || bytes.size > 4_300_000)
+        } while (current.width > 1600 || bytes.size > 3_700_000)
         output.outputStream().use { it.write(bytes) }
         if (current !== bitmap) current.recycle()
         if (bitmap !== decoded) bitmap.recycle()
@@ -295,13 +295,19 @@ class MainActivity : Activity() {
                 }.getOrDefault(false)
                 if (captureAvailable) captured else data?.data ?: data?.clipData?.getItemAt(0)?.uri
             } else null
-            val normalizedUri = if (originalUri != null) runCatching { normalizeReceiptImage(originalUri) }.getOrElse { error ->
-                runOnUiThread { Toast.makeText(this, error.message ?: "Não foi possível converter a imagem do cupom.", Toast.LENGTH_LONG).show() }
-                null
-            } else null
-            callback.onReceiveValue(normalizedUri?.let { arrayOf(it) })
             pendingFileChooser = null
             pendingCaptureUri = null
+            if (originalUri == null) {
+                callback.onReceiveValue(null)
+            } else {
+                Thread {
+                    val normalizedUri = runCatching { normalizeReceiptImage(originalUri) }.getOrElse { error ->
+                        runOnUiThread { Toast.makeText(this, error.message ?: "Não foi possível converter a imagem do cupom.", Toast.LENGTH_LONG).show() }
+                        null
+                    }
+                    runOnUiThread { callback.onReceiveValue(normalizedUri?.let { arrayOf(it) }) }
+                }.start()
+            }
         }
     }
 

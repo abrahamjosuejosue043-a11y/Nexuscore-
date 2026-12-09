@@ -33,6 +33,7 @@ import java.io.FileOutputStream
 import java.io.PrintWriter
 import java.io.StringWriter
 import android.net.Uri
+import android.util.Base64
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
@@ -60,6 +61,8 @@ class MainActivity : Activity() {
     private var pendingFileChooser: ValueCallback<Array<Uri>>? = null
     private var pendingCaptureUri: Uri? = null
     private var pendingCaptureFile: File? = null
+    private var normalizedReceiptFile: File? = null
+    private val receiptCapturePrefs by lazy { getSharedPreferences("justpay_receipt_capture", MODE_PRIVATE) }
     private val mediaPermissionRequest = 4101
     private val geoPermissionRequest = 4102
     private val fileChooserRequest = 4103
@@ -106,6 +109,16 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         installCrashDiagnostics()
+        val savedCapturePath = savedInstanceState?.getString("pending_capture_file") ?: receiptCapturePrefs.getString("pending_capture_file", null)
+        if (!savedCapturePath.isNullOrBlank()) {
+            val savedFile = File(savedCapturePath)
+            if (savedFile.exists()) {
+                pendingCaptureFile = savedFile
+                pendingCaptureUri = runCatching { FileProvider.getUriForFile(this, packageName + ".fileprovider", savedFile) }.getOrNull()
+            } else {
+                receiptCapturePrefs.edit().remove("pending_capture_file").apply()
+            }
+        }
         window.statusBarColor = Color.rgb(17, 24, 39)
         window.navigationBarColor = Color.BLACK
         assetLoader = WebViewAssetLoader.Builder()
@@ -134,6 +147,13 @@ class MainActivity : Activity() {
                         }
                     }
                     return true
+                }
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    super.onPageFinished(view, url)
+                    if (view === appWebView && receiptCapturePrefs.getString("pending_photo_path", null) != null) {
+                        view.postDelayed({ dispatchPendingReceiptPhoto() }, 350L)
+                    }
                 }
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -209,7 +229,8 @@ class MainActivity : Activity() {
                 }
             }
             addJavascriptInterface(JustPayBridge(), "JustPayNative")
-            loadUrl("$appOrigin/assets/www/index.html")
+            val restored = savedInstanceState?.getBundle("webview_state")?.let { restoreState(it) }
+            if (restored == null) loadUrl("$appOrigin/assets/www/index.html")
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(appWebView, true)
@@ -225,7 +246,8 @@ class MainActivity : Activity() {
         }
         return try {
             if (preferCamera) {
-                val photo = File(cacheDir, "justpay-cupom-" + System.currentTimeMillis() + ".jpg")
+                val captureDirectory = File(filesDir, "receipt-captures").apply { mkdirs() }
+                val photo = File(captureDirectory, "justpay-cupom-" + System.currentTimeMillis() + ".jpg")
                 val captureUri = FileProvider.getUriForFile(this, packageName + ".fileprovider", photo)
                 val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
                     putExtra(MediaStore.EXTRA_OUTPUT, captureUri)
@@ -239,6 +261,7 @@ class MainActivity : Activity() {
                 }
                 pendingCaptureFile = photo
                 pendingCaptureUri = captureUri
+                receiptCapturePrefs.edit().putString("pending_capture_file", photo.absolutePath).apply()
                 try {
                     startActivityForResult(cameraIntent, fileChooserRequest)
                     return true
@@ -246,6 +269,7 @@ class MainActivity : Activity() {
                     photo.delete()
                     pendingCaptureFile = null
                     pendingCaptureUri = null
+                    receiptCapturePrefs.edit().remove("pending_capture_file").apply()
                     Toast.makeText(this, "Câmera nativa indisponível. Abrindo a galeria.", Toast.LENGTH_LONG).show()
                 }
             }
@@ -272,6 +296,7 @@ class MainActivity : Activity() {
         pendingCaptureFile?.delete()
         pendingCaptureFile = null
         pendingCaptureUri = null
+        receiptCapturePrefs.edit().remove("pending_capture_file").apply()
         runCatching { pendingFileChooser?.onReceiveValue(null) }
         pendingFileChooser = null
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
@@ -327,7 +352,9 @@ class MainActivity : Activity() {
             if (degrees == 0f) raw else Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(degrees) }, true).also { if (it !== raw) raw.recycle() }
         }
         val bitmap = if (decoded.config == Bitmap.Config.HARDWARE) (decoded.copy(Bitmap.Config.ARGB_8888, false) ?: throw IllegalStateException("Não foi possível converter a imagem para memória compatível.")) else decoded
-        val output = File(cacheDir, "justpay-normalized-" + System.currentTimeMillis() + ".jpg")
+        val captureDirectory = File(filesDir, "receipt-captures").apply { mkdirs() }
+        val output = File(captureDirectory, "justpay-normalized-" + System.currentTimeMillis() + ".jpg")
+        normalizedReceiptFile = output
         var current = bitmap
         var quality = 88
         try {
@@ -380,7 +407,26 @@ class MainActivity : Activity() {
             pendingCaptureUri = null
             pendingCaptureFile = null
             if (callback == null) {
-                captureFile?.delete()
+                if (capturedReady && captureFile != null) {
+                    Thread {
+                        val normalizedUri = runCatching { normalizeReceiptImage(captured!!) }.getOrNull()
+                        runOnUiThread {
+                            val normalized = normalizedReceiptFile
+                            if (normalizedUri != null && normalized?.exists() == true) {
+                                receiptCapturePrefs.edit().putString("pending_photo_path", normalized.absolutePath).remove("pending_capture_file").apply()
+                                dispatchPendingReceiptPhoto()
+                            } else {
+                                Toast.makeText(this, "A foto foi preservada, mas não pôde ser preparada. Tente novamente pela galeria.", Toast.LENGTH_LONG).show()
+                            }
+                            captureFile.delete()
+                            pendingCaptureFile = null
+                            pendingCaptureUri = null
+                        }
+                    }.start()
+                } else {
+                    captureFile?.delete()
+                    receiptCapturePrefs.edit().remove("pending_capture_file").apply()
+                }
                 return
             }
             if (originalUri == null) {
@@ -405,6 +451,9 @@ class MainActivity : Activity() {
                             runCatching { callback.onReceiveValue(normalizedUri?.let { arrayOf(it) }) }
                         } else runCatching { callback.onReceiveValue(null) }
                         captureFile?.delete()
+                        receiptCapturePrefs.edit().remove("pending_capture_file").apply()
+                        pendingCaptureFile = null
+                        pendingCaptureUri = null
                     }
                 }.start()
             }
@@ -442,6 +491,24 @@ class MainActivity : Activity() {
 
     inner class JustPayBridge {
         @JavascriptInterface
+        fun hasPendingReceiptPhoto(): Boolean = receiptCapturePrefs.getString("pending_photo_path", null)?.let { File(it).exists() } == true
+
+        @JavascriptInterface
+        fun readPendingReceiptPhoto(): String {
+            val path = receiptCapturePrefs.getString("pending_photo_path", null) ?: return ""
+            val file = File(path)
+            if (!file.exists() || file.length() <= 0L || file.length() > 3_700_000L) return ""
+            return runCatching { "data:image/jpeg;base64," + Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) }.getOrDefault("")
+        }
+
+        @JavascriptInterface
+        fun acknowledgePendingReceiptPhoto() {
+            val path = receiptCapturePrefs.getString("pending_photo_path", null)
+            if (!path.isNullOrBlank()) runCatching { File(path).delete() }
+            receiptCapturePrefs.edit().remove("pending_photo_path").apply()
+        }
+
+        @JavascriptInterface
         fun openAppSettings() {
             runOnUiThread {
                 val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
@@ -462,6 +529,18 @@ class MainActivity : Activity() {
                 showNfceConsultation(url)
             }
         }
+    }
+
+    private fun dispatchPendingReceiptPhoto() {
+        val path = receiptCapturePrefs.getString("pending_photo_path", null) ?: return
+        if (!File(path).exists() || !::appWebView.isInitialized) return
+        appWebView.evaluateJavascript("window.dispatchEvent(new Event('justpay:native-receipt-ready'));", null)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBundle("webview_state", Bundle().also { appWebView.saveState(it) })
+        pendingCaptureFile?.let { outState.putString("pending_capture_file", it.absolutePath) }
     }
 
     private fun isAllowedNfceUrl(value: String): Boolean = try {
@@ -604,9 +683,7 @@ class MainActivity : Activity() {
         pendingWebPermission = null
         runCatching { pendingFileChooser?.onReceiveValue(null) }
         pendingFileChooser = null
-        pendingCaptureFile?.delete()
-        pendingCaptureFile = null
-        pendingCaptureUri = null
+        // Do not delete an in-flight camera file here: Android may recreate this Activity while the camera is open.
         pendingGeoCallback?.invoke(pendingGeoOrigin, false, false)
         pendingGeoCallback = null
         closeConsultation(false)

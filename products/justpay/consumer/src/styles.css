@@ -316,3 +316,58 @@ nav button.active{background:linear-gradient(180deg,#8b7cf622,transparent)}
 .xr-avatar-slot .jp-avatar{animation-duration:4.5s}
 @media(max-width:420px){.jp-onboarding{padding-left:13px;padding-right:13px}.jp-avatar-grid{gap:9px}.jp-avatar-option{min-height:168px;padding:8px 5px}.jp-avatar-option .jp-avatar{width:96px!important;height:96px!important}.jp-intro{margin-bottom:16px}.jp-tour{padding:12px 0}.jp-tour-avatar{height:160px}}
 @media(prefers-reduced-motion:reduce){.jp-avatar,.jp-avatar-svg,.jp-onboarding-minimizing .jp-tour{animation:none!important;transition:none!important}}
+
+
+/* JustChat Avatar V2 — layered, articulated vector motion */
+.jp-avatar{position:relative;display:inline-grid;place-items:center;isolation:isolate;flex:0 0 auto;filter:drop-shadow(0 12px 22px #0007);transform-origin:50% 70%}
+.jp-avatar-svg{position:relative;z-index:2;width:100%;height:100%;overflow:visible;animation:jp-avatar-breathe 3.4s ease-in-out infinite}
+.jp-avatar-aura{position:absolute;inset:13%;border-radius:50%;z-index:0;background:radial-gradient(circle,#50dfff35 0%,#655bff1b 44%,transparent 72%);filter:blur(9px);animation:jp-aura-pulse 3s ease-in-out infinite}
+.jp-avatar-spark{position:absolute;z-index:3;width:5px;height:5px;border-radius:50%;background:#c9fbff;box-shadow:0 0 12px 4px #57dfff99;opacity:0}
+.jp-spark-one{top:20%;right:17%;animation:jp-spark-drift 3.8s ease-in-out infinite}
+.jp-spark-two{bottom:25%;left:13%;animation:jp-spark-drift 4.3s 1s ease-in-out infinite}
+.jp-avatar .jp-character{transform-box:fill-box;transform-origin:50% 80%;animation:jp-body-float 3.8s ease-in-out infinite}
+.jp-avatar-fox .jp-fox-ears{transform-box:fill-box;transform-origin:50% 85%;animation:jp-ear-twitch 3.1s ease-in-out infinite}
+.jp-avatar-fox .jp-fox-arm{transform-box:fill-box;transform-origin:15% 20%;animation:jp-arm-wave 4s ease-in-out infinite}
+.jp-avatar-fox .jp-fox-eyes{animation:jp-eye-focus 4.4s ease-in-out infinite}
+.jp-avatar-owl .jp-owl-wings{transform-box:fill-box;transform-origin:50% 20%;animation:jp-wing-open 4.8s ease-in-out infinite}
+.jp-avatar-owl .jp-owl-eyes{transform-box:fill-box;transform-origin:50% 50%;animation:jp-owl-blink 5s ease-in-out infinite}
+.jp-avatar-core .jp-core-orbit{transform-box:fill-box;transform-origin:50% 50%;animation:jp-orbit-rotate 9s linear infinite}
+.jp-avatar-core .jp-core-arms{transform-box:fill-box;transform-origin:50% 50%;animation:jp-energy-arms 3.6s ease-in-out infinite}
+.jp-avatar-robot .jp-robot-arms{transform-box:fill-box;transform-origin:50% 30%;animation:jp-robot-wave 4.4s ease-in-out infinite}
+.jp-avatar-robot .jp-robot-antenna{transform-box:fill-box;transform-origin:50% 100%;animation:jp-antenna 2.8s ease-in-out infinite}
+.jp-avatar-robot .jp-robot-eyes{transform-box:fill-box;transform-origin:50% 50%;animation:jp-robot-eyes 4.2s ease-in-out infinite}
+.jp-avatar-greeting .jp-character{animation:jp-greeting-bounce .8s ease-in-out 2}
+.jp-avatar-greeting.jp-avatar-fox .jp-fox-arm,.jp-avatar-talking.jp-avatar-fox .jp-fox-arm,.jp-avatar-expressive_cue.jp-avatar-fox .jp-fox-arm{animation:jp-arm-wave .65s ease-in-out infinite}
+.jp-avatar-greeting.jp-avatar-owl .jp-owl-wings,.jp-avatar-talking.jp-avatar-owl .jp-owl-wings{animation:jp-wing-greet .9s ease-in-out infinite}
+.jp-avatar-expressive_cue.jp-avatar-owl .jp-owl-eyes{animation:jp-owl-curious .8s ease-in-out infinite}
+.jp-avatar-greeting.jp-avatar-core .jp-core-arms,.jp-avatar-talking.jp-avatar-core .jp-core-arms{animation:jp-energy-gesture .85s ease-in-out infinite}
+.jp-avatar-expressive_cue.jp-avatar-core .jp-core-orbit{animation:jp-orbit-focus 1.2s ease-in-out infinite}
+.jp-avatar-greeting.jp-avatar-robot .jp-robot-arms,.jp-avatar-talking.jp-avatar-robot .jp-robot-arms{animation:jp-robot-wave .72s ease-in-out infinite}
+.jp-avatar-expressive_cue.jp-avatar-robot .jp-robot-eyes{animation:jp-robot-curious .85s ease-in-out infinite}
+.jp-avatar-talking .jp-character{animation:jp-talk-bob .48s ease-in-out infinite alternate}
+.jp-avatar-minimize{animation:jp-avatar-collapse 1.05s cubic-bezier(.5,0,.2,1) forwards;transform-origin:50% 50%}
+.jp-avatar-minimize .jp-avatar-aura{animation:jp-aura-collapse 1s ease forwards}
+@keyframes jp-avatar-breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.012)}}
+@keyframes jp-aura-pulse{0%,100%{transform:scale(.86);opacity:.55}50%{transform:scale(1.12);opacity:1}}
+@keyframes jp-body-float{0%,100%{transform:translateY(0) rotate(-.5deg)}50%{transform:translateY(-3px) rotate(.6deg)}}
+@keyframes jp-ear-twitch{0%,72%,100%{transform:rotate(0)}78%{transform:rotate(-7deg)}84%{transform:rotate(4deg)}90%{transform:rotate(0)}}
+@keyframes jp-arm-wave{0%,100%{transform:rotate(0)}25%{transform:rotate(-22deg)}50%{transform:rotate(8deg)}75%{transform:rotate(-18deg)}}
+@keyframes jp-eye-focus{0%,100%{opacity:1}45%{opacity:.75}50%{opacity:1}}
+@keyframes jp-wing-open{0%,100%{transform:scaleX(1)}50%{transform:scaleX(1.08)}}
+@keyframes jp-wing-greet{0%,100%{transform:scaleX(1)}50%{transform:scaleX(1.23) translateY(-3px)}}
+@keyframes jp-owl-blink{0%,43%,48%,100%{transform:scaleY(1)}45%,46%{transform:scaleY(.12)}}
+@keyframes jp-owl-curious{0%,100%{transform:rotate(0)}50%{transform:rotate(-5deg) scale(1.04)}}
+@keyframes jp-orbit-rotate{to{transform:rotate(360deg)}}
+@keyframes jp-energy-arms{0%,100%{transform:scale(1)}50%{transform:scale(1.09) rotate(5deg)}}
+@keyframes jp-energy-gesture{0%,100%{transform:scale(1)}50%{transform:scale(1.2) rotate(8deg)}}
+@keyframes jp-orbit-focus{0%,100%{transform:rotate(-10deg) scale(1)}50%{transform:rotate(15deg) scale(1.08)}}
+@keyframes jp-robot-wave{0%,100%{transform:rotate(0)}35%{transform:rotate(-13deg)}70%{transform:rotate(9deg)}}
+@keyframes jp-antenna{0%,100%{transform:rotate(0)}50%{transform:rotate(9deg)}}
+@keyframes jp-robot-eyes{0%,42%,48%,100%{transform:scaleY(1)}45%{transform:scaleY(.18)}}
+@keyframes jp-robot-curious{0%,100%{transform:scale(1)}50%{transform:scale(1.17) translateY(-2px)}}
+@keyframes jp-greeting-bounce{0%,100%{transform:translateY(0)}35%{transform:translateY(-8px) rotate(-2deg)}70%{transform:translateY(0) rotate(2deg)}}
+@keyframes jp-talk-bob{from{transform:translateY(-2px) rotate(-.6deg)}to{transform:translateY(2px) rotate(.6deg)}}
+@keyframes jp-avatar-collapse{0%{transform:scale(1) translateY(0);opacity:1;filter:blur(0)}55%{transform:scale(.72) translateY(12px);opacity:.8}100%{transform:scale(.12) translateY(38px);opacity:0;filter:blur(4px)}}
+@keyframes jp-aura-collapse{to{transform:scale(.1);opacity:0}}
+@keyframes jp-spark-drift{0%,100%{transform:translate(0,5px) scale(.6);opacity:0}35%{opacity:.9}70%{transform:translate(8px,-12px) scale(1.2);opacity:.65}}
+@media(prefers-reduced-motion:reduce){.jp-avatar,.jp-avatar *,.jp-avatar:before,.jp-avatar:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}

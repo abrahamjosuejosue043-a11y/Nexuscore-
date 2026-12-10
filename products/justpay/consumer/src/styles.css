@@ -267,3 +267,52 @@ nav button.active{background:linear-gradient(180deg,#8b7cf622,transparent)}
 .receipt-capture-icon{width:68px;height:68px;margin:0 auto;display:grid;place-items:center;border-radius:20px;background:linear-gradient(145deg,#163a61,#252a5c);border:1px solid #6fb5ff66;box-shadow:0 0 30px #3b82f633}
 .receipt-capture-icon svg{width:30px;height:30px;color:#a8d7ff}
 .receipt-capture-panel .receipt-file-picker{width:100%;box-sizing:border-box;margin-top:2px}
+
+
+/* JustChat avatar onboarding — lightweight inline SVG + CSS motion */
+.jp-onboarding{position:fixed;inset:0;z-index:80;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:18px 18px max(20px,env(safe-area-inset-bottom));background:radial-gradient(ellipse at 50% 8%,#163b54 0%,#101b2b 36%,#080e12 76%);color:#edf7ff}
+.jp-onboarding-top{width:min(100%,760px);height:42px;display:flex;align-items:center;justify-content:space-between}
+.jp-brand-mark{display:flex;align-items:center;gap:8px;color:#9eeaff;font:800 10px Manrope;letter-spacing:2px}
+.jp-skip{display:inline-flex;align-items:center;gap:7px;border:1px solid #6b849b66;border-radius:30px;padding:8px 12px;background:#172738;color:#d8e9f4;font-size:10px;font-weight:700}
+.jp-selection{width:min(100%,760px);margin:auto;display:flex;flex-direction:column;align-items:center;padding:12px 0 24px}
+.jp-intro{text-align:center;max-width:540px;margin:12px auto 22px}
+.jp-intro small,.jp-tour-copy>small{color:#6fdcf6;font-size:9px;letter-spacing:2px;font-weight:800}
+.jp-intro h1{font:800 clamp(30px,7vw,48px)/1.05 Manrope;letter-spacing:-1.8px;margin:12px 0}
+.jp-intro h1 em{font-style:normal;color:#79dcff}
+.jp-intro p{max-width:440px;margin:auto;color:#a9bbc9;font-size:12px;line-height:1.65}
+.jp-avatar-grid{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.jp-avatar-option{position:relative;min-height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:12px 8px;border:1px solid #8ba9c02a;border-radius:19px;background:linear-gradient(145deg,#14283a,#101923);color:#eef7ff;transition:border-color .2s,transform .2s,background .2s}
+.jp-avatar-option.selected{border-color:#66dfff;box-shadow:0 0 0 1px #66dfff38,0 10px 32px #24bde51a;background:linear-gradient(145deg,#19354a,#111d2a)}
+.jp-avatar-option>span{font-size:11px;font-weight:800;text-align:center}
+.jp-avatar-option>small{color:#8da6b8;font-size:9px}
+.jp-avatar-option>i{position:absolute;top:10px;right:10px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#69def9;color:#06131d;font-style:normal}
+.jp-primary{min-height:48px;width:min(100%,420px);margin-top:18px;border:0;border-radius:13px;display:flex;align-items:center;justify-content:center;gap:12px;background:linear-gradient(110deg,#9beaff,#6d9fff 58%,#a58aff);color:#071321;font-size:10px;font-weight:900;letter-spacing:1px;box-shadow:0 9px 28px #43c9ff2b}
+.jp-onboarding-footer{width:min(100%,760px);padding-top:12px;text-align:center;color:#60798c;font-size:8px;letter-spacing:1.7px}
+.jp-tour{width:min(100%,720px);margin:auto;display:flex;flex-direction:column;align-items:center;gap:16px;padding:30px 0}
+.jp-tour-avatar{height:190px;display:grid;place-items:center}
+.jp-tour-copy{width:100%;max-width:600px;text-align:center}
+.jp-tour-bubble{margin:12px auto 0;padding:19px 20px;border:1px solid #6fdcf64a;border-radius:18px;background:linear-gradient(145deg,#152b3d,#101b27);box-shadow:0 18px 48px #0005;color:#edf8ff;font-size:clamp(13px,2.8vw,16px);line-height:1.7;text-wrap:pretty}
+.jp-tour-progress{height:3px;width:100%;margin-top:16px;border-radius:10px;background:#273b4a;overflow:hidden}
+.jp-tour-progress i{display:block;height:100%;background:linear-gradient(90deg,#49dfff,#8e8bff);transition:width .35s}
+.jp-onboarding-minimizing .jp-tour{animation:jp-collapse .72s cubic-bezier(.2,.8,.2,1) forwards}
+@keyframes jp-collapse{0%{transform:scale(1);opacity:1}70%{transform:scale(.45) translateY(30px);opacity:.8}100%{transform:scale(.06) translate(0,55vh);opacity:0}}
+.jp-avatar{position:relative;display:grid;place-items:center;flex:none;isolation:isolate;animation:jp-float 3.8s ease-in-out infinite}
+.jp-avatar-svg{position:relative;z-index:1;width:100%;height:100%;overflow:visible}
+.jp-avatar-aura{position:absolute;z-index:-1;inset:18%;border-radius:50%;background:radial-gradient(circle,#51cfff35,transparent 72%);filter:blur(8px)}
+.jp-avatar-greeting{animation:jp-greet .8s ease-in-out 2}
+.jp-avatar-talking .jp-avatar-svg{animation:jp-talk .42s ease-in-out infinite alternate}
+.jp-avatar-minimize{animation:jp-avatar-minimize .68s cubic-bezier(.2,.8,.2,1) forwards}
+.jp-avatar-fox .jp-avatar-svg{filter:drop-shadow(0 0 8px #38dfff25)}
+.jp-avatar-owl .jp-avatar-svg{filter:drop-shadow(0 0 8px #e9c56e25)}
+.jp-avatar-core .jp-avatar-svg{animation:jp-core-orbit 9s linear infinite}
+.jp-avatar-core.jp-avatar-talking .jp-avatar-svg{animation:jp-core-orbit 2s linear infinite}
+.jp-avatar-robot .jp-avatar-svg{filter:drop-shadow(0 0 8px #83f0c325)}
+@keyframes jp-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@keyframes jp-greet{0%,100%{transform:rotate(0) translateY(0)}25%{transform:rotate(-5deg) translateY(-6px)}75%{transform:rotate(5deg) translateY(-3px)}}
+@keyframes jp-talk{from{transform:scaleY(.985) scaleX(1)}to{transform:scaleY(1.025) scaleX(1.012)}}
+@keyframes jp-core-orbit{to{rotate:360deg}}
+@keyframes jp-avatar-minimize{to{transform:scale(.08);opacity:0}}
+.xr-avatar-slot{width:94px;height:94px;display:grid;place-items:center;overflow:visible}
+.xr-avatar-slot .jp-avatar{animation-duration:4.5s}
+@media(max-width:420px){.jp-onboarding{padding-left:13px;padding-right:13px}.jp-avatar-grid{gap:9px}.jp-avatar-option{min-height:168px;padding:8px 5px}.jp-avatar-option .jp-avatar{width:96px!important;height:96px!important}.jp-intro{margin-bottom:16px}.jp-tour{padding:12px 0}.jp-tour-avatar{height:160px}}
+@media(prefers-reduced-motion:reduce){.jp-avatar,.jp-avatar-svg,.jp-onboarding-minimizing .jp-tour{animation:none!important;transition:none!important}}

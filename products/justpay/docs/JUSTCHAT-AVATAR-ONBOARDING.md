@@ -33,3 +33,18 @@ A escolha é local ao dispositivo. Para permitir redefinir o onboarding no futur
 
 ## Roteiro
 As quatro falas estão em `JUSTCHAT_TOUR` e foram mantidas literalmente conforme a OS-JUSTPAY-AVATAR-04. O conteúdo da etapa 2 descreve controle financeiro; revisar a redação antes de publicação comercial do JustPay.AI, cuja proposta de produto é auditoria de preços e proteção do consumidor.
+
+
+## V2 — personagens articulados
+A versão V2 substitui os retratos vetoriais simples por personagens SVG compostos em camadas, com gradientes, luz, profundidade, grupos móveis e estados expressivos:
+- Raposa: orelhas articuladas, olhar digital e braço dianteiro com gesto de saudação.
+- Coruja: asas gesticulantes, lentes com foco e animação de inclinação/curiosidade.
+- Núcleo: três órbitas e braços energéticos com pulsação e foco.
+- Robô: braços, antena e olhos digitais com piscada e expressão curiosa.
+
+Estados CSS aplicados pelo componente: idle, greeting, talking, expressive_cue e minimize. O recolhimento dura aproximadamente 1,05 s e, em seguida, chama onComplete, que preserva a seleção e libera o fluxo de cadastro existente no App.jsx.
+
+Os movimentos são gerados com SVG/CSS, sem imagens externas ou bibliotecas de animação adicionais. prefers-reduced-motion reduz as animações para usuários que solicitam movimento reduzido.
+
+## Configuração de nomes e voz
+Os quatro nomes visíveis são editáveis em AVATAR_CONFIG (name e title) no src/justchat.config.js. Os campos provider, voiceId, endpoint e apiKey em JUSTCHAT_VOICE_CONFIG são pontos de configuração. O tour atual usa TTS nativo do navegador/Android; um provedor remoto ainda exige integração no backend. A chave de API deve ser configurada exclusivamente como segredo no Render/backend, nunca no bundle Android ou em variáveis VITE_*.

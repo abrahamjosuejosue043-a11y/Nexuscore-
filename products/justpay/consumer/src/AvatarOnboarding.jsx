@@ -54,7 +54,7 @@ function AvatarArtwork({ avatar, state }) {
 }
 
 export function AvatarFigure({ avatar = "core", state = "idle", size = 112, className = "" }) {
-  return <div className={\`jp-avatar jp-avatar-\${avatar} jp-avatar-\${state} \${className}\`} style={{ width: size, height: size }}>
+  return <div className={`jp-avatar jp-avatar-${avatar} jp-avatar-${state} ${className}`} style={{ width: size, height: size }}>
     <span className="jp-avatar-aura"/><AvatarArtwork avatar={avatar} state={state}/><span className="jp-avatar-spark jp-spark-one"/><span className="jp-avatar-spark jp-spark-two"/>
   </div>;
 }
@@ -107,11 +107,11 @@ export default function AvatarOnboarding({ initialAvatar = "core", onComplete })
     try { localStorage.setItem("jp-avatar-selected", JSON.stringify(id)); } catch {}
     setPhase("tour"); setStep(0);
   };
-  return <div className={\`jp-onboarding jp-onboarding-\${phase}\`}>
+  return <div className={`jp-onboarding jp-onboarding-${phase}`}>
     <div className="jp-onboarding-top"><span className="jp-brand-mark"><Sparkles size={17}/> JUSTCHAT</span>{phase !== "selection" && <button className="jp-skip" onClick={minimizeAndFinish}><SkipForward size={15}/> Pular tour</button>}</div>
     {phase === "selection" ? <div className="jp-selection">
       <div className="jp-intro"><small>INNOVA XR · JUSTPAY.AI</small><h1>Escolha seu<br/><em>assistente inteligente.</em></h1><p>Selecione o personagem que vai acompanhar você no JustChat. Essa escolha pode ser alterada futuramente.</p></div>
-      <div className="jp-avatar-grid">{Object.values(AVATAR_CONFIG).map(item => <button key={item.id} className={\`jp-avatar-option \${avatar === item.id ? "selected" : ""}\`} onClick={() => setAvatar(item.id)}><AvatarFigure avatar={item.id} state="idle" size={124}/><span>{item.title}</span><small>{item.id === "fox" ? "Ágil · Estratégica" : item.id === "owl" ? "Analítica · Confiável" : item.id === "core" ? "Neutra · Adaptável" : "Prático · Acolhedor"}</small>{avatar === item.id && <i><Check size={14}/></i>}</button>)}</div>
+      <div className="jp-avatar-grid">{Object.values(AVATAR_CONFIG).map(item => <button key={item.id} className={`jp-avatar-option ${avatar === item.id ? "selected" : ""}`} onClick={() => setAvatar(item.id)}><AvatarFigure avatar={item.id} state="idle" size={124}/><span>{item.title}</span><small>{item.id === "fox" ? "Ágil · Estratégica" : item.id === "owl" ? "Analítica · Confiável" : item.id === "core" ? "Neutra · Adaptável" : "Prático · Acolhedor"}</small>{avatar === item.id && <i><Check size={14}/></i>}</button>)}</div>
       <button className="jp-primary" onClick={() => beginTour(avatar)}>ESCOLHER E CONTINUAR <ArrowRight size={17}/></button>
     </div> : <div className="jp-tour"><div className="jp-tour-avatar"><AvatarFigure avatar={avatar} state={avatarState} size={phase === "minimizing" ? 42 : 190}/></div><div className="jp-tour-copy"><small>JUSTCHAT · APRESENTAÇÃO {Math.min(step + 1, 4)} / 4</small><div className="jp-tour-bubble">{phase === "minimizing" ? "Indo para o JustChat…" : JUSTCHAT_TOUR[step]}</div>{phase === "tour" && <div className="jp-tour-progress"><i style={{ width: ((step + 1) / 4 * 100) + "%" }}/></div>}</div></div>}
     <div className="jp-onboarding-footer">INNOVA XR · TECHNOLOGY SOLUTIONS</div>

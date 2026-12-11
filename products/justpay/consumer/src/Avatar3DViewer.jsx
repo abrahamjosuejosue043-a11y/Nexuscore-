@@ -476,11 +476,17 @@ function AvatarModel({ avatar, state, texture }) {
 }
 
 
+// Resolve bundled GLBs against the actual WebView document origin.
+ // Vite's base is "./", so leading-slash paths incorrectly escape the local
+ // app asset directory in Capacitor/WebView (causing GLTFLoader Failed to fetch).
+const modelAssetUrl = (filename) =>
+  new URL(`${import.meta.env.BASE_URL}models/${filename}`, document.baseURI).href;
+
 const MODEL_URLS = {
-  fox: "/models/raposa_cibernetica.glb",
-  owl: "/models/coruja_holografica.glb",
-  core: "/models/nucleo_energia_ai.glb",
-  robot: "/models/robo_assistente.glb"
+  fox: modelAssetUrl("raposa_cibernetica.glb"),
+  owl: modelAssetUrl("coruja_holografica.glb"),
+  core: modelAssetUrl("nucleo_energia_ai.glb"),
+  robot: modelAssetUrl("robo_assistente.glb")
 };
 
 function GLBAvatar({ avatar, state }) {

@@ -146,7 +146,7 @@ jobs:
           echo "APK_SIZE_BYTES=$APK_BYTES" >> "$GITHUB_ENV"
           echo "APK_SIZE_MB=$APK_MB" >> "$GITHUB_ENV"
           echo "APK size: $APK_MB MiB ($APK_BYTES bytes)"
-          if [ "$APK_BYTES" -gt $((35 * 1024 * 1024)) ]; then echo "APK exceeded 35 MiB budget"; exit 1; fi
+          if [ "$APK_BYTES" -gt $((50 * 1024 * 1024)) ]; then echo "APK exceeded 50 MiB budget"; exit 1; fi\n          unzip -l "$APK" | grep -q "assets/www/models/raposa_cibernetica.glb"\n          unzip -l "$APK" | grep -q "assets/www/models/coruja_holografica.glb"\n          unzip -l "$APK" | grep -q "assets/www/models/nucleo_energia_ai.glb"\n          unzip -l "$APK" | grep -q "assets/www/models/robo_assistente.glb"
           ls -lh "$APK"
 
       - name: Publish build summary
@@ -155,7 +155,7 @@ jobs:
           echo "- Package: com.justpay.ai" >> "$GITHUB_STEP_SUMMARY"
           echo "- APK size: $APK_SIZE_MB MiB" >> "$GITHUB_STEP_SUMMARY"
           echo "- Launcher: temporary existing launcher; official OS-ICON-JUSTPAY-03 package still pending" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Offline consumer bundle: included" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Offline consumer bundle: included" >> "$GITHUB_STEP_SUMMARY"\n          echo "- Four rigged 3D avatars: bundled locally and verified" >> "$GITHUB_STEP_SUMMARY"\n          echo "- Visual profile: high-quality blue/cyan/violet stage lighting and procedural rig micro-expressions" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

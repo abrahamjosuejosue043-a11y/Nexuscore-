@@ -11,10 +11,10 @@ const MODEL_FILES = {
 };
 
 const COLORS = {
-  fox: { base: "#263d5d", light: "#4ce8ff", accent: "#9a75ff", dark: "#101a2a" },
-  owl: { base: "#315461", light: "#7be5ee", accent: "#e8c36c", dark: "#142b38" },
-  core: { base: "#2874b9", light: "#6bf3ff", accent: "#a17aff", dark: "#172c65" },
-  robot: { base: "#d9eeee", light: "#8cf5d7", accent: "#65dfff", dark: "#172c3b" }
+  fox: { base: "#101a2d", light: "#13dfff", accent: "#8b63ff", warm: "#ff8a35", dark: "#050b18" },
+  owl: { base: "#233c69", light: "#42eaff", accent: "#9b72ff", warm: "#ffd36b", dark: "#08142d" },
+  core: { base: "#0b3c79", light: "#42f5ff", accent: "#9b66ff", warm: "#ffd36b", dark: "#06102b" },
+  robot: { base: "#e8f4ff", light: "#38eaff", accent: "#7e69ff", warm: "#a8d9ff", dark: "#09172c" }
 };
 
 function Material({ color, emissive, metalness = 0.55, roughness = 0.28 }) {
@@ -110,14 +110,31 @@ function AnimatedGLB({ url, state }) {
   const gltf = useGLTF(url);
   const animatedRoot = useRef();
   const { actions } = useAnimations(gltf.animations, gltf.scene);
-  const fitScale = useRef(1);
+  const fitScale = useRef(1);\n  const rigBones = useRef([]);\n  const eyeNodes = useRef([]);\n  const lidNodes = useRef([]);
   useEffect(() => {
     const bounds = new THREE.Box3().setFromObject(gltf.scene);
     const size = bounds.getSize(new THREE.Vector3());
     const center = bounds.getCenter(new THREE.Vector3());
     fitScale.current = size.y > 0 ? 2.15 / size.y : 1;
     gltf.scene.position.sub(center);
+    rigBones.current = [];
+    eyeNodes.current = [];
+    lidNodes.current = [];
     gltf.scene.traverse(object => {
+      const lowerName = (object.name || "").toLowerCase();
+      if (object.isBone) {
+        const role = /head|neck|cran|cabeca|pesco|arm|braco|hand|mao|wing|asa|tail|cauda|spine|coluna/.test(lowerName);
+        if (role) {
+          object.userData.jpBaseRotation = object.rotation.clone();
+          object.userData.jpRole = /head|neck|cran|cabeca|pesco/.test(lowerName) ? "head" : /wing|asa/.test(lowerName) ? "wing" : /tail|cauda/.test(lowerName) ? "tail" : "limb";
+          rigBones.current.push(object);
+        }
+      }
+      if (/eye|olho|pupil|iris/.test(lowerName) && !/eyelid|lid|palpebra/.test(lowerName)) eyeNodes.current.push(object);
+      if (/eyelid|lid|palpebra/.test(lowerName)) {
+        object.userData.jpBaseScale = object.scale.clone();
+        lidNodes.current.push(object);
+      }
       if (!object.isMesh) return;
       object.castShadow = true;
       object.receiveShadow = true;
@@ -140,14 +157,57 @@ function AnimatedGLB({ url, state }) {
       if (!action) return;
       if (name === chosen) {
         action.reset();
+        action.timeScale = chosen === "talking" ? 1.08 : chosen === "greeting" ? 0.92 : chosen === "roaming" ? 0.82 : 1;
         action.setLoop(chosen === "greeting" || chosen === "minimize" ? THREE.LoopOnce : THREE.LoopRepeat, chosen === "greeting" || chosen === "minimize" ? 1 : Infinity);
         action.clampWhenFinished = chosen === "greeting" || chosen === "minimize";
-        action.fadeIn(0.25).play();
+        action.fadeIn(0.32).play();
       } else action.fadeOut(0.18);
     });
     return () => Object.values(actions).forEach(action => action?.fadeOut(0.12));
   }, [actions, state]);
-  useFrame((_, delta) => { if (animatedRoot.current) { const target = fitScale.current * (state === "minimize" ? 0.045 : 1); const next = THREE.MathUtils.damp(animatedRoot.current.scale.x, target, state === "minimize" ? 5 : 4, delta); animatedRoot.current.scale.setScalar(next); if (state === "roaming") animatedRoot.current.position.x = THREE.MathUtils.damp(animatedRoot.current.position.x, Math.sin(performance.now() * 0.00045) * 0.075, 2.4, delta); else animatedRoot.current.position.x = THREE.MathUtils.damp(animatedRoot.current.position.x, 0, 3.2, delta); if (state === "minimize") animatedRoot.current.rotation.y += delta * 3.2; } });
+  useFrame(({ clock }, delta) => {
+    const t = clock.getElapsedTime();
+    if (animatedRoot.current) {
+      const target = fitScale.current * (state === "minimize" ? 0.045 : 1);
+      const next = THREE.MathUtils.damp(animatedRoot.current.scale.x, target, state === "minimize" ? 5 : 4, delta);
+      animatedRoot.current.scale.setScalar(next);
+      const roam = state === "roaming" ? Math.sin(t * 0.72) * 0.11 : 0;
+      animatedRoot.current.position.x = THREE.MathUtils.damp(animatedRoot.current.position.x, roam, 2.8, delta);
+      animatedRoot.current.position.y = THREE.MathUtils.damp(animatedRoot.current.position.y, state === "greeting" ? 0.035 : state === "talking" ? Math.sin(t * 4.2) * 0.018 : Math.sin(t * 1.8) * 0.012, 3.2, delta);
+      animatedRoot.current.rotation.y = THREE.MathUtils.damp(animatedRoot.current.rotation.y, state === "roaming" ? Math.sin(t * 0.48) * 0.14 : Math.sin(t * 0.32) * 0.025, 2.4, delta);
+      if (state === "minimize") animatedRoot.current.rotation.y += delta * 3.2;
+    }
+    rigBones.current.forEach(bone => {
+      const base = bone.userData.jpBaseRotation;
+      if (!base) return;
+      const role = bone.userData.jpRole;
+      const amount = state === "greeting" ? 1 : state === "talking" || state === "expressive_cue" ? 0.72 : state === "roaming" ? 0.42 : 0.16;
+      const wave = Math.sin(t * (role === "head" ? 1.05 : 2.15) + bone.id) * amount;
+      if (role === "head") {
+        bone.rotation.x = THREE.MathUtils.damp(bone.rotation.x, base.x + Math.sin(t * 0.8) * 0.045 + (state === "greeting" ? -0.10 : 0), 4, delta);
+        bone.rotation.y = THREE.MathUtils.damp(bone.rotation.y, base.y + Math.sin(t * 0.55) * 0.075, 4, delta);
+        bone.rotation.z = THREE.MathUtils.damp(bone.rotation.z, base.z + (state === "expressive_cue" ? 0.13 : state === "greeting" ? -0.08 : Math.sin(t * 0.7) * 0.025), 4, delta);
+      } else {
+        const gesture = state === "greeting" ? -0.48 : state === "talking" || state === "expressive_cue" ? 0.22 : state === "roaming" ? wave * 0.16 : wave * 0.035;
+        bone.rotation.z = THREE.MathUtils.damp(bone.rotation.z, base.z + gesture, 4.5, delta);
+        if (role === "wing") bone.rotation.x = THREE.MathUtils.damp(bone.rotation.x, base.x + Math.sin(t * 1.6) * (state === "talking" ? 0.14 : 0.045), 3.5, delta);
+        if (role === "tail") bone.rotation.x = base.x + Math.sin(t * 1.65) * 0.22;
+      }
+    });
+    eyeNodes.current.forEach((eye, i) => {
+      const parent = eye.parent;
+      if (parent) {
+        parent.rotation.y = THREE.MathUtils.damp(parent.rotation.y, Math.sin(t * 0.7 + i) * 0.045, 3, delta);
+        parent.rotation.x = THREE.MathUtils.damp(parent.rotation.x, Math.sin(t * 1.1 + i) * 0.018, 3, delta);
+      }
+    });
+    const blinkCycle = t % 4.8;
+    const blink = blinkCycle > 0.12 && blinkCycle < 0.23 ? 0.12 : 1;
+    lidNodes.current.forEach(lid => {
+      const base = lid.userData.jpBaseScale;
+      if (base) lid.scale.y = THREE.MathUtils.damp(lid.scale.y, base.y * (blinkCycle > 0.12 && blinkCycle < 0.23 ? 1 : 0.04), 28, delta);
+    });
+  });
   return <group ref={animatedRoot}><primitive object={gltf.scene} /></group>;
 }
 
@@ -158,17 +218,55 @@ class ModelErrorBoundary extends React.Component {
   render() { return this.state.failed ? null : this.props.children; }
 }
 
+function FuturisticStage({ avatar }) {
+  const ringA = useRef();
+  const ringB = useRef();
+  const glow = avatar === "fox" ? "#13dfff" : avatar === "owl" ? "#45dfff" : avatar === "robot" ? "#52eaff" : "#45f5ff";
+  const accent = avatar === "owl" ? "#ffd36b" : "#9468ff";
+  useFrame((_, delta) => {
+    if (ringA.current) ringA.current.rotation.y += delta * 0.22;
+    if (ringB.current) ringB.current.rotation.y -= delta * 0.16;
+  });
+  return (
+    <group position={[0,-1.18,0]}>
+      <mesh rotation={[-Math.PI/2,0,0]} position={[0,-0.08,0]} receiveShadow>
+        <circleGeometry args={[2.25,96]} />
+        <meshPhysicalMaterial color="#071a3a" metalness={0.82} roughness={0.2} clearcoat={1} clearcoatRoughness={0.12} />
+      </mesh>
+      <mesh position={[0,-0.015,0]}>
+        <cylinderGeometry args={[0.92,1.02,0.12,96]} />
+        <meshStandardMaterial color="#14294d" metalness={0.9} roughness={0.2} />
+      </mesh>
+      <mesh position={[0,0.052,0]}>
+        <cylinderGeometry args={[0.84,0.84,0.012,96]} />
+        <meshBasicMaterial color={glow} />
+      </mesh>
+      <mesh ref={ringA} rotation={[Math.PI/2,0,0]} position={[0,0.09,0]}>
+        <torusGeometry args={[1.08,0.014,12,128]} />
+        <meshStandardMaterial color={glow} emissive={glow} emissiveIntensity={2.1} metalness={0.55} roughness={0.18} />
+      </mesh>
+      <mesh ref={ringB} rotation={[Math.PI/2,0.4,0]} position={[0,0.1,0]}>
+        <torusGeometry args={[1.19,0.009,10,128]} />
+        <meshStandardMaterial color={accent} emissive={accent} emissiveIntensity={1.65} metalness={0.62} roughness={0.2} />
+      </mesh>
+      <pointLight position={[0,0.32,0.1]} color={glow} intensity={1.1} distance={2.6} />
+    </group>
+  );
+}
+
 function Scene({ avatar, state, modelUrl, onModelError }) {
   return (
     <>
-      <color attach="background" args={["#071321"]} />
-      <ambientLight intensity={0.72} />
-      <hemisphereLight args={["#dff8ff", "#10152c", 1.42]} />
-      <directionalLight position={[2.8,4.5,4.5]} intensity={2.65} color="#f3fbff" castShadow shadow-mapSize-width={768} shadow-mapSize-height={768} />
-      <directionalLight position={[-3.5,2.2,-2.5]} intensity={2.05} color="#527dff" />
-      <pointLight position={[0,1.8,2.4]} intensity={1.25} distance={5} color="#62eaff" />
-      <pointLight position={[2.2,-0.4,-1.8]} intensity={1.15} distance={4} color="#a77aff" />
-      <pointLight position={[-2,0.2,1.5]} intensity={0.7} distance={3.5} color="#ffca72" />
+      <color attach="background" args={["#030a1b"]} />
+      <fog attach="fog" args={["#061638", 5.5, 12]} />
+      <ambientLight intensity={0.58} />
+      <hemisphereLight args={["#e8fbff", "#11102e", 1.55]} />
+      <directionalLight position={[2.8,4.5,4.5]} intensity={3.1} color="#f4fcff" castShadow shadow-mapSize-width={1024} shadow-mapSize-height={1024} />
+      <directionalLight position={[-3.5,2.2,-2.5]} intensity={2.35} color="#286dff" />
+      <pointLight position={[0,1.8,2.4]} intensity={1.75} distance={5.5} color="#20eaff" />
+      <pointLight position={[2.2,-0.4,-1.8]} intensity={1.55} distance={4.5} color="#9b55ff" />
+      <pointLight position={[-2,0.2,1.5]} intensity={0.95} distance={3.8} color="#ffb84d" />
+      <FuturisticStage avatar={avatar} />
       <Suspense fallback={<ProceduralAvatar avatar={avatar} state={state} />}>
         {modelUrl ? <ModelErrorBoundary onError={onModelError}><AnimatedGLB url={modelUrl} state={state} /></ModelErrorBoundary> : <ProceduralAvatar avatar={avatar} state={state} />}
       </Suspense>
@@ -203,7 +301,7 @@ export default function Avatar3DViewer({ avatar = "core", state = "idle", classN
   return (
     <div className={`jp-avatar jp-avatar-3d jp-avatar-${avatar} jp-avatar-${state} ${className}`} style={{ width: "100%", height: "100%", minWidth: 1, minHeight: 1, ...style }}>
       <span className="jp-avatar-aura" />
-      <Canvas dpr={[1,1.35]} gl={{ antialias: true, alpha: true, powerPreference: "low-power", preserveDrawingBuffer: false }} camera={{ position: [0,0.12,4.15], fov: 34 }} onCreated={({ gl }) => { gl.setClearColor("#071321", 0); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.outputColorSpace = THREE.SRGBColorSpace; }}>
+      <Canvas dpr={[1,1.5]} gl={{ antialias: true, alpha: true, powerPreference: "high-performance", preserveDrawingBuffer: false }} camera={{ position: [0,0.1,4.05], fov: 33 }} onCreated={({ gl }) => { gl.setClearColor("#071321", 0); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.outputColorSpace = THREE.SRGBColorSpace; }}>
         <Scene avatar={avatar} state={state} modelUrl={checked && !modelFailed ? modelUrl : null} onModelError={onModelError} />
       </Canvas>
       {modelFailed && <span className="jp-3d-fallback-label" aria-hidden="true">3D procedural</span>}

@@ -489,6 +489,11 @@ const MODEL_URLS = {
   robot: modelAssetUrl("robo_assistente.glb")
 };
 
+const AFK_AVATAR_CLIPS = {
+  fox: { idle: "Idle", greeting: "Play_Bow", talking: "Bark", roaming: "Walk", minimize: "Lie_Down" },
+  owl: { idle: "Idle", greeting: "Flap", talking: "Sing", roaming: "Glide", minimize: "Sleep" },
+  robot: { idle: "Idle_Subtle", greeting: "Greeting", talking: "Idle_Talking", roaming: "Walk", minimize: "Sleeping" }
+};
 function GLBAvatar({ avatar, state }) {
   const root = useRef();
   const url = MODEL_URLS[avatar] || MODEL_URLS.core;
@@ -521,8 +526,9 @@ function GLBAvatar({ avatar, state }) {
   }, [scene]);
 
   useEffect(() => {
-    const clipName = state === "expressive_cue" ? "talking" : state;
-    const action = actions[clipName] || actions.idle;
+    const requestedState = state === "expressive_cue" ? "talking" : state;
+    const clipName = AFK_AVATAR_CLIPS[avatar]?.[requestedState] || requestedState;
+    const action = actions[clipName] || actions.idle || Object.values(actions)[0];
     if (!action) return;
     Object.values(actions).forEach(item => item?.fadeOut(0.16));
     action.reset().fadeIn(0.2).play();

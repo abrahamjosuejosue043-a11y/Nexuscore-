@@ -1,0 +1,58 @@
+name: AFK.ai connection check
+
+on:
+  push:
+    branches:
+      - feature/os-master-01-clean-release
+    paths:
+      - ".github/workflows/afk-ai-connectivity.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-afk:
+    name: Verify AFK.ai API credentials and account
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify AFK_API_KEY is configured without printing it
+        env:
+          AFK_API_KEY: ${{ secrets.AFK_API_KEY }}
+        run: |
+          if [ -z "$AFK_API_KEY" ]; then
+            echo "::error::AFK_API_KEY repository secret is missing or empty."
+            exit 1
+          fi
+          case "$AFK_API_KEY" in
+            afk_*) echo "AFK_API_KEY is present (value hidden)." ;;
+            *) echo "::error::AFK_API_KEY has an unexpected format."; exit 1 ;;
+          esac
+
+      - name: Check AFK.ai account and available credits
+        env:
+          AFK_API_KEY: ${{ secrets.AFK_API_KEY }}
+        run: |
+          set -euo pipefail
+          npx --yes afk-rig account --json 2>&1 | tee afk-account-report.txt
+          echo "AFK.ai account endpoint responded successfully."
+
+      - name: List supported rig body types
+        run: |
+          npx --yes afk-rig types | tee afk-body-types.txt
+
+      - name: Upload connection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: afk-ai-connection-report
+          path: |
+            afk-account-report.txt
+            afk-body-types.txt
+          if-no-files-found: error
+          retention-days: 7

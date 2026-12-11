@@ -7,13 +7,24 @@ on:
     paths:
       - ".github/workflows/afk-ai-rig-avatars.yml"
   workflow_dispatch:
+    inputs:
+      force_reprocess:
+        description: "Reprocess the existing source avatar GLBs even if AFK outputs already exist"
+        required: true
+        type: boolean
+        default: true
+      allow_paid_rigs:
+        description: "Authorize AFK.ai processing that may consume paid credits if free quota is insufficient"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   rig-free-avatars:
-    name: Rig fox, owl and robot using monthly free quota
+    name: Reprocess existing JustPay avatar source models
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -25,9 +36,10 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Verify free quota before starting any rig
+      - name: Check AFK authorization and quota policy
         env:
           AFK_API_KEY: ${{ secrets.AFK_API_KEY }}
+          ALLOW_PAID_RIGS: ${{ inputs.allow_paid_rigs || 'false' }}
         run: |
           set -euo pipefail
           test -n "$AFK_API_KEY" || { echo "::error::AFK_API_KEY is missing."; exit 1; }
@@ -36,10 +48,14 @@ jobs:
             import fs from "node:fs";
             const a = JSON.parse(fs.readFileSync("/tmp/afk-account.json", "utf8"));
             const remaining = Number(a.free_rigs?.remaining ?? 0);
-            console.log("Free AFK.ai rigs remaining:", remaining);
-            if (remaining < 3) {
-              console.error("Need 3 free rigs to proceed; no paid rigs will be started.");
+            const allowPaid = process.env.ALLOW_PAID_RIGS === "true";
+            console.log("AFK.ai free rigs remaining:", remaining);
+            if (remaining < 3 && !allowPaid) {
+              console.error("Stopped safely: 3 free rigs are not available. To authorize potentially billable processing, manually run this workflow with allow_paid_rigs=true.");
               process.exit(1);
+            }
+            if (remaining < 3 && allowPaid) {
+              console.log("Explicit paid-processing authorization received; AFK.ai provider limits and billing still apply.");
             }
           '
 
@@ -68,17 +84,17 @@ jobs:
             print(f"PRE-FLIGHT {name}: type={body_type}, nodes={len(doc['nodes'])}, meshes={len(doc['meshes'])}; source accepted for AFK pose fitting")
           PY
 
-      - name: Rig cybernetic fox with automatic weights and full animation set
+      - name: Force-process existing cybernetic fox source with AFK.ai
         env:
           AFK_API_KEY: ${{ secrets.AFK_API_KEY }}
         run: npx --yes afk-rig products/justpay/consumer/public/models/raposa_cibernetica.glb --type fox --animations all --facing auto -o products/justpay/consumer/public/models/raposa_cibernetica.afk.glb
 
-      - name: Rig holographic owl with automatic weights and full animation set
+      - name: Force-process existing holographic owl source with AFK.ai
         env:
           AFK_API_KEY: ${{ secrets.AFK_API_KEY }}
         run: npx --yes afk-rig products/justpay/consumer/public/models/coruja_holografica.glb --type bird --animations all --facing auto -o products/justpay/consumer/public/models/coruja_holografica.afk.glb
 
-      - name: Rig assistant robot with automatic weights and full animation set
+      - name: Force-process existing assistant robot source with AFK.ai
         env:
           AFK_API_KEY: ${{ secrets.AFK_API_KEY }}
         run: npx --yes afk-rig products/justpay/consumer/public/models/robo_assistente.glb --type human --animations all --facing auto -o products/justpay/consumer/public/models/robo_assistente.afk.glb

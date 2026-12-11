@@ -1,0 +1,93 @@
+name: AFK.ai rig JustPay avatars
+
+on:
+  push:
+    branches:
+      - feature/os-master-01-clean-release
+    paths:
+      - ".github/workflows/afk-ai-rig-avatars.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rig-free-avatars:
+    name: Rig fox, owl and robot using monthly free quota
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout JustPay source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify free quota before starting any rig
+        env:
+          AFK_API_KEY: ${{ secrets.AFK_API_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$AFK_API_KEY" || { echo "::error::AFK_API_KEY is missing."; exit 1; }
+          npx --yes afk-rig account --json > /tmp/afk-account.json
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const a = JSON.parse(fs.readFileSync("/tmp/afk-account.json", "utf8"));
+            const remaining = Number(a.free_rigs?.remaining ?? 0);
+            console.log("Free AFK.ai rigs remaining:", remaining);
+            if (remaining < 3) {
+              console.error("Need 3 free rigs to proceed; no paid rigs will be started.");
+              process.exit(1);
+            }
+          '
+
+      - name: Rig cybernetic fox (four-legged)
+        env:
+          AFK_API_KEY: ${{ secrets.AFK_API_KEY }}
+        run: npx --yes afk-rig products/justpay/consumer/public/models/raposa_cibernetica.glb --type fox -o products/justpay/consumer/public/models/raposa_cibernetica.afk.glb
+
+      - name: Rig holographic owl (bird)
+        env:
+          AFK_API_KEY: ${{ secrets.AFK_API_KEY }}
+        run: npx --yes afk-rig products/justpay/consumer/public/models/coruja_holografica.glb --type bird -o products/justpay/consumer/public/models/coruja_holografica.afk.glb
+
+      - name: Rig assistant robot (humanoid)
+        env:
+          AFK_API_KEY: ${{ secrets.AFK_API_KEY }}
+        run: npx --yes afk-rig products/justpay/consumer/public/models/robo_assistente.glb --type human -o products/justpay/consumer/public/models/robo_assistente.afk.glb
+
+      - name: Validate rigged GLB files and record clip names
+        run: |
+          python3 - <<'PY'
+          import json, struct
+          from pathlib import Path
+          root = Path("products/justpay/consumer/public/models")
+          files = ["raposa_cibernetica.afk.glb", "coruja_holografica.afk.glb", "robo_assistente.afk.glb"]
+          report = []
+          for name in files:
+              path = root / name
+              data = path.read_bytes()
+              assert data[:4] == b"glTF" and struct.unpack_from("<I", data, 4)[0] == 2
+              length, kind = struct.unpack_from("<I4s", data, 12)
+              assert kind == b"JSON"
+              doc = json.loads(data[20:20+length].decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+              assert doc.get("skins"), f"{name}: no skin"
+              clips = [a.get("name", "") for a in doc.get("animations", [])]
+              assert clips, f"{name}: no animations"
+              report.append({"file": name, "bytes": len(data), "skins": len(doc["skins"]), "animation_count": len(clips), "clips": clips})
+              print(f"{name}: {len(data)} bytes, {len(doc['skins'])} skin(s), {len(clips)} animation(s)")
+              print("CLIPS:", " | ".join(clips))
+          Path("afk-rig-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+          PY
+
+      - name: Upload rigged GLB models and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: justpay-afk-rigged-avatars
+          path: |
+            products/justpay/consumer/public/models/*.afk.glb
+            afk-rig-report.json
+          if-no-files-found: error
+          retention-days: 14

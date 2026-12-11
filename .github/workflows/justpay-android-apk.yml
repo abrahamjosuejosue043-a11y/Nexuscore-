@@ -46,6 +46,17 @@ jobs:
           cache: npm
           cache-dependency-path: products/justpay/consumer/package.json
 
+      - name: Generate detailed rigged 3D avatars
+        working-directory: products/justpay/consumer
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check --no-input "trimesh==4.11.1"
+          base64 --decode scripts/generate_rigged_avatar_models.py.gz.b64 | gzip --decompress > /tmp/generate_rigged_avatar_models.py
+          JUSTPAY_AVATAR_OUT="$PWD/public/models" python3 /tmp/generate_rigged_avatar_models.py
+          for file in raposa_cibernetica.glb coruja_holografica.glb nucleo_energia_ai.glb robo_assistente.glb; do
+            test -s "public/models/$file"
+          done
+
       - name: Build consumer interface for offline app shell
         working-directory: products/justpay/consumer
         env:

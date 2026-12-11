@@ -43,42 +43,120 @@ jobs:
             }
           '
 
-      - name: Rig cybernetic fox (four-legged)
-        env:
-          AFK_API_KEY: ${{ secrets.AFK_API_KEY }}
-        run: npx --yes afk-rig products/justpay/consumer/public/models/raposa_cibernetica.glb --type fox -o products/justpay/consumer/public/models/raposa_cibernetica.afk.glb
-
-      - name: Rig holographic owl (bird)
-        env:
-          AFK_API_KEY: ${{ secrets.AFK_API_KEY }}
-        run: npx --yes afk-rig products/justpay/consumer/public/models/coruja_holografica.glb --type bird -o products/justpay/consumer/public/models/coruja_holografica.afk.glb
-
-      - name: Rig assistant robot (humanoid)
-        env:
-          AFK_API_KEY: ${{ secrets.AFK_API_KEY }}
-        run: npx --yes afk-rig products/justpay/consumer/public/models/robo_assistente.glb --type human -o products/justpay/consumer/public/models/robo_assistente.afk.glb
-
-      - name: Validate rigged GLB files and record clip names
+      - name: Preflight source GLBs and record rest-pose inputs
         run: |
+          set -euo pipefail
           python3 - <<'PY'
           import json, struct
           from pathlib import Path
           root = Path("products/justpay/consumer/public/models")
+          files = {
+            "raposa_cibernetica.glb": "fox",
+            "coruja_holografica.glb": "bird",
+            "robo_assistente.glb": "human",
+          }
+          for name, body_type in files.items():
+            data = (root / name).read_bytes()
+            assert data[:4] == b"glTF" and struct.unpack_from("<I", data, 4)[0] == 2, f"{name}: invalid GLB v2"
+            total = struct.unpack_from("<I", data, 8)[0]
+            assert total == len(data), f"{name}: GLB length mismatch"
+            length, kind = struct.unpack_from("<I4s", data, 12)
+            assert kind == b"JSON", f"{name}: JSON chunk missing"
+            doc = json.loads(data[20:20+length].decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+            assert doc.get("meshes") and doc.get("nodes"), f"{name}: missing mesh/nodes"
+            assert doc.get("scenes"), f"{name}: missing scene"
+            print(f"PRE-FLIGHT {name}: type={body_type}, nodes={len(doc['nodes'])}, meshes={len(doc['meshes'])}; source accepted for AFK pose fitting")
+          PY
+
+      - name: Rig cybernetic fox with automatic weights and full animation set
+        env:
+          AFK_API_KEY: ${{ secrets.AFK_API_KEY }}
+        run: npx --yes afk-rig products/justpay/consumer/public/models/raposa_cibernetica.glb --type fox --animations all --facing auto -o products/justpay/consumer/public/models/raposa_cibernetica.afk.glb
+
+      - name: Rig holographic owl with automatic weights and full animation set
+        env:
+          AFK_API_KEY: ${{ secrets.AFK_API_KEY }}
+        run: npx --yes afk-rig products/justpay/consumer/public/models/coruja_holografica.glb --type bird --animations all --facing auto -o products/justpay/consumer/public/models/coruja_holografica.afk.glb
+
+      - name: Rig assistant robot with automatic weights and full animation set
+        env:
+          AFK_API_KEY: ${{ secrets.AFK_API_KEY }}
+        run: npx --yes afk-rig products/justpay/consumer/public/models/robo_assistente.glb --type human --animations all --facing auto -o products/justpay/consumer/public/models/robo_assistente.afk.glb
+
+      - name: Validate GLB skinning, joints, weights, animation channels and write report
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, struct
+          from pathlib import Path
+
+          root = Path("products/justpay/consumer/public/models")
           files = ["raposa_cibernetica.afk.glb", "coruja_holografica.afk.glb", "robo_assistente.afk.glb"]
           report = []
+
+          def read_glb(path):
+            data = path.read_bytes()
+            assert data[:4] == b"glTF", f"{path.name}: invalid GLB magic"
+            version, total = struct.unpack_from("<II", data, 4)
+            assert version == 2 and total == len(data), f"{path.name}: invalid GLB v2 header/length"
+            offset, doc, binary = 12, None, None
+            while offset < len(data):
+              length, kind = struct.unpack_from("<I4s", data, offset)
+              chunk = data[offset+8:offset+8+length]
+              if kind == b"JSON": doc = json.loads(chunk.decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+              elif kind == b"BIN\\0": binary = chunk
+              offset += 8 + length
+            assert doc is not None, f"{path.name}: JSON chunk missing"
+            return doc, binary
+
           for name in files:
-              path = root / name
-              data = path.read_bytes()
-              assert data[:4] == b"glTF" and struct.unpack_from("<I", data, 4)[0] == 2
-              length, kind = struct.unpack_from("<I4s", data, 12)
-              assert kind == b"JSON"
-              doc = json.loads(data[20:20+length].decode("utf-8").rstrip(" \\t\\r\\n\\0"))
-              assert doc.get("skins"), f"{name}: no skin"
-              clips = [a.get("name", "") for a in doc.get("animations", [])]
-              assert clips, f"{name}: no animations"
-              report.append({"file": name, "bytes": len(data), "skins": len(doc["skins"]), "animation_count": len(clips), "clips": clips})
-              print(f"{name}: {len(data)} bytes, {len(doc['skins'])} skin(s), {len(clips)} animation(s)")
-              print("CLIPS:", " | ".join(clips))
+            doc, binary = read_glb(root / name)
+            skins = doc.get("skins", [])
+            assert skins, f"{name}: no skins"
+            nodes = doc.get("nodes", [])
+            for si, skin in enumerate(skins):
+              joints = skin.get("joints", [])
+              assert len(joints) >= 2, f"{name}: skin {si} has no usable joint hierarchy"
+              assert all(isinstance(j, int) and 0 <= j < len(nodes) for j in joints), f"{name}: skin {si} has invalid joint node"
+              assert skin.get("inverseBindMatrices") is not None, f"{name}: skin {si} missing inverseBindMatrices"
+
+            weighted_primitives = 0
+            for mesh in doc.get("meshes", []):
+              for prim in mesh.get("primitives", []):
+                attrs = prim.get("attributes", {})
+                if "POSITION" not in attrs:
+                  continue
+                assert "JOINTS_0" in attrs and "WEIGHTS_0" in attrs, f"{name}: mesh primitive missing JOINTS_0/WEIGHTS_0"
+                weighted_primitives += 1
+            assert weighted_primitives > 0, f"{name}: no skinned mesh primitives"
+
+            animations = doc.get("animations", [])
+            assert animations, f"{name}: no animation clips"
+            animated_nodes = set()
+            for ai, anim in enumerate(animations):
+              assert anim.get("samplers"), f"{name}: animation {ai} has no samplers"
+              assert anim.get("channels"), f"{name}: animation {ai} has no channels"
+              for channel in anim["channels"]:
+                target = channel.get("target", {})
+                node = target.get("node")
+                assert node is not None and 0 <= node < len(nodes), f"{name}: animation {ai} targets invalid node"
+                assert target.get("path") in {"translation", "rotation", "scale", "weights"}, f"{name}: invalid animation target path"
+                sampler = channel.get("sampler")
+                assert isinstance(sampler, int) and 0 <= sampler < len(anim["samplers"]), f"{name}: invalid animation sampler"
+                animated_nodes.add(node)
+
+            assert animated_nodes, f"{name}: no animated skeleton nodes"
+            report.append({
+              "file": name, "bytes": (root/name).stat().st_size,
+              "skin_count": len(skins), "joint_count": sum(len(s.get("joints", [])) for s in skins),
+              "weighted_mesh_primitives": weighted_primitives,
+              "animation_count": len(animations),
+              "animated_node_count": len(animated_nodes),
+              "clips": [a.get("name", "") for a in animations],
+              "validation": "PASS"
+            })
+            print(f"PASS {name}: skins={len(skins)}, joints={sum(len(s.get('joints', [])) for s in skins)}, weighted_primitives={weighted_primitives}, clips={len(animations)}, animated_nodes={len(animated_nodes)}")
+
           Path("afk-rig-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
           PY
 

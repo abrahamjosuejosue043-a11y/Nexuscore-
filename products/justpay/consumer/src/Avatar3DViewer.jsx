@@ -1,8 +1,7 @@
-import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { ContactShadows, useAnimations, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
-import { AVATAR_MODEL_CONFIG } from "./justchat.config.js";
 
 const MODEL_FILES = {
   fox: "raposa_cibernetica.glb",
@@ -108,6 +107,7 @@ function ProceduralAvatar({ avatar, state }) {
 
 function AnimatedGLB({ url, state }) {
   const gltf = useGLTF(url);
+  const animatedRoot = useRef();
   const { actions, names } = useAnimations(gltf.animations, gltf.scene);
   useEffect(() => {
     const normalized = state.toLowerCase();
@@ -143,7 +143,6 @@ function Scene({ avatar, state, modelUrl, onModelError }) {
         {modelUrl ? <ModelErrorBoundary onError={onModelError}><AnimatedGLB url={modelUrl} state={state} /></ModelErrorBoundary> : <ProceduralAvatar avatar={avatar} state={state} />}
       </Suspense>
       <ContactShadows position={[0,-1.2,0]} opacity={0.32} scale={3.6} blur={2.5} far={2.5} />
-      <Environment preset="city" />
     </>
   );
 }
@@ -174,7 +173,7 @@ export default function Avatar3DViewer({ avatar = "core", state = "idle", classN
   return (
     <div className={`jp-avatar jp-avatar-3d jp-avatar-${avatar} jp-avatar-${state} ${className}`} style={{ width: "100%", height: "100%", minWidth: 1, minHeight: 1, ...style }}>
       <span className="jp-avatar-aura" />
-      <Canvas dpr={[1,2]} shadows gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }} camera={{ position: [0,0.15,3.5], fov: 36 }} onCreated={({ gl }) => { gl.setClearColor("#071321", 0); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.outputColorSpace = THREE.SRGBColorSpace; }}>
+      <Canvas dpr={[1,1.35]} gl={{ antialias: true, alpha: true, powerPreference: "low-power", preserveDrawingBuffer: false }} camera={{ position: [0,0.15,3.5], fov: 36 }} onCreated={({ gl }) => { gl.setClearColor("#071321", 0); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.outputColorSpace = THREE.SRGBColorSpace; }}>
         <Scene avatar={avatar} state={state} modelUrl={checked && !modelFailed ? modelUrl : null} onModelError={onModelError} />
       </Canvas>
       {modelFailed && <span className="jp-3d-fallback-label" aria-hidden="true">3D procedural</span>}

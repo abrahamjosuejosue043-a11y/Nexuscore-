@@ -36,9 +36,10 @@ function ProceduralAvatar({ avatar, state }) {
     const t = clock.getElapsedTime();
     const smooth = Math.min(delta * 3.2, 1);
     if (root.current) {
-      const targetY = state === "greeting" ? 0.12 : state === "talking" || state === "expressive_cue" ? 0.045 : 0;
+      const targetY = state === "greeting" ? 0.12 : state === "talking" || state === "expressive_cue" ? 0.045 : state === "roaming" ? 0.08 : 0;
       root.current.position.y = THREE.MathUtils.damp(root.current.position.y, targetY + Math.sin(t * 1.6) * 0.045, 5, delta);
-      root.current.rotation.z = THREE.MathUtils.damp(root.current.rotation.z, state === "greeting" ? -0.07 : Math.sin(t * 0.7) * 0.025, 4, delta);
+      root.current.rotation.z = THREE.MathUtils.damp(root.current.rotation.z, state === "greeting" ? -0.07 : state === "roaming" ? Math.sin(t * 0.8) * 0.09 : Math.sin(t * 0.7) * 0.025, 4, delta);
+      root.current.position.x = THREE.MathUtils.damp(root.current.position.x, state === "roaming" ? Math.sin(t * 0.55) * 0.12 : 0, 2.5, delta);
       const targetScale = state === "minimize" ? 0.05 : 1;
       root.current.scale.setScalar(THREE.MathUtils.damp(root.current.scale.x, targetScale, state === "minimize" ? 5 : 4, delta));
       if (state === "minimize") root.current.rotation.y += delta * 3.5;
@@ -48,7 +49,7 @@ function ProceduralAvatar({ avatar, state }) {
       head.current.rotation.z = THREE.MathUtils.damp(head.current.rotation.z, tilt, 4, delta);
       head.current.rotation.y = THREE.MathUtils.damp(head.current.rotation.y, Math.sin(t * 0.55) * 0.08, 3, delta);
     }
-    const gesture = state === "greeting" ? 1 : state === "talking" || state === "expressive_cue" ? 0.65 : 0.08;
+    const gesture = state === "greeting" ? 1 : state === "talking" || state === "expressive_cue" ? 0.65 : state === "roaming" ? 0.28 : 0.08;
     if (leftArm.current) leftArm.current.rotation.z = THREE.MathUtils.damp(leftArm.current.rotation.z, avatar === "owl" ? gesture * 0.45 : -gesture * 0.72, 5, delta);
     if (rightArm.current) rightArm.current.rotation.z = THREE.MathUtils.damp(rightArm.current.rotation.z, gesture * (state === "greeting" ? -1.05 : -0.5) + Math.sin(t * 2.1) * 0.05, 5, delta);
     if (wingL.current) wingL.current.rotation.z = THREE.MathUtils.damp(wingL.current.rotation.z, state === "greeting" || state === "talking" ? 0.35 : Math.sin(t * 1.3) * 0.06, 4, delta);
@@ -111,7 +112,7 @@ function AnimatedGLB({ url, state }) {
   const { actions, names } = useAnimations(gltf.animations, gltf.scene);
   useEffect(() => {
     const normalized = state.toLowerCase();
-    const patterns = normalized === "greeting" ? /greet|wave|hello|salut/i : normalized === "talking" || normalized === "expressive_cue" ? /talk|speak|gesture|explain|idle/i : normalized === "minimize" ? /bye|wave|idle/i : /idle|stand|breath/i;
+    const patterns = normalized === "greeting" ? /greet|wave|hello|salut/i : normalized === "talking" || normalized === "expressive_cue" ? /talk|speak|gesture|explain|idle/i : normalized === "roaming" ? /walk|roam|patrol|move|idle/i : normalized === "minimize" ? /bye|wave|idle/i : /idle|stand|breath/i;
     const chosen = names.find(name => patterns.test(name)) || names[0];
     Object.entries(actions).forEach(([name, action]) => {
       if (!action) return;

@@ -83,10 +83,17 @@ jobs:
           npm install --no-save --no-audit --no-fund rollup@4.40.0 @rollup/rollup-linux-x64-gnu@4.40.0
           npm run build
           test -s dist/index.html
+          for file in raposa_cibernetica.glb coruja_holografica.glb nucleo_energia_ai.glb robo_assistente.glb; do
+            test -s "dist/models/$file" || { echo "::error::Vite dist missing bundled model: $file"; exit 1; }
+          done
           mkdir -p ../android/app/src/main/assets/www
           rm -rf ../android/app/src/main/assets/www/*
           cp -R dist/. ../android/app/src/main/assets/www/
           test -s ../android/app/src/main/assets/www/index.html
+          for file in raposa_cibernetica.glb coruja_holografica.glb nucleo_energia_ai.glb robo_assistente.glb; do
+            test -s "../android/app/src/main/assets/www/models/$file" || { echo "::error::Android WebView assets missing model: $file"; exit 1; }
+          done
+          echo "Verified all four GLB files in Vite dist and Android WebView assets."
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -167,6 +174,14 @@ jobs:
           unzip -l "$APK" | grep -q "assets/www/models/coruja_holografica.glb"
           unzip -l "$APK" | grep -q "assets/www/models/nucleo_energia_ai.glb"
           unzip -l "$APK" | grep -q "assets/www/models/robo_assistente.glb"
+          unzip -p "$APK" assets/www/models/raposa_cibernetica.glb | head -c 4 | grep -q "glTF"
+          unzip -p "$APK" assets/www/models/coruja_holografica.glb | head -c 4 | grep -q "glTF"
+          unzip -p "$APK" assets/www/models/nucleo_energia_ai.glb | head -c 4 | grep -q "glTF"
+          unzip -p "$APK" assets/www/models/robo_assistente.glb | head -c 4 | grep -q "glTF"
+          if grep -nE '"/models/[^"]+\\.glb"' products/justpay/consumer/src/Avatar3DViewer.jsx; then
+            echo "::error::Absolute-root GLB URL detected; use WebView-relative modelAssetUrl."
+            exit 1
+          fi
           ls -lh "$APK"
 
       - name: Publish build summary

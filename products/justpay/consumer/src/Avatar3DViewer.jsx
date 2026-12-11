@@ -1,6 +1,8 @@
 import React, { useMemo, useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { ContactShadows } from "@react-three/drei";
+import { ContactShadows, Clone, useAnimations, useGLTF } from "@react-three/drei";
+import { useEffect } from "react";
+import { AVATAR_MODEL_CONFIG } from "./justchat.config.js";
 import * as THREE from "three";
 
 const C = {
@@ -474,6 +476,73 @@ function AvatarModel({ avatar, state, texture }) {
   );
 }
 
+
+const MODEL_URLS = {
+  fox: "/models/raposa_cibernetica.glb",
+  owl: "/models/coruja_holografica.glb",
+  core: "/models/nucleo_energia_ai.glb",
+  robot: "/models/robo_assistente.glb"
+};
+
+function GLBAvatar({ avatar, state }) {
+  const root = useRef();
+  const url = MODEL_URLS[avatar] || MODEL_URLS.core;
+  const { scene, animations } = useGLTF(url);
+  const { actions, names } = useAnimations(animations, root);
+  const fit = useMemo(() => {
+    const bounds = new THREE.Box3().setFromObject(scene);
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+    const scale = 2.18 / Math.max(size.y, 0.01);
+    return { scale, x: -center.x * scale, y: -1.105 - bounds.min.y * scale, z: -center.z * scale };
+  }, [scene]);
+
+  useEffect(() => {
+    scene.traverse(node => {
+      if (!node.isMesh) return;
+      node.castShadow = true;
+      node.receiveShadow = true;
+      const materials = Array.isArray(node.material) ? node.material : [node.material];
+      materials.forEach(material => {
+        if (!material) return;
+        if (material.isMeshStandardMaterial || material.isMeshPhysicalMaterial) {
+          material.envMapIntensity = 1.35;
+          material.emissiveIntensity = Math.max(material.emissiveIntensity || 1, 1.35);
+          if (material.metalness > 0.55) material.roughness = Math.min(material.roughness, 0.26);
+          material.needsUpdate = true;
+        }
+      });
+    });
+  }, [scene]);
+
+  useEffect(() => {
+    const clipName = state === "expressive_cue" ? "talking" : state;
+    const action = actions[clipName] || actions.idle;
+    if (!action) return;
+    Object.values(actions).forEach(item => item?.fadeOut(0.16));
+    action.reset().fadeIn(0.2).play();
+    return () => action.fadeOut(0.12);
+  }, [actions, state]);
+
+  useFrame((_, dt) => {
+    if (!root.current) return;
+    const minimized = state === "minimize";
+    const targetScale = fit.scale * (minimized ? 0.055 : 1);
+    const current = root.current.scale.x;
+    const next = THREE.MathUtils.damp(current, targetScale, 4.5, dt);
+    root.current.scale.setScalar(next);
+    root.current.position.x = THREE.MathUtils.damp(root.current.position.x, minimized ? 0.82 : fit.x, 4, dt);
+    root.current.position.y = THREE.MathUtils.damp(root.current.position.y, minimized ? -0.78 : fit.y + (state === "greeting" ? 0.045 : 0), 4, dt);
+    root.current.position.z = fit.z;
+  });
+
+  return (
+    <group ref={root} scale={fit.scale} position={[fit.x, fit.y, fit.z]}>
+      <Clone object={scene} deep />
+    </group>
+  );
+}
+
 function Scene({ avatar, state, texture }) {
   return (
     <>
@@ -487,7 +556,7 @@ function Scene({ avatar, state, texture }) {
       <pointLight position={[2.2,-.3,-1.8]} intensity={1.7} distance={5} color="#9357ff"/>
       <pointLight position={[-2,.3,1.5]} intensity={1.05} distance={4} color="#ffb84d"/>
       <Stage avatar={avatar}/>
-      <AvatarModel avatar={avatar} state={state} texture={texture}/>
+      <GLBAvatar avatar={avatar} state={state}/>
       <ContactShadows position={[0,-1.22,0]} opacity={.42} scale={3.8} blur={2.4} far={2.8}/>
     </>
   );
@@ -498,7 +567,7 @@ export default function Avatar3DViewer({ avatar = "core", state = "idle", classN
   return (
     <div className={`jp-avatar jp-avatar-3d jp-avatar-${avatar} jp-avatar-${state} ${className}`} style={{ width:"100%",height:"100%",minWidth:1,minHeight:1,...style }}>
       <span className="jp-avatar-aura"/>
-      <Canvas dpr={[1,1.65]} shadows gl={{antialias:true,alpha:true,powerPreference:"high-performance",preserveDrawingBuffer:false}} camera={{position:[0,.14,4.65],fov:35}} onCreated={({gl})=>{gl.setClearColor("#041638",0);gl.toneMapping=THREE.ACESFilmicToneMapping;gl.outputColorSpace=THREE.SRGBColorSpace;}}>
+      <Canvas dpr={[1,2]} shadows gl={{antialias:true,alpha:true,powerPreference:"high-performance",preserveDrawingBuffer:false,precision:"highp"}} camera={{position:[0,.14,4.65],fov:35}} onCreated={({gl})=>{gl.setClearColor("#041638",0);gl.toneMapping=THREE.ACESFilmicToneMapping;gl.outputColorSpace=THREE.SRGBColorSpace;}}>
         <Scene avatar={avatar} state={state} texture={texture}/>
       </Canvas>
     </div>

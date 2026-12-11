@@ -1,7 +1,7 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { ContactShadows, useAnimations, useGLTF } from "@react-three/drei";
-import * as THREE from "three";
+import * as THREE from "three";\nimport { AVATAR_MODEL_CONFIG } from "./justchat.config.js";
 
 const MODEL_FILES = {
   fox: "raposa_cibernetica.glb",

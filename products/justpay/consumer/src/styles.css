@@ -464,3 +464,43 @@ nav button.active{background:linear-gradient(180deg,#8b7cf622,transparent)}
 @keyframes jp3d-collapse{to{transform:translate(34vw,42vh) scale(.05) rotate(22deg);opacity:0}}
 @media(max-width:420px){.jp-avatar-card-viewer{height:112px}.jp-avatar-tour-viewer{height:205px}.jp-tour-avatar{height:215px}}
 @media(prefers-reduced-motion:reduce){.jp-avatar-3d,.jp-avatar-3d canvas{animation:none!important;transition:none!important}}
+
+/* OS-JUSTCHAT-3D-VISUAL-PARITY-01 */
+.jp-onboarding{
+  background:
+    radial-gradient(ellipse at 50% 18%,#123c7b 0%,#0a1d3c 35%,transparent 67%),
+    radial-gradient(ellipse at 50% 88%,#102b60 0%,transparent 48%),
+    linear-gradient(180deg,#050e20 0%,#07101d 60%,#050a13 100%);
+}
+.jp-avatar-grid{gap:14px}
+.jp-avatar-option{
+  min-height:236px;
+  padding:10px 7px 13px;
+  overflow:hidden;
+  background:linear-gradient(155deg,#0b2a59 0%,#112847 48%,#101a2c 100%);
+  box-shadow:inset 0 1px 0 #b7eaff18,0 14px 32px #0005;
+}
+.jp-avatar-option.selected{
+  background:linear-gradient(155deg,#103968 0%,#162c4c 52%,#101c31 100%);
+  box-shadow:0 0 0 1px #66dfff45,0 0 30px #24bde52a,inset 0 1px 0 #dbfaff25;
+}
+.jp-avatar-option .jp-avatar,
+.jp-avatar-card-viewer{
+  width:100%!important;
+  height:172px!important;
+  max-width:230px!important;
+  margin:-3px auto 2px!important;
+}
+.jp-avatar-3d{filter:drop-shadow(0 12px 22px #0009)}
+.jp-avatar-3d canvas{border-radius:13px}
+.jp-avatar-aura{inset:3%!important;background:radial-gradient(ellipse,#27cfff55 0%,#665cff24 43%,transparent 74%)!important;filter:blur(18px)!important}
+.jp-avatar-option>span{font-size:12px;letter-spacing:.05px}
+.jp-avatar-option>small{font-size:9px;color:#a8c1d8}
+.jp-onboarding-footer{color:#667f9b}
+@media(max-width:420px){
+  .jp-avatar-option{min-height:216px}
+  .jp-avatar-option .jp-avatar,.jp-avatar-card-viewer{height:148px!important}
+}
+@media(prefers-reduced-motion:reduce){
+  .jp-avatar-3d,.jp-avatar-3d canvas{animation:none!important;transition:none!important}
+}

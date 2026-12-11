@@ -1,4 +1,4 @@
-# OS-BUILD-FIX-12: allow OS-11 test APK while official icon package remains pending.
+# OS-AFK-RIG-APK-10: package verified AFK.ai rigs and validate local Android assets.
 name: JustPay Android APK
 
 on:

@@ -1,313 +1,506 @@
-import React, { Suspense, useEffect, useRef, useState } from "react";
+import React, { useMemo, useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { ContactShadows, useAnimations, useGLTF } from "@react-three/drei";
+import { ContactShadows } from "@react-three/drei";
 import * as THREE from "three";
 
-const MODEL_FILES = {
-  fox: "raposa_cibernetica.glb",
-  owl: "coruja_holografica.glb",
-  core: "nucleo_energia_ai.glb",
-  robot: "robo_assistente.glb"
+const C = {
+  cyan: "#20dcff", blue: "#167cff", violet: "#9164ff",
+  gold: "#ffd36a", white: "#f1f7ff", ice: "#a8eaff",
+  navy: "#07162f", black: "#020919", orange: "#ff792e"
 };
 
-const COLORS = {
-  fox: { base: "#101a2d", light: "#13dfff", accent: "#8b63ff", warm: "#ff8a35", dark: "#050b18" },
-  owl: { base: "#233c69", light: "#42eaff", accent: "#9b72ff", warm: "#ffd36b", dark: "#08142d" },
-  core: { base: "#0b3c79", light: "#42f5ff", accent: "#9b66ff", warm: "#ffd36b", dark: "#06102b" },
-  robot: { base: "#e8f4ff", light: "#38eaff", accent: "#7e69ff", warm: "#a8d9ff", dark: "#09172c" }
-};
-
-function Material({ color, emissive, metalness = 0.55, roughness = 0.28 }) {
-  return <meshStandardMaterial color={color} emissive={emissive || color} emissiveIntensity={emissive ? 0.38 : 0.08} metalness={metalness} roughness={roughness} />;
+function LogoTexture() {
+  return useMemo(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512; canvas.height = 256;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, 512, 256);
+    ctx.font = "900 190px Arial";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.shadowColor = "#31dcff"; ctx.shadowBlur = 28;
+    ctx.fillStyle = "#eafcff"; ctx.fillText("JP", 256, 128);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  }, []);
 }
 
-function ProceduralAvatar({ avatar, state }) {
-  const root = useRef();
-  const head = useRef();
-  const leftArm = useRef();
-  const rightArm = useRef();
-  const wingL = useRef();
-  const wingR = useRef();
-  const tail = useRef();
-  const rings = useRef([]);
-  const c = COLORS[avatar] || COLORS.core;
+function Badge({ texture, position = [0, 0, 0], scale = 1 }) {
+  return (
+    <group position={position} scale={scale}>
+      <mesh position={[0, 0, -0.015]}>
+        <cylinderGeometry args={[0.19, 0.19, 0.045, 48]} />
+        <meshStandardMaterial color="#102a53" metalness={0.92} roughness={0.16} emissive="#0a6eff" emissiveIntensity={0.5}/>
+      </mesh>
+      <mesh position={[0, 0, 0.014]}>
+        <planeGeometry args={[0.29, 0.145]}/>
+        <meshBasicMaterial map={texture} transparent toneMapped={false}/>
+      </mesh>
+    </group>
+  );
+}
 
-  useFrame(({ clock }, delta) => {
+function Orb({ position, scale = 1, color = C.cyan, emissive = color, roughness = 0.22, metalness = 0.65 }) {
+  return (
+    <mesh position={position} scale={scale} castShadow>
+      <sphereGeometry args={[1, 32, 24]}/>
+      <meshStandardMaterial color={color} emissive={emissive} emissiveIntensity={0.26} roughness={roughness} metalness={metalness}/>
+    </mesh>
+  );
+}
+
+function Feather({ position, rotation = [0, 0, 0], color = "#4d9dff", length = 0.5, width = 0.12 }) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh scale={[width, length, 0.07]} castShadow>
+        <sphereGeometry args={[1, 24, 18]}/>
+        <meshPhysicalMaterial color={color} metalness={0.58} roughness={0.24} clearcoat={0.8} emissive="#1c8fff" emissiveIntensity={0.22}/>
+      </mesh>
+      <mesh position={[0, 0, 0.071]} scale={[0.012, length * 0.82, 0.009]}>
+        <boxGeometry args={[1, 1, 1]}/>
+        <meshBasicMaterial color="#b5f5ff" toneMapped={false}/>
+      </mesh>
+    </group>
+  );
+}
+
+function Stage({ avatar }) {
+  const ring1 = useRef(), ring2 = useRef(), ring3 = useRef();
+  const color = avatar === "owl" ? C.violet : avatar === "robot" ? C.cyan : avatar === "fox" ? C.blue : C.cyan;
+  useFrame((_, dt) => {
+    if (ring1.current) ring1.current.rotation.z += dt * 0.24;
+    if (ring2.current) ring2.current.rotation.z -= dt * 0.18;
+    if (ring3.current) ring3.current.rotation.y += dt * 0.35;
+  });
+  return (
+    <group position={[0, -1.18, 0]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.10, 0]} receiveShadow>
+        <circleGeometry args={[2.05, 128]}/>
+        <meshPhysicalMaterial color="#061a42" metalness={0.9} roughness={0.18} clearcoat={1} clearcoatRoughness={0.08}/>
+      </mesh>
+      <mesh position={[0, -0.015, 0]}>
+        <cylinderGeometry args={[0.96, 1.08, 0.15, 96]}/>
+        <meshStandardMaterial color="#132d5b" metalness={0.94} roughness={0.18}/>
+      </mesh>
+      <mesh position={[0, 0.065, 0]}>
+        <cylinderGeometry args={[0.88, 0.88, 0.018, 96]}/>
+        <meshBasicMaterial color={color} toneMapped={false}/>
+      </mesh>
+      <mesh ref={ring1} rotation={[Math.PI / 2, 0, 0]} position={[0, 0.09, 0]}>
+        <torusGeometry args={[1.17, 0.018, 12, 128]}/>
+        <meshStandardMaterial color={C.cyan} emissive={C.cyan} emissiveIntensity={2.4} metalness={0.7} roughness={0.15}/>
+      </mesh>
+      <mesh ref={ring2} rotation={[Math.PI / 2, 0.3, 0]} position={[0, 0.12, 0]}>
+        <torusGeometry args={[1.29, 0.009, 10, 128]}/>
+        <meshStandardMaterial color={C.violet} emissive={C.violet} emissiveIntensity={2} metalness={0.65} roughness={0.18}/>
+      </mesh>
+      <mesh ref={ring3} rotation={[Math.PI / 2, 0.6, 0]} position={[0, 0.15, 0]}>
+        <torusGeometry args={[0.8, 0.008, 8, 96]}/>
+        <meshBasicMaterial color="#9defff" toneMapped={false}/>
+      </mesh>
+      <pointLight position={[0, 0.35, 0]} color={color} intensity={2.2} distance={3.4}/>
+    </group>
+  );
+}
+
+function Fox({ refs, texture }) {
+  return (
+    <group>
+      {/* armored body */}
+      <mesh position={[0, -0.15, 0]} scale={[0.46, 0.59, 0.32]} castShadow>
+        <sphereGeometry args={[1, 40, 32]}/>
+        <meshPhysicalMaterial color="#0b1830" metalness={0.9} roughness={0.2} clearcoat={1} clearcoatRoughness={0.12}/>
+      </mesh>
+      <mesh position={[0, 0.02, 0.28]} scale={[0.38, 0.33, 0.13]}>
+        <sphereGeometry args={[1, 32, 24]}/>
+        <meshStandardMaterial color="#102c54" metalness={0.9} roughness={0.19} emissive="#087dff" emissiveIntensity={0.22}/>
+      </mesh>
+      <mesh position={[0, -0.1, 0.39]} scale={[0.27, 0.12, 0.025]}>
+        <boxGeometry args={[1, 1, 1]}/>
+        <meshBasicMaterial color="#153d71"/>
+      </mesh>
+      <Badge texture={texture} position={[0, -0.02, 0.43]} scale={0.76}/>
+      {[-1, 1].map(s => <group key={s}>
+        <mesh position={[s * 0.37, 0.22, 0]} rotation={[0, 0, -s * 0.38]}>
+          <sphereGeometry args={[0.19, 24, 20]}/>
+          <meshStandardMaterial color="#152a4b" metalness={0.9} roughness={0.18} emissive={C.cyan} emissiveIntensity={0.22}/>
+        </mesh>
+        <mesh position={[s * 0.34, -0.75, 0.04]} scale={[0.18, 0.34, 0.19]}>
+          <capsuleGeometry args={[0.22, 0.55, 5, 12]}/>
+          <meshStandardMaterial color="#09162d" metalness={0.82} roughness={0.24}/>
+        </mesh>
+        <mesh position={[s * 0.34, -1.02, 0.16]} scale={[0.2, 0.12, 0.3]}>
+          <boxGeometry args={[1, 1, 1]}/>
+          <meshStandardMaterial color="#102c55" metalness={0.88} roughness={0.18}/>
+        </mesh>
+        <mesh position={[s * 0.34, -1.055, 0.3]} scale={[0.16, 0.018, 0.015]}>
+          <boxGeometry args={[1, 1, 1]}/>
+          <meshBasicMaterial color={C.cyan} toneMapped={false}/>
+        </mesh>
+      </group>)}
+      {/* head and fur */}
+      <group ref={refs.head} position={[0, 0.72, 0.06]}>
+        <mesh scale={[0.5, 0.46, 0.42]} castShadow>
+          <sphereGeometry args={[1, 48, 36]}/>
+          <meshPhysicalMaterial color="#ff8738" metalness={0.22} roughness={0.34} clearcoat={0.65}/>
+        </mesh>
+        {[-1, 1].map(s => <group key={s}>
+          <mesh position={[s * 0.31, 0.42, -0.01]} rotation={[0, 0, -s * 0.18]}>
+            <coneGeometry args={[0.19, 0.62, 6]}/>
+            <meshStandardMaterial color="#ff8b3c" roughness={0.42}/>
+          </mesh>
+          <mesh position={[s * 0.31, 0.42, 0.12]} rotation={[0, 0, -s * 0.18]} scale={[0.62, 0.78, 0.55]}>
+            <coneGeometry args={[0.13, 0.48, 6]}/>
+            <meshStandardMaterial color="#e8d9e8" roughness={0.48}/>
+          </mesh>
+          <mesh position={[s * 0.19, 0.015, 0.365]} scale={[0.18, 0.205, 0.09]}>
+            <sphereGeometry args={[1, 32, 24]}/>
+            <meshStandardMaterial color="#f8fbff" roughness={0.32}/>
+          </mesh>
+          <mesh position={[s * 0.18, 0.075, 0.43]} scale={[0.105, 0.12, 0.06]}>
+            <sphereGeometry args={[1, 32, 24]}/>
+            <meshStandardMaterial color="#f4fbff" roughness={0.16}/>
+          </mesh>
+          <mesh position={[s * 0.18, 0.075, 0.48]} scale={[0.067, 0.085, 0.035]}>
+            <sphereGeometry args={[1, 24, 20]}/>
+            <meshStandardMaterial color="#11aaff" emissive="#087aff" emissiveIntensity={0.34} roughness={0.12}/>
+          </mesh>
+          <mesh position={[s * 0.18, 0.075, 0.51]} scale={[0.032, 0.05, 0.02]}>
+            <sphereGeometry args={[1, 20, 16]}/>
+            <meshBasicMaterial color="#020b1d"/>
+          </mesh>
+          <Orb position={[s * 0.20 - 0.028, 0.112, 0.53]} scale={0.018} color="#ffffff" emissive="#ffffff" metalness={0.05}/>
+        </group>)}
+        {/* cheek tufts, muzzle and nose */}
+        {[-1, 1].map(s => <mesh key={s} position={[s * 0.32, -0.15, 0.30]} rotation={[0, 0, s * -0.18]} scale={[0.22, 0.15, 0.12]}>
+          <sphereGeometry args={[1, 24, 18]}/>
+          <meshStandardMaterial color="#fff0e5" roughness={0.52}/>
+        </mesh>)}
+        <mesh position={[0, -0.18, 0.42]} scale={[0.27, 0.16, 0.15]}>
+          <sphereGeometry args={[1, 32, 22]}/>
+          <meshStandardMaterial color="#fff5ed" roughness={0.45}/>
+        </mesh>
+        <mesh position={[0, -0.105, 0.55]} scale={[0.065, 0.045, 0.04]}>
+          <sphereGeometry args={[1, 20, 16]}/>
+          <meshStandardMaterial color="#111727" roughness={0.22}/>
+        </mesh>
+        {/* luminous visor */}
+        <mesh position={[0, 0.065, 0.415]} scale={[0.45, 0.19, 0.035]}>
+          <sphereGeometry args={[1, 40, 24]}/>
+          <meshPhysicalMaterial color="#1688ff" transparent opacity={0.26} metalness={0.6} roughness={0.08} transmission={0.28} clearcoat={1}/>
+        </mesh>
+        <mesh position={[0, 0.065, 0.43]} scale={[0.48, 0.205, 0.018]}>
+          <torusGeometry args={[0.78, 0.023, 10, 64]}/>
+          <meshStandardMaterial color="#47dfff" emissive="#17bcff" emissiveIntensity={1.6} metalness={0.8} roughness={0.17}/>
+        </mesh>
+      </group>
+      {/* articulated arms */}
+      <group ref={refs.leftArm} position={[-0.47, 0.25, 0]}>
+        <mesh position={[-0.13, -0.24, 0]} rotation={[0, 0, 0.22]}>
+          <capsuleGeometry args={[0.105, 0.36, 6, 16]}/>
+          <meshStandardMaterial color="#11274b" metalness={0.92} roughness={0.2}/>
+        </mesh>
+        <mesh position={[-0.17, -0.47, 0.08]} scale={[0.14, 0.14, 0.14]}>
+          <sphereGeometry args={[1, 24, 20]}/>
+          <meshStandardMaterial color="#a8dfff" metalness={0.86} roughness={0.19}/>
+        </mesh>
+        <mesh position={[-0.18, -0.61, 0.12]} scale={[0.12, 0.14, 0.14]}>
+          <sphereGeometry args={[1, 24, 20]}/>
+          <meshStandardMaterial color="#091b39" metalness={0.8} roughness={0.24}/>
+        </mesh>
+      </group>
+      <group ref={refs.rightArm} position={[0.47, 0.25, 0]}>
+        <mesh position={[0.13, -0.24, 0]} rotation={[0, 0, -0.22]}>
+          <capsuleGeometry args={[0.105, 0.36, 6, 16]}/>
+          <meshStandardMaterial color="#11274b" metalness={0.92} roughness={0.2}/>
+        </mesh>
+        <mesh position={[0.17, -0.47, 0.08]} scale={[0.14, 0.14, 0.14]}>
+          <sphereGeometry args={[1, 24, 20]}/>
+          <meshStandardMaterial color="#a8dfff" metalness={0.86} roughness={0.19}/>
+        </mesh>
+        <mesh position={[0.18, -0.61, 0.12]} scale={[0.12, 0.14, 0.14]}>
+          <sphereGeometry args={[1, 24, 20]}/>
+          <meshStandardMaterial color="#091b39" metalness={0.8} roughness={0.24}/>
+        </mesh>
+      </group>
+      {/* large orange tail with white tip */}
+      <group ref={refs.tail} position={[0.34, -0.34, -0.22]} rotation={[0.3, 0, -0.55]}>
+        <mesh scale={[0.22, 0.56, 0.2]} rotation={[0, 0, 0.26]}>
+          <capsuleGeometry args={[0.22, 0.8, 8, 18]}/>
+          <meshPhysicalMaterial color="#ff8437" roughness={0.42} clearcoat={0.55}/>
+        </mesh>
+        <mesh position={[0.10, -0.55, 0]} scale={[0.19, 0.25, 0.18]} rotation={[0, 0, 0.3]}>
+          <coneGeometry args={[0.28, 0.45, 9]}/>
+          <meshStandardMaterial color="#fff1e9" roughness={0.55}/>
+        </mesh>
+      </group>
+      {/* cyan armor seams */}
+      <mesh position={[0, -0.34, 0.35]} scale={[0.34, 0.012, 0.012]}>
+        <boxGeometry args={[1, 1, 1]}/>
+        <meshBasicMaterial color={C.cyan} toneMapped={false}/>
+      </mesh>
+    </group>
+  );
+}
+
+function Owl({ refs, texture }) {
+  return (
+    <group>
+      <mesh position={[0, -0.19, 0]} scale={[0.48, 0.61, 0.34]}>
+        <sphereGeometry args={[1, 40, 32]}/>
+        <meshPhysicalMaterial color="#183969" metalness={0.78} roughness={0.22} clearcoat={0.9}/>
+      </mesh>
+      <mesh position={[0, -0.17, 0.29]} scale={[0.39, 0.42, 0.13]}>
+        <sphereGeometry args={[1, 36, 28]}/>
+        <meshPhysicalMaterial color="#a6eaff" metalness={0.42} roughness={0.24} emissive="#168fff" emissiveIntensity={0.34}/>
+      </mesh>
+      <Badge texture={texture} position={[0, -0.16, 0.43]} scale={0.7}/>
+      <group ref={refs.head} position={[0, 0.68, 0.05]}>
+        <mesh scale={[0.53, 0.48, 0.41]}>
+          <sphereGeometry args={[1, 48, 36]}/>
+          <meshPhysicalMaterial color="#d9f4ff" metalness={0.3} roughness={0.27} clearcoat={0.9}/>
+        </mesh>
+        {[-1,1].map(s=><group key={s}>
+          <mesh position={[s*0.31,0.37,0]} rotation={[0,0,-s*0.4]}>
+            <coneGeometry args={[0.15,0.42,6]}/>
+            <meshStandardMaterial color="#8ac9ff" metalness={0.5} roughness={0.27}/>
+          </mesh>
+          <mesh position={[s*0.19,0.015,0.35]} scale={[0.205,0.225,0.10]}>
+            <sphereGeometry args={[1,32,24]}/>
+            <meshStandardMaterial color="#f7fdff" roughness={0.14}/>
+          </mesh>
+          <mesh position={[s*0.19,0.015,0.435]} scale={[0.14,0.15,0.065]}>
+            <sphereGeometry args={[1,28,22]}/>
+            <meshStandardMaterial color="#178cff" emissive="#056bff" emissiveIntensity={0.5} roughness={0.12}/>
+          </mesh>
+          <mesh position={[s*0.19,0.015,0.484]} scale={[0.068,0.09,0.03]}>
+            <sphereGeometry args={[1,24,18]}/>
+            <meshBasicMaterial color="#04142b"/>
+          </mesh>
+          <Orb position={[s*0.19-0.035,0.058,0.51]} scale={0.021} color="#ffffff" emissive="#ffffff" metalness={0.05}/>
+        </group>)}
+        <mesh position={[0,-0.16,0.39]} rotation={[0.08,0,0]}>
+          <coneGeometry args={[0.13,0.28,5]}/>
+          <meshStandardMaterial color="#f6bd48" metalness={0.75} roughness={0.2}/>
+        </mesh>
+        <mesh position={[0,0.05,0.415]} scale={[0.49,0.23,0.018]}>
+          <torusGeometry args={[0.78,0.018,10,64]}/>
+          <meshStandardMaterial color="#52eaff" emissive="#25baff" emissiveIntensity={1.4} metalness={0.7}/>
+        </mesh>
+      </group>
+      {/* layered wings */}
+      <group ref={refs.leftWing} position={[-0.43,0.15,0.02]}>
+        <mesh position={[-0.10,-0.22,0]} rotation={[0,0,0.28]} scale={[0.17,0.42,0.12]}>
+          <capsuleGeometry args={[0.15,0.7,6,16]}/>
+          <meshStandardMaterial color="#316fc1" metalness={0.65} roughness={0.22} emissive="#157eff" emissiveIntensity={0.28}/>
+        </mesh>
+        {Array.from({length:5},(_,i)=><Feather key={i} position={[-0.12-i*0.055,-0.16-i*0.13,0.06+i*0.006]} rotation={[0,0,0.28+i*0.12]} color={i%2?"#8e85ff":"#5bc9ff"} length={0.48-i*0.025} width={0.105}/>)}
+      </group>
+      <group ref={refs.rightWing} position={[0.43,0.15,0.02]}>
+        <mesh position={[0.10,-0.22,0]} rotation={[0,0,-0.28]} scale={[0.17,0.42,0.12]}>
+          <capsuleGeometry args={[0.15,0.7,6,16]}/>
+          <meshStandardMaterial color="#316fc1" metalness={0.65} roughness={0.22} emissive="#157eff" emissiveIntensity={0.28}/>
+        </mesh>
+        {Array.from({length:5},(_,i)=><Feather key={i} position={[0.12+i*0.055,-0.16-i*0.13,0.06+i*0.006]} rotation={[0,0,-0.28-i*0.12]} color={i%2?"#8e85ff":"#5bc9ff"} length={0.48-i*0.025} width={0.105}/>)}
+      </group>
+      {[-1,1].map(s=><group key={s} position={[s*0.19,-0.82,0.04]}>
+        <mesh scale={[0.07,0.19,0.07]}><cylinderGeometry args={[0.09,0.08,0.34,16]}/><meshStandardMaterial color="#e6bc64" metalness={0.75}/></mesh>
+        {[-1,0,1].map(k=><mesh key={k} position={[k*0.055,-0.12,0.05]} rotation={[0.25,0,k*0.3]}><coneGeometry args={[0.035,0.15,5]}/><meshStandardMaterial color="#f7cf78" metalness={0.72}/></mesh>)}
+      </group>)}
+      <pointLight position={[0,0.55,0.8]} color="#52dfff" intensity={1.25} distance={2.5}/>
+    </group>
+  );
+}
+
+function Core({ refs, texture }) {
+  return (
+    <group>
+      <mesh scale={[0.61,0.61,0.61]}>
+        <sphereGeometry args={[1,64,48]}/>
+        <meshPhysicalMaterial color="#8cecff" emissive="#148dff" emissiveIntensity={1.45} metalness={0.34} roughness={0.08} transmission={0.16} thickness={0.8} clearcoat={1}/>
+      </mesh>
+      <mesh scale={[0.42,0.42,0.42]}>
+        <sphereGeometry args={[1,48,36]}/>
+        <meshBasicMaterial color="#d9fbff" toneMapped={false}/>
+      </mesh>
+      {[0,1,2,3,4].map(i=><mesh key={i} ref={el=>refs.rings.current[i]=el} rotation={[i*0.58,i*0.44,i*0.73]}>
+        <torusGeometry args={[0.83+(i%2)*0.22, i===0?0.035:0.016, 14, 128]}/>
+        <meshStandardMaterial color={i%2?C.violet:C.cyan} emissive={i%2?C.violet:C.cyan} emissiveIntensity={2.1} metalness={0.84} roughness={0.15}/>
+      </mesh>)}
+      {[0,1,2,3,4,5,6,7,8,9].map(i=>{
+        const a=i*Math.PI/5;
+        return <group key={i} position={[Math.cos(a)*1.12,Math.sin(a)*0.78,Math.sin(a*1.7)*0.2]}>
+          <mesh><sphereGeometry args={[0.055,24,18]}/><meshStandardMaterial color={i%2?C.gold:C.cyan} emissive={i%2?C.gold:C.cyan} emissiveIntensity={1.4}/></mesh>
+          <mesh position={[0,0,-0.05]}><cylinderGeometry args={[0.014,0.014,0.17,10]}/><meshBasicMaterial color="#94eaff"/></mesh>
+        </group>;
+      })}
+      <mesh position={[0,0,0.64]} scale={[0.82,0.82,0.12]}>
+        <sphereGeometry args={[0.38,36,28]}/>
+        <meshStandardMaterial color="#08285e" metalness={0.92} roughness={0.15} emissive="#087dff" emissiveIntensity={0.62}/>
+      </mesh>
+      <mesh position={[0,0,0.72]}>
+        <planeGeometry args={[0.56,0.28]}/>
+        <meshBasicMaterial map={texture} transparent toneMapped={false}/>
+      </mesh>
+      <pointLight position={[0,0,0.8]} color="#31dcff" intensity={2.4} distance={3.4}/>
+      <pointLight position={[-0.5,0.3,-0.4]} color="#9463ff" intensity={1.5} distance={3}/>
+    </group>
+  );
+}
+
+function Robot({ refs, texture }) {
+  return (
+    <group>
+      {/* torso shell */}
+      <mesh position={[0,-0.16,0]} scale={[0.48,0.54,0.34]} castShadow>
+        <sphereGeometry args={[1,48,36]}/>
+        <meshPhysicalMaterial color="#eaf5ff" metalness={0.72} roughness={0.2} clearcoat={1}/>
+      </mesh>
+      <mesh position={[0,-0.22,0.30]} scale={[0.35,0.35,0.13]}>
+        <sphereGeometry args={[1,36,26]}/>
+        <meshStandardMaterial color="#b5d7ee" metalness={0.85} roughness={0.18}/>
+      </mesh>
+      <Badge texture={texture} position={[0,-0.18,0.43]} scale={0.85}/>
+      <mesh position={[0,-0.53,0.05]} scale={[0.27,0.09,0.22]}>
+        <sphereGeometry args={[1,28,20]}/>
+        <meshStandardMaterial color="#17345d" metalness={0.88} roughness={0.18}/>
+      </mesh>
+      <group ref={refs.head} position={[0,0.68,0.06]}>
+        <mesh scale={[0.54,0.43,0.38]} castShadow>
+          <boxGeometry args={[1,0.84,0.72,8,8,6]}/>
+          <meshPhysicalMaterial color="#edf8ff" metalness={0.82} roughness={0.17} clearcoat={1}/>
+        </mesh>
+        <mesh position={[0,0,0.32]} scale={[0.87,0.72,0.08]}>
+          <boxGeometry args={[0.95,0.68,0.14,8,8,4]}/>
+          <meshPhysicalMaterial color="#06182d" metalness={0.62} roughness={0.12} clearcoat={1}/>
+        </mesh>
+        {[-1,1].map(s=><group key={s}>
+          <mesh position={[s*0.19,0.055,0.405]} scale={[0.09,0.12,0.035]}>
+            <sphereGeometry args={[1,24,18]}/>
+            <meshBasicMaterial color="#19e5ff" toneMapped={false}/>
+          </mesh>
+          <mesh position={[s*0.19,0.078,0.44]} scale={[0.025,0.035,0.012]}>
+            <sphereGeometry args={[1,16,12]}/>
+            <meshBasicMaterial color="#ffffff" toneMapped={false}/>
+          </mesh>
+        </group>)}
+        <mesh position={[0,-0.14,0.415]} rotation={[Math.PI,0,0]}>
+          <torusGeometry args={[0.10,0.018,8,32,Math.PI]}/>
+          <meshBasicMaterial color="#32e6ff" toneMapped={false}/>
+        </mesh>
+        <mesh position={[-0.65,-0.02,0]} scale={[0.23,0.26,0.24]}>
+          <sphereGeometry args={[1,32,24]}/>
+          <meshStandardMaterial color="#1d8cff" metalness={0.78} roughness={0.16} emissive="#178cff" emissiveIntensity={0.4}/>
+        </mesh>
+        <mesh position={[0.65,-0.02,0]} scale={[0.23,0.26,0.24]}>
+          <sphereGeometry args={[1,32,24]}/>
+          <meshStandardMaterial color="#1d8cff" metalness={0.78} roughness={0.16} emissive="#178cff" emissiveIntensity={0.4}/>
+        </mesh>
+        {[-1,1].map(s=><group key={s} position={[s*0.28,0.5,0]}>
+          <mesh><cylinderGeometry args={[0.025,0.04,0.22,16]}/><meshStandardMaterial color="#b5d9ee" metalness={0.85}/></mesh>
+          <Orb position={[0,0.13,0]} scale={0.055} color={C.cyan} emissive={C.cyan}/>
+        </group>)}
+      </group>
+      {/* shoulder pivots and articulated arms */}
+      <group ref={refs.leftArm} position={[-0.48,0.24,0]}>
+        <Orb position={[-0.08,-0.02,0]} scale={0.18} color="#dff5ff"/>
+        <mesh position={[-0.12,-0.28,0]} rotation={[0,0,0.2]}><capsuleGeometry args={[0.11,0.34,6,16]}/><meshStandardMaterial color="#c3e3f5" metalness={0.82} roughness={0.18}/></mesh>
+        <Orb position={[-0.16,-0.49,0.04]} scale={0.13} color="#eef8ff"/>
+        <mesh position={[-0.18,-0.62,0.09]} scale={[0.13,0.14,0.13]}><sphereGeometry args={[1,24,18]}/><meshStandardMaterial color="#9dd7f5" metalness={0.78}/></mesh>
+        {[-1,0,1].map(k=><mesh key={k} position={[-0.18+k*0.055,-0.74,0.12]}><capsuleGeometry args={[0.025,0.12,4,10]}/><meshStandardMaterial color="#eaf7ff" metalness={0.6}/></mesh>)}
+      </group>
+      <group ref={refs.rightArm} position={[0.48,0.24,0]}>
+        <Orb position={[0.08,-0.02,0]} scale={0.18} color="#dff5ff"/>
+        <mesh position={[0.12,-0.28,0]} rotation={[0,0,-0.2]}><capsuleGeometry args={[0.11,0.34,6,16]}/><meshStandardMaterial color="#c3e3f5" metalness={0.82} roughness={0.18}/></mesh>
+        <Orb position={[0.16,-0.49,0.04]} scale={0.13} color="#eef8ff"/>
+        <mesh position={[0.18,-0.62,0.09]} scale={[0.13,0.14,0.13]}><sphereGeometry args={[1,24,18]}/><meshStandardMaterial color="#9dd7f5" metalness={0.78}/></mesh>
+        {[-1,0,1].map(k=><mesh key={k} position={[0.18+k*0.055,-0.74,0.12]}><capsuleGeometry args={[0.025,0.12,4,10]}/><meshStandardMaterial color="#eaf7ff" metalness={0.6}/></mesh>)}
+      </group>
+      {[-1,1].map(s=><group key={s}>
+        <mesh position={[s*0.22,-0.75,0.02]} scale={[0.16,0.31,0.17]}>
+          <capsuleGeometry args={[0.13,0.35,6,16]}/>
+          <meshStandardMaterial color="#d8edf8" metalness={0.86} roughness={0.18}/>
+        </mesh>
+        <mesh position={[s*0.22,-1.02,0.14]} scale={[0.2,0.13,0.27]}>
+          <boxGeometry args={[1,1,1]}/>
+          <meshStandardMaterial color="#f1f9ff" metalness={0.78} roughness={0.17}/>
+        </mesh>
+        <mesh position={[s*0.22,-1.055,0.29]} scale={[0.15,0.018,0.014]}>
+          <boxGeometry args={[1,1,1]}/>
+          <meshBasicMaterial color={C.cyan} toneMapped={false}/>
+        </mesh>
+      </group>)}
+      <pointLight position={[0,0.6,0.8]} color={C.cyan} intensity={1.4} distance={3}/>
+    </group>
+  );
+}
+
+function AvatarModel({ avatar, state, texture }) {
+  const root = useRef(), head = useRef(), leftArm = useRef(), rightArm = useRef();
+  const leftWing = useRef(), rightWing = useRef(), tail = useRef(), rings = useRef([]);
+  const refs = { head, leftArm, rightArm, leftWing, rightWing, tail, rings };
+  useFrame(({ clock }, dt) => {
     const t = clock.getElapsedTime();
-    const smooth = Math.min(delta * 3.2, 1);
     if (root.current) {
-      const targetY = state === "greeting" ? 0.12 : state === "talking" || state === "expressive_cue" ? 0.045 : state === "roaming" ? 0.08 : 0;
-      root.current.position.y = THREE.MathUtils.damp(root.current.position.y, targetY + Math.sin(t * 1.6) * 0.045, 5, delta);
-      root.current.rotation.z = THREE.MathUtils.damp(root.current.rotation.z, state === "greeting" ? -0.07 : state === "roaming" ? Math.sin(t * 0.8) * 0.09 : Math.sin(t * 0.7) * 0.025, 4, delta);
-      root.current.position.x = THREE.MathUtils.damp(root.current.position.x, state === "roaming" ? Math.sin(t * 0.55) * 0.12 : 0, 2.5, delta);
-      const targetScale = state === "minimize" ? 0.05 : 1;
-      root.current.scale.setScalar(THREE.MathUtils.damp(root.current.scale.x, targetScale, state === "minimize" ? 5 : 4, delta));
-      if (state === "minimize") root.current.rotation.y += delta * 3.5;
+      const bounce = state === "greeting" ? 0.12 : state === "talking" ? 0.055 : 0.025;
+      root.current.position.y = THREE.MathUtils.damp(root.current.position.y, Math.sin(t*1.7)*bounce, 5, dt);
+      root.current.rotation.z = THREE.MathUtils.damp(root.current.rotation.z, state === "greeting" ? -0.045 : Math.sin(t*0.65)*0.018, 4, dt);
+      root.current.position.x = THREE.MathUtils.damp(root.current.position.x, state === "roaming" ? Math.sin(t*.55)*.12 : 0, 3, dt);
+      const scale = state === "minimize" ? .06 : 1;
+      root.current.scale.setScalar(THREE.MathUtils.damp(root.current.scale.x, scale, 4.5, dt));
     }
     if (head.current) {
-      const tilt = state === "greeting" ? -0.13 : state === "expressive_cue" ? 0.16 : Math.sin(t * 0.9) * 0.035;
-      head.current.rotation.z = THREE.MathUtils.damp(head.current.rotation.z, tilt, 4, delta);
-      head.current.rotation.y = THREE.MathUtils.damp(head.current.rotation.y, Math.sin(t * 0.55) * 0.08, 3, delta);
+      const tilt = state === "greeting" ? -.15 : state === "expressive_cue" ? .16 : Math.sin(t*.82)*.035;
+      head.current.rotation.z = THREE.MathUtils.damp(head.current.rotation.z, tilt, 4, dt);
+      head.current.rotation.y = THREE.MathUtils.damp(head.current.rotation.y, Math.sin(t*.58)*.07, 3, dt);
     }
-    const gesture = state === "greeting" ? 1 : state === "talking" || state === "expressive_cue" ? 0.65 : state === "roaming" ? 0.28 : 0.08;
-    if (leftArm.current) leftArm.current.rotation.z = THREE.MathUtils.damp(leftArm.current.rotation.z, avatar === "owl" ? gesture * 0.45 : -gesture * 0.72, 5, delta);
-    if (rightArm.current) rightArm.current.rotation.z = THREE.MathUtils.damp(rightArm.current.rotation.z, gesture * (state === "greeting" ? -1.05 : -0.5) + Math.sin(t * 2.1) * 0.05, 5, delta);
-    if (wingL.current) wingL.current.rotation.z = THREE.MathUtils.damp(wingL.current.rotation.z, state === "greeting" || state === "talking" ? 0.35 : Math.sin(t * 1.3) * 0.06, 4, delta);
-    if (wingR.current) wingR.current.rotation.z = THREE.MathUtils.damp(wingR.current.rotation.z, state === "greeting" || state === "talking" ? -0.35 : -Math.sin(t * 1.3) * 0.06, 4, delta);
-    if (tail.current) tail.current.rotation.x = Math.sin(t * 1.5) * 0.22;
-    rings.current.forEach((ring, i) => { if (ring) { ring.rotation.x += delta * (0.25 + i * 0.08); ring.rotation.y += delta * (i % 2 ? -0.42 : 0.34); } });
+    const gesture = state === "greeting" ? 1 : state === "talking" || state === "expressive_cue" ? .72 : state === "roaming" ? .35 : .08;
+    if (leftArm.current) leftArm.current.rotation.z = THREE.MathUtils.damp(leftArm.current.rotation.z, avatar === "fox" ? gesture*.7 : gesture*.35, 5, dt);
+    if (rightArm.current) rightArm.current.rotation.z = THREE.MathUtils.damp(rightArm.current.rotation.z, state === "greeting" ? -1.08 : -gesture*.48 + Math.sin(t*2.1)*.04, 5, dt);
+    if (leftWing.current) leftWing.current.rotation.z = THREE.MathUtils.damp(leftWing.current.rotation.z, state === "greeting" || state === "talking" ? .32 : Math.sin(t*1.2)*.035, 4, dt);
+    if (rightWing.current) rightWing.current.rotation.z = THREE.MathUtils.damp(rightWing.current.rotation.z, state === "greeting" || state === "talking" ? -.32 : -Math.sin(t*1.2)*.035, 4, dt);
+    if (tail.current) tail.current.rotation.x = Math.sin(t*1.5)*.18;
+    rings.current.forEach((ring,i)=>{ if(ring){ring.rotation.x += dt*(.24+i*.07);ring.rotation.y += dt*(i%2?-.38:.3);} });
   });
-
-  const metal = (color, emissive) => <Material color={color} emissive={emissive} />;
-  const limb = (color, emissive) => <meshStandardMaterial color={color} metalness={0.72} roughness={0.22} emissive={emissive || color} emissiveIntensity={0.18} />;
-
   return (
     <group ref={root}>
-      {avatar === "core" ? (
-        <group>
-          <mesh><sphereGeometry args={[0.62, 48, 48]} /><meshPhysicalMaterial color="#7ceaff" emissive="#298bff" emissiveIntensity={1.5} metalness={0.28} roughness={0.12} transmission={0.18} thickness={0.7} /></mesh>
-          {[0,1,2,3].map(i => <mesh key={i} ref={el => rings.current[i] = el} rotation={[i * 0.7, i * 0.55, i * 0.8]}><torusGeometry args={[0.92 + (i%2)*0.18, 0.018, 12, 120]} /><meshStandardMaterial color={i%2 ? c.accent : c.light} emissive={i%2 ? c.accent : c.light} emissiveIntensity={2.1} metalness={0.65} roughness={0.18} /></mesh>)}
-          {[0,1,2,3,4,5,6,7].map(i => <mesh key={i} position={[Math.cos(i*Math.PI/4)*1.25, Math.sin(i*Math.PI/4)*0.7, Math.sin(i*1.8)*0.28]}><sphereGeometry args={[0.035, 12, 12]} /><meshBasicMaterial color={i%2 ? "#d9baff" : "#baffff"} /></mesh>)}
-        </group>
-      ) : (
-        <group>
-          <mesh position={[0,-0.05,0]} castShadow><capsuleGeometry args={[avatar === "owl" ? 0.48 : 0.43, 0.8, 8, 20]} />{metal(c.base, c.light)}</mesh>
-          <group ref={head} position={[0,0.72,0.02]}>
-            <mesh castShadow><sphereGeometry args={avatar === "fox" ? [0.49,0.44,0.42] : avatar === "owl" ? [0.52,0.48,0.42] : [0.53,0.46,0.43]} />{metal(avatar === "robot" ? "#dff5f2" : c.base, c.light)}</mesh>
-            {avatar === "fox" && <>
-              {[-1,1].map(side => <mesh key={side} position={[side*0.3,0.47,0]} rotation={[0,0,side*-0.18]} castShadow><coneGeometry args={[0.18,0.58,5]} /><meshStandardMaterial color={c.base} metalness={0.8} roughness={0.2} emissive={c.accent} emissiveIntensity={0.42} /></mesh>)}
-              <mesh position={[0,-0.15,0.36]} scale={[0.65,0.32,0.22]}><sphereGeometry args={[0.42,24,18]} /><meshStandardMaterial color="#e8edf5" roughness={0.65} /></mesh>
-            </>}
-            {avatar === "owl" && <>
-              {[-1,1].map(side => <mesh key={side} position={[side*0.32,0.39,0]} rotation={[0,0,side*-0.45]}><coneGeometry args={[0.19,0.52,5]} />{metal(c.base,c.accent)}</mesh>)}
-              <mesh position={[0,-0.18,0.4]} rotation={[Math.PI,0,0]}><coneGeometry args={[0.12,0.28,5]} />{metal(c.accent,c.accent)}</mesh>
-            </>}
-            {avatar === "robot" && <mesh position={[0,0.02,0.38]}><boxGeometry args={[0.76,0.42,0.09]} /><meshStandardMaterial color="#071a2a" metalness={0.6} roughness={0.15} /></mesh>}
-            {[-1,1].map(side => <group key={side} position={[side*0.19,-0.02,0.39]}>
-              <mesh><sphereGeometry args={[0.095,20,20]} /><meshBasicMaterial color={avatar === "owl" ? "#f1c66b" : c.light} /></mesh>
-              <mesh position={[0,0,0.075]}><sphereGeometry args={[0.04,16,16]} /><meshBasicMaterial color="#ffffff" /></mesh>
-            </group>)}
-            <mesh position={[0,-0.25,0.38]} scale={[0.16,0.045,0.025]}><sphereGeometry args={[1,20,12]} /><meshBasicMaterial color={avatar === "robot" ? "#83f5d9" : "#1a0d24"} /></mesh>
-          </group>
-          {avatar === "owl" ? <>
-            <group ref={wingL} position={[-0.42,0.18,0]}><mesh rotation={[0,0,0.3]}><capsuleGeometry args={[0.16,0.72,6,12]} />{metal(c.base,c.light)}</mesh>{[0,1,2].map(i=><mesh key={i} position={[-0.08,-0.12-i*0.13,0.05]} rotation={[0,0,0.42]}><capsuleGeometry args={[0.07,0.48,4,8]} />{metal("#759eaa",c.light)}</mesh>)}</group>
-            <group ref={wingR} position={[0.42,0.18,0]}><mesh rotation={[0,0,-0.3]}><capsuleGeometry args={[0.16,0.72,6,12]} />{metal(c.base,c.light)}</mesh>{[0,1,2].map(i=><mesh key={i} position={[0.08,-0.12-i*0.13,0.05]} rotation={[0,0,-0.42]}><capsuleGeometry args={[0.07,0.48,4,8]} />{metal("#759eaa",c.light)}</mesh>)}</group>
-          </> : <>
-            <group ref={leftArm} position={[-0.48,0.22,0]}><mesh position={[-0.13,-0.3,0]} rotation={[0,0,0.3]}><capsuleGeometry args={[0.13,0.52,6,12]} />{metal(c.base,c.light)}</mesh><mesh position={[-0.2,-0.62,0.04]}><sphereGeometry args={[0.16,18,18]} />{metal(c.base,c.accent)}</mesh></group>
-            <group ref={rightArm} position={[0.48,0.22,0]}><mesh position={[0.13,-0.3,0]} rotation={[0,0,-0.3]}><capsuleGeometry args={[0.13,0.52,6,12]} />{metal(c.base,c.light)}</mesh><mesh position={[0.2,-0.62,0.04]}><sphereGeometry args={[0.16,18,18]} />{metal(c.base,c.accent)}</mesh></group>
-          </>}
-          {avatar === "fox" && <group ref={tail} position={[0.25,-0.28,-0.24]}><mesh rotation={[0.4,0,0.7]}><capsuleGeometry args={[0.14,0.8,6,12]} />{metal(c.base,c.accent)}</mesh><mesh position={[0.22,-0.35,0]}><coneGeometry args={[0.2,0.34,7]} />{metal("#a9c4dc",c.light)}</mesh></group>}
-          {avatar === "robot" && <mesh position={[0,1.25,0]}><cylinderGeometry args={[0.025,0.025,0.22,12]} /><meshBasicMaterial color={c.light} /></mesh>}
-        </group>
-      )}
-      <pointLight position={[1.4,1.6,2]} color={c.light} intensity={1.8} distance={4} />
-      <pointLight position={[-1.4,0.1,-1]} color={c.accent} intensity={1.2} distance={3.5} />
+      {avatar === "fox" && <Fox refs={refs} texture={texture}/>}
+      {avatar === "owl" && <Owl refs={refs} texture={texture}/>}
+      {avatar === "core" && <Core refs={refs} texture={texture}/>}
+      {avatar === "robot" && <Robot refs={refs} texture={texture}/>}
+      <pointLight position={[1.4,1.5,2]} color={avatar==="owl"?C.violet:C.cyan} intensity={1.25} distance={4}/>
+      <pointLight position={[-1.2,.2,-1]} color={C.violet} intensity={.9} distance={3.5}/>
     </group>
   );
 }
 
-function AnimatedGLB({ url, state }) {
-  const gltf = useGLTF(url);
-  const animatedRoot = useRef();
-  const { actions } = useAnimations(gltf.animations, gltf.scene);
-  const fitScale = useRef(1);
-  const rigBones = useRef([]);
-  const eyeNodes = useRef([]);
-  const lidNodes = useRef([]);
-  useEffect(() => {
-    const bounds = new THREE.Box3().setFromObject(gltf.scene);
-    const size = bounds.getSize(new THREE.Vector3());
-    const center = bounds.getCenter(new THREE.Vector3());
-    fitScale.current = size.y > 0 ? 2.15 / size.y : 1;
-    gltf.scene.position.sub(center);
-    rigBones.current = [];
-    eyeNodes.current = [];
-    lidNodes.current = [];
-    gltf.scene.traverse(object => {
-      const lowerName = (object.name || "").toLowerCase();
-      if (object.isBone) {
-        const role = /head|neck|cran|cabeca|pesco|arm|braco|hand|mao|wing|asa|tail|cauda|spine|coluna/.test(lowerName);
-        if (role) {
-          object.userData.jpBaseRotation = object.rotation.clone();
-          object.userData.jpRole = /head|neck|cran|cabeca|pesco/.test(lowerName) ? "head" : /wing|asa/.test(lowerName) ? "wing" : /tail|cauda/.test(lowerName) ? "tail" : "limb";
-          rigBones.current.push(object);
-        }
-      }
-      if (/eye|olho|pupil|iris/.test(lowerName) && !/eyelid|lid|palpebra/.test(lowerName)) eyeNodes.current.push(object);
-      if (/eyelid|lid|palpebra/.test(lowerName)) {
-        object.userData.jpBaseScale = object.scale.clone();
-        lidNodes.current.push(object);
-      }
-      if (!object.isMesh) return;
-      object.castShadow = true;
-      object.receiveShadow = true;
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
-      materials.forEach(material => {
-        if (!material) return;
-        if ("envMapIntensity" in material) material.envMapIntensity = 1.35;
-        if (material.emissive && material.emissive.getHex() !== 0) material.emissiveIntensity = Math.max(material.emissiveIntensity || 1, 1.22);
-        if ("roughness" in material) material.roughness = Math.min(material.roughness ?? 0.3, 0.24);
-        if ("metalness" in material) material.metalness = Math.max(material.metalness ?? 0, 0.62);
-        material.needsUpdate = true;
-      });
-    });
-    if (animatedRoot.current) animatedRoot.current.scale.setScalar(fitScale.current);
-  }, [gltf]);
-  useEffect(() => {
-    const clipByState = { idle: "idle", greeting: "greeting", talking: "talking", expressive_cue: "talking", roaming: "roaming", minimize: "minimize" };
-    const chosen = clipByState[state] || "idle";
-    Object.entries(actions).forEach(([name, action]) => {
-      if (!action) return;
-      if (name === chosen) {
-        action.reset();
-        action.timeScale = chosen === "talking" ? 1.08 : chosen === "greeting" ? 0.92 : chosen === "roaming" ? 0.82 : 1;
-        action.setLoop(chosen === "greeting" || chosen === "minimize" ? THREE.LoopOnce : THREE.LoopRepeat, chosen === "greeting" || chosen === "minimize" ? 1 : Infinity);
-        action.clampWhenFinished = chosen === "greeting" || chosen === "minimize";
-        action.fadeIn(0.32).play();
-      } else action.fadeOut(0.18);
-    });
-    return () => Object.values(actions).forEach(action => action?.fadeOut(0.12));
-  }, [actions, state]);
-  useFrame(({ clock }, delta) => {
-    const t = clock.getElapsedTime();
-    if (animatedRoot.current) {
-      const target = fitScale.current * (state === "minimize" ? 0.045 : 1);
-      const next = THREE.MathUtils.damp(animatedRoot.current.scale.x, target, state === "minimize" ? 5 : 4, delta);
-      animatedRoot.current.scale.setScalar(next);
-      const roam = state === "roaming" ? Math.sin(t * 0.72) * 0.11 : 0;
-      animatedRoot.current.position.x = THREE.MathUtils.damp(animatedRoot.current.position.x, roam, 2.8, delta);
-      animatedRoot.current.position.y = THREE.MathUtils.damp(animatedRoot.current.position.y, state === "greeting" ? 0.035 : state === "talking" ? Math.sin(t * 4.2) * 0.018 : Math.sin(t * 1.8) * 0.012, 3.2, delta);
-      animatedRoot.current.rotation.y = THREE.MathUtils.damp(animatedRoot.current.rotation.y, state === "roaming" ? Math.sin(t * 0.48) * 0.14 : Math.sin(t * 0.32) * 0.025, 2.4, delta);
-      if (state === "minimize") animatedRoot.current.rotation.y += delta * 3.2;
-    }
-    rigBones.current.forEach(bone => {
-      const base = bone.userData.jpBaseRotation;
-      if (!base) return;
-      const role = bone.userData.jpRole;
-      const amount = state === "greeting" ? 1 : state === "talking" || state === "expressive_cue" ? 0.72 : state === "roaming" ? 0.42 : 0.16;
-      const wave = Math.sin(t * (role === "head" ? 1.05 : 2.15) + bone.id) * amount;
-      if (role === "head") {
-        bone.rotation.x = THREE.MathUtils.damp(bone.rotation.x, base.x + Math.sin(t * 0.8) * 0.045 + (state === "greeting" ? -0.10 : 0), 4, delta);
-        bone.rotation.y = THREE.MathUtils.damp(bone.rotation.y, base.y + Math.sin(t * 0.55) * 0.075, 4, delta);
-        bone.rotation.z = THREE.MathUtils.damp(bone.rotation.z, base.z + (state === "expressive_cue" ? 0.13 : state === "greeting" ? -0.08 : Math.sin(t * 0.7) * 0.025), 4, delta);
-      } else {
-        const gesture = state === "greeting" ? -0.48 : state === "talking" || state === "expressive_cue" ? 0.22 : state === "roaming" ? wave * 0.16 : wave * 0.035;
-        bone.rotation.z = THREE.MathUtils.damp(bone.rotation.z, base.z + gesture, 4.5, delta);
-        if (role === "wing") bone.rotation.x = THREE.MathUtils.damp(bone.rotation.x, base.x + Math.sin(t * 1.6) * (state === "talking" ? 0.14 : 0.045), 3.5, delta);
-        if (role === "tail") bone.rotation.x = base.x + Math.sin(t * 1.65) * 0.22;
-      }
-    });
-    eyeNodes.current.forEach((eye, i) => {
-      const parent = eye.parent;
-      if (parent) {
-        parent.rotation.y = THREE.MathUtils.damp(parent.rotation.y, Math.sin(t * 0.7 + i) * 0.045, 3, delta);
-        parent.rotation.x = THREE.MathUtils.damp(parent.rotation.x, Math.sin(t * 1.1 + i) * 0.018, 3, delta);
-      }
-    });
-    const blinkCycle = t % 4.8;
-    const blink = blinkCycle > 0.12 && blinkCycle < 0.23 ? 0.12 : 1;
-    lidNodes.current.forEach(lid => {
-      const base = lid.userData.jpBaseScale;
-      if (base) lid.scale.y = THREE.MathUtils.damp(lid.scale.y, base.y * (blinkCycle > 0.12 && blinkCycle < 0.23 ? 1 : 0.04), 28, delta);
-    });
-  });
-  return <group ref={animatedRoot}><primitive object={gltf.scene} /></group>;
-}
-
-class ModelErrorBoundary extends React.Component {
-  constructor(props) { super(props); this.state = { failed: false }; }
-  static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch() { this.props.onError?.(); }
-  render() { return this.state.failed ? null : this.props.children; }
-}
-
-function FuturisticStage({ avatar }) {
-  const ringA = useRef();
-  const ringB = useRef();
-  const glow = avatar === "fox" ? "#13dfff" : avatar === "owl" ? "#45dfff" : avatar === "robot" ? "#52eaff" : "#45f5ff";
-  const accent = avatar === "owl" ? "#ffd36b" : "#9468ff";
-  useFrame((_, delta) => {
-    if (ringA.current) ringA.current.rotation.y += delta * 0.22;
-    if (ringB.current) ringB.current.rotation.y -= delta * 0.16;
-  });
-  return (
-    <group position={[0,-1.18,0]}>
-      <mesh rotation={[-Math.PI/2,0,0]} position={[0,-0.08,0]} receiveShadow>
-        <circleGeometry args={[2.25,96]} />
-        <meshPhysicalMaterial color="#071a3a" metalness={0.82} roughness={0.2} clearcoat={1} clearcoatRoughness={0.12} />
-      </mesh>
-      <mesh position={[0,-0.015,0]}>
-        <cylinderGeometry args={[0.92,1.02,0.12,96]} />
-        <meshStandardMaterial color="#14294d" metalness={0.9} roughness={0.2} />
-      </mesh>
-      <mesh position={[0,0.052,0]}>
-        <cylinderGeometry args={[0.84,0.84,0.012,96]} />
-        <meshBasicMaterial color={glow} />
-      </mesh>
-      <mesh ref={ringA} rotation={[Math.PI/2,0,0]} position={[0,0.09,0]}>
-        <torusGeometry args={[1.08,0.014,12,128]} />
-        <meshStandardMaterial color={glow} emissive={glow} emissiveIntensity={2.1} metalness={0.55} roughness={0.18} />
-      </mesh>
-      <mesh ref={ringB} rotation={[Math.PI/2,0.4,0]} position={[0,0.1,0]}>
-        <torusGeometry args={[1.19,0.009,10,128]} />
-        <meshStandardMaterial color={accent} emissive={accent} emissiveIntensity={1.65} metalness={0.62} roughness={0.2} />
-      </mesh>
-      <pointLight position={[0,0.32,0.1]} color={glow} intensity={1.1} distance={2.6} />
-    </group>
-  );
-}
-
-function Scene({ avatar, state, modelUrl, onModelError }) {
+function Scene({ avatar, state, texture }) {
   return (
     <>
-      <color attach="background" args={["#030a1b"]} />
-      <fog attach="fog" args={["#061638", 5.5, 12]} />
-      <ambientLight intensity={0.58} />
-      <hemisphereLight args={["#e8fbff", "#11102e", 1.55]} />
-      <directionalLight position={[2.8,4.5,4.5]} intensity={3.1} color="#f4fcff" castShadow shadow-mapSize-width={1024} shadow-mapSize-height={1024} />
-      <directionalLight position={[-3.5,2.2,-2.5]} intensity={2.35} color="#286dff" />
-      <pointLight position={[0,1.8,2.4]} intensity={1.75} distance={5.5} color="#20eaff" />
-      <pointLight position={[2.2,-0.4,-1.8]} intensity={1.55} distance={4.5} color="#9b55ff" />
-      <pointLight position={[-2,0.2,1.5]} intensity={0.95} distance={3.8} color="#ffb84d" />
-      <FuturisticStage avatar={avatar} />
-      <Suspense fallback={<ProceduralAvatar avatar={avatar} state={state} />}>
-        {modelUrl ? <ModelErrorBoundary onError={onModelError}><AnimatedGLB url={modelUrl} state={state} /></ModelErrorBoundary> : <ProceduralAvatar avatar={avatar} state={state} />}
-      </Suspense>
-      <ContactShadows position={[0,-1.2,0]} opacity={0.32} scale={3.6} blur={2.5} far={2.5} />
+      <color attach="background" args={["#041638"]}/>
+      <fog attach="fog" args={["#061a43",5.8,13]}/>
+      <ambientLight intensity={0.72}/>
+      <hemisphereLight args={["#d9faff","#111943",1.45]}/>
+      <directionalLight position={[2.8,4.5,4.5]} intensity={3.4} color="#f4fcff" castShadow shadow-mapSize-width={1024} shadow-mapSize-height={1024}/>
+      <directionalLight position={[-3.5,2.5,-2.5]} intensity={2.6} color="#286dff"/>
+      <pointLight position={[0,1.8,2.6]} intensity={2.2} distance={6} color="#20eaff"/>
+      <pointLight position={[2.2,-.3,-1.8]} intensity={1.7} distance={5} color="#9357ff"/>
+      <pointLight position={[-2,.3,1.5]} intensity={1.05} distance={4} color="#ffb84d"/>
+      <Stage avatar={avatar}/>
+      <AvatarModel avatar={avatar} state={state} texture={texture}/>
+      <ContactShadows position={[0,-1.22,0]} opacity={.42} scale={3.8} blur={2.4} far={2.8}/>
     </>
   );
 }
 
 export default function Avatar3DViewer({ avatar = "core", state = "idle", className = "", style = {} }) {
-  const [modelUrl, setModelUrl] = useState(null);
-  const [modelFailed, setModelFailed] = useState(false);
-  const [checked, setChecked] = useState(false);
-  const file = MODEL_FILES[avatar];
-  const url = `${import.meta.env.BASE_URL}models/${file}`;
-
-  useEffect(() => {
-    let alive = true;
-    setChecked(false);
-    setModelFailed(false);
-    setModelUrl(null);
-    fetch(url, { method: "HEAD" }).then(response => {
-      if (!response.ok) throw new Error("Modelo GLB ainda não disponível");
-      return response.arrayBuffer();
-    }).then(buffer => {
-      if (alive) { setModelUrl(url); setChecked(true); }
-    }).catch(() => { if (alive) { setModelUrl(null); setModelFailed(true); setChecked(true); } });
-    return () => { alive = false; };
-  }, [url]);
-
-  const onModelError = () => { setModelFailed(true); setModelUrl(null); };
-
+  const texture = LogoTexture();
   return (
-    <div className={`jp-avatar jp-avatar-3d jp-avatar-${avatar} jp-avatar-${state} ${className}`} style={{ width: "100%", height: "100%", minWidth: 1, minHeight: 1, ...style }}>
-      <span className="jp-avatar-aura" />
-      <Canvas dpr={[1,1.5]} gl={{ antialias: true, alpha: true, powerPreference: "high-performance", preserveDrawingBuffer: false }} camera={{ position: [0,0.1,4.05], fov: 33 }} onCreated={({ gl }) => { gl.setClearColor("#071321", 0); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.outputColorSpace = THREE.SRGBColorSpace; }}>
-        <Scene avatar={avatar} state={state} modelUrl={checked && !modelFailed ? modelUrl : null} onModelError={onModelError} />
+    <div className={`jp-avatar jp-avatar-3d jp-avatar-${avatar} jp-avatar-${state} ${className}`} style={{ width:"100%",height:"100%",minWidth:1,minHeight:1,...style }}>
+      <span className="jp-avatar-aura"/>
+      <Canvas dpr={[1,1.65]} shadows gl={{antialias:true,alpha:true,powerPreference:"high-performance",preserveDrawingBuffer:false}} camera={{position:[0,.12,3.65],fov:30}} onCreated={({gl})=>{gl.setClearColor("#041638",0);gl.toneMapping=THREE.ACESFilmicToneMapping;gl.outputColorSpace=THREE.SRGBColorSpace;}}>
+        <Scene avatar={avatar} state={state} texture={texture}/>
       </Canvas>
-      {modelFailed && <span className="jp-3d-fallback-label" aria-hidden="true">3D procedural</span>}
     </div>
   );
 }

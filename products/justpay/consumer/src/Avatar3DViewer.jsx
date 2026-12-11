@@ -1,6 +1,6 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { ContactShadows, Environment, useAnimations, useGLTF } from "@react-three/drei";
+import { ContactShadows, useAnimations, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 
 const MODEL_FILES = {
@@ -119,7 +119,7 @@ function AnimatedGLB({ url, state }) {
     });
     return () => Object.values(actions).forEach(action => action?.fadeOut(0.18));
   }, [actions, names, state]);
-  return <primitive object={gltf.scene} scale={state === "minimize" ? 0.05 : 1} />;
+  useFrame((_, delta) => { if (animatedRoot.current) { const target = state === "minimize" ? 0.05 : 1; const next = THREE.MathUtils.damp(animatedRoot.current.scale.x, target, state === "minimize" ? 5 : 4, delta); animatedRoot.current.scale.setScalar(next); if (state === "minimize") animatedRoot.current.rotation.y += delta * 3.2; } });\n  return <group ref={animatedRoot}><primitive object={gltf.scene} /></group>;
 }
 
 class ModelErrorBoundary extends React.Component {
@@ -158,7 +158,7 @@ export default function Avatar3DViewer({ avatar = "core", state = "idle", classN
     setChecked(false);
     setModelFailed(false);
     setModelUrl(null);
-    fetch(url, { method: "GET" }).then(response => {
+    fetch(url, { method: "HEAD" }).then(response => {
       if (!response.ok) throw new Error("Modelo GLB ainda não disponível");
       return response.arrayBuffer();
     }).then(buffer => {

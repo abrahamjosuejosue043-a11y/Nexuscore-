@@ -32,7 +32,7 @@ export default function AvatarOnboarding({ initialAvatar = "core", onComplete })
 
   useEffect(() => {
     if (phase !== "tour" || finishedRef.current) return;
-    setAvatarState(step === 0 ? "greeting" : step === 3 ? "minimize" : "talking");
+    setAvatarState(step === 0 ? "greeting" : "talking");
 
     if (!("speechSynthesis" in window) || !window.SpeechSynthesisUtterance) {
       const timer = window.setTimeout(() => step < JUSTCHAT_TOUR.length - 1 ? setStep(step + 1) : minimizeAndFinish(), Math.max(4200, JUSTCHAT_TOUR[step].length * 48));

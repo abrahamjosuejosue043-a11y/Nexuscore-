@@ -111,16 +111,19 @@ function AnimatedGLB({ url, state }) {
   const animatedRoot = useRef();
   const { actions, names } = useAnimations(gltf.animations, gltf.scene);
   useEffect(() => {
-    const normalized = state.toLowerCase();
-    const patterns = normalized === "greeting" ? /greet|wave|hello|salut/i : normalized === "talking" || normalized === "expressive_cue" ? /talk|speak|gesture|explain|idle/i : normalized === "roaming" ? /walk|roam|patrol|move|idle/i : normalized === "minimize" ? /bye|wave|idle/i : /idle|stand|breath/i;
-    const chosen = names.find(name => patterns.test(name)) || names[0];
+    const clipByState = { idle: "idle", greeting: "greeting", talking: "talking", expressive_cue: "talking", roaming: "roaming", minimize: "minimize" };
+    const chosen = clipByState[state] || "idle";
     Object.entries(actions).forEach(([name, action]) => {
       if (!action) return;
-      if (name === chosen) action.reset().fadeIn(0.35).play();
-      else action.fadeOut(0.25);
+      if (name === chosen) {
+        action.reset();
+        action.setLoop(chosen === "greeting" || chosen === "minimize" ? THREE.LoopOnce : THREE.LoopRepeat, chosen === "greeting" || chosen === "minimize" ? 1 : Infinity);
+        action.clampWhenFinished = chosen === "greeting" || chosen === "minimize";
+        action.fadeIn(0.25).play();
+      } else action.fadeOut(0.18);
     });
-    return () => Object.values(actions).forEach(action => action?.fadeOut(0.18));
-  }, [actions, names, state]);
+    return () => Object.values(actions).forEach(action => action?.fadeOut(0.12));
+  }, [actions, state]);
   useFrame((_, delta) => { if (animatedRoot.current) { const target = state === "minimize" ? 0.05 : 1; const next = THREE.MathUtils.damp(animatedRoot.current.scale.x, target, state === "minimize" ? 5 : 4, delta); animatedRoot.current.scale.setScalar(next); if (state === "minimize") animatedRoot.current.rotation.y += delta * 3.2; } });
   return <group ref={animatedRoot}><primitive object={gltf.scene} /></group>;
 }

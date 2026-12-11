@@ -1,7 +1,8 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { ContactShadows, useAnimations, useGLTF } from "@react-three/drei";
-import * as THREE from "three";\nimport { AVATAR_MODEL_CONFIG } from "./justchat.config.js";
+import * as THREE from "three";
+import { AVATAR_MODEL_CONFIG } from "./justchat.config.js";
 
 const MODEL_FILES = {
   fox: "raposa_cibernetica.glb",
@@ -119,7 +120,8 @@ function AnimatedGLB({ url, state }) {
     });
     return () => Object.values(actions).forEach(action => action?.fadeOut(0.18));
   }, [actions, names, state]);
-  useFrame((_, delta) => { if (animatedRoot.current) { const target = state === "minimize" ? 0.05 : 1; const next = THREE.MathUtils.damp(animatedRoot.current.scale.x, target, state === "minimize" ? 5 : 4, delta); animatedRoot.current.scale.setScalar(next); if (state === "minimize") animatedRoot.current.rotation.y += delta * 3.2; } });\n  return <group ref={animatedRoot}><primitive object={gltf.scene} /></group>;
+  useFrame((_, delta) => { if (animatedRoot.current) { const target = state === "minimize" ? 0.05 : 1; const next = THREE.MathUtils.damp(animatedRoot.current.scale.x, target, state === "minimize" ? 5 : 4, delta); animatedRoot.current.scale.setScalar(next); if (state === "minimize") animatedRoot.current.rotation.y += delta * 3.2; } });
+  return <group ref={animatedRoot}><primitive object={gltf.scene} /></group>;
 }
 
 class ModelErrorBoundary extends React.Component {

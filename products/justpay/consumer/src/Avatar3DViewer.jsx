@@ -110,7 +110,10 @@ function AnimatedGLB({ url, state }) {
   const gltf = useGLTF(url);
   const animatedRoot = useRef();
   const { actions } = useAnimations(gltf.animations, gltf.scene);
-  const fitScale = useRef(1);\n  const rigBones = useRef([]);\n  const eyeNodes = useRef([]);\n  const lidNodes = useRef([]);
+  const fitScale = useRef(1);
+  const rigBones = useRef([]);
+  const eyeNodes = useRef([]);
+  const lidNodes = useRef([]);
   useEffect(() => {
     const bounds = new THREE.Box3().setFromObject(gltf.scene);
     const size = bounds.getSize(new THREE.Vector3());

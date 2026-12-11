@@ -20,6 +20,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build-apk:
@@ -73,6 +74,43 @@ jobs:
               print(name, "OK", len(gltf["materials"]), "materials", len(clips), "clips")
           PY
 
+      - name: Download AFK.ai rigged avatars from the verified free-quota run
+        uses: actions/download-artifact@v4
+        with:
+          name: justpay-afk-rigged-avatars
+          path: /tmp/justpay-afk
+          run-id: 48790279998
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Promote AFK.ai GLBs and validate mapped animation clips
+        run: |
+          set -euo pipefail
+          MODELS="products/justpay/consumer/public/models"
+          cp /tmp/justpay-afk/products/justpay/consumer/public/models/raposa_cibernetica.afk.glb "$MODELS/raposa_cibernetica.glb"
+          cp /tmp/justpay-afk/products/justpay/consumer/public/models/coruja_holografica.afk.glb "$MODELS/coruja_holografica.glb"
+          cp /tmp/justpay-afk/products/justpay/consumer/public/models/robo_assistente.afk.glb "$MODELS/robo_assistente.glb"
+          python3 - <<'PY'
+          import json, struct
+          from pathlib import Path
+          root = Path("products/justpay/consumer/public/models")
+          expected = {
+              "raposa_cibernetica.glb": {"Idle", "Play_Bow", "Bark", "Walk", "Lie_Down"},
+              "coruja_holografica.glb": {"Idle", "Flap", "Sing", "Glide", "Sleep"},
+              "robo_assistente.glb": {"Idle_Subtle", "Greeting", "Idle_Talking", "Walk", "Sleeping"},
+              "nucleo_energia_ai.glb": {"idle", "greeting", "talking", "roaming", "minimize"},
+          }
+          for name, required in expected.items():
+              data = (root / name).read_bytes()
+              assert data[:4] == b"glTF" and struct.unpack_from("<I", data, 4)[0] == 2, name
+              length, kind = struct.unpack_from("<I4s", data, 12)
+              assert kind == b"JSON", name
+              gltf = json.loads(data[20:20+length].decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+              assert len(gltf.get("skins", [])) == 1, (name, "skin")
+              clips = {a.get("name") for a in gltf.get("animations", [])}
+              assert required <= clips, (name, sorted(required - clips))
+              assert gltf.get("meshes") and gltf.get("materials"), name
+              print(f"{name}: {len(data)} bytes; {len(clips)} clips; skin OK; mapped states OK")
+          PY
       - name: Build consumer interface for offline app shell
         working-directory: products/justpay/consumer
         env:

@@ -9,7 +9,7 @@ const C = {
   navy: "#07162f", black: "#020919", orange: "#ff792e"
 };
 
-function LogoTexture() {
+function useLogoTexture() {
   return useMemo(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 512; canvas.height = 256;
@@ -494,11 +494,11 @@ function Scene({ avatar, state, texture }) {
 }
 
 export default function Avatar3DViewer({ avatar = "core", state = "idle", className = "", style = {} }) {
-  const texture = LogoTexture();
+  const texture = useLogoTexture();
   return (
     <div className={`jp-avatar jp-avatar-3d jp-avatar-${avatar} jp-avatar-${state} ${className}`} style={{ width:"100%",height:"100%",minWidth:1,minHeight:1,...style }}>
       <span className="jp-avatar-aura"/>
-      <Canvas dpr={[1,1.65]} shadows gl={{antialias:true,alpha:true,powerPreference:"high-performance",preserveDrawingBuffer:false}} camera={{position:[0,.12,3.65],fov:30}} onCreated={({gl})=>{gl.setClearColor("#041638",0);gl.toneMapping=THREE.ACESFilmicToneMapping;gl.outputColorSpace=THREE.SRGBColorSpace;}}>
+      <Canvas dpr={[1,1.65]} shadows gl={{antialias:true,alpha:true,powerPreference:"high-performance",preserveDrawingBuffer:false}} camera={{position:[0,.14,4.65],fov:35}} onCreated={({gl})=>{gl.setClearColor("#041638",0);gl.toneMapping=THREE.ACESFilmicToneMapping;gl.outputColorSpace=THREE.SRGBColorSpace;}}>
         <Scene avatar={avatar} state={state} texture={texture}/>
       </Canvas>
     </div>

@@ -17,7 +17,7 @@ on:
         description: "Authorize AFK.ai processing that may consume paid credits if free quota is insufficient"
         required: true
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read

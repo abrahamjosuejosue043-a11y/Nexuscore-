@@ -2,7 +2,6 @@ import React, { useMemo, useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { ContactShadows, Clone, useAnimations, useGLTF } from "@react-three/drei";
 import { useEffect } from "react";
-import { AVATAR_MODEL_CONFIG } from "./justchat.config.js";
 import * as THREE from "three";
 
 const C = {

@@ -56,6 +56,22 @@ jobs:
           for file in raposa_cibernetica.glb coruja_holografica.glb nucleo_energia_ai.glb robo_assistente.glb; do
             test -s "public/models/$file"
           done
+          python3 scripts/enhance_avatar_glb.py
+          python3 - <<'PY'
+          import json, struct
+          from pathlib import Path
+          root = Path("public/models")
+          for name in ("raposa_cibernetica.glb", "coruja_holografica.glb", "nucleo_energia_ai.glb", "robo_assistente.glb"):
+              data = (root / name).read_bytes()
+              length, kind = struct.unpack_from("<I4s", data, 12)
+              assert kind == b"JSON"
+              gltf = json.loads(data[20:20 + length].decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+              clips = {item.get("name") for item in gltf.get("animations", [])}
+              assert len(gltf.get("skins", [])) == 1, name
+              assert {"idle", "greeting", "talking", "roaming", "minimize"} <= clips, (name, clips)
+              assert gltf.get("materials"), name
+              print(name, "OK", len(gltf["materials"]), "materials", len(clips), "clips")
+          PY
 
       - name: Build consumer interface for offline app shell
         working-directory: products/justpay/consumer
@@ -161,7 +177,7 @@ jobs:
           echo "- Launcher: temporary existing launcher; official OS-ICON-JUSTPAY-03 package still pending" >> "$GITHUB_STEP_SUMMARY"
           echo "- Offline consumer bundle: included" >> "$GITHUB_STEP_SUMMARY"
           echo "- Four rigged 3D avatars: bundled locally and verified" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Visual profile: high-quality blue/cyan/violet stage lighting and procedural rig micro-expressions" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Visual profile: locally loaded GLB rigs, enhanced PBR clearcoat/emissive materials, blue/cyan/violet stage lighting" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

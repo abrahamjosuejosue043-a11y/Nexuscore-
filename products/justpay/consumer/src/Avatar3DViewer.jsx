@@ -109,7 +109,30 @@ function ProceduralAvatar({ avatar, state }) {
 function AnimatedGLB({ url, state }) {
   const gltf = useGLTF(url);
   const animatedRoot = useRef();
-  const { actions, names } = useAnimations(gltf.animations, gltf.scene);
+  const { actions } = useAnimations(gltf.animations, gltf.scene);
+  const fitScale = useRef(1);
+  useEffect(() => {
+    const bounds = new THREE.Box3().setFromObject(gltf.scene);
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+    fitScale.current = size.y > 0 ? 2.15 / size.y : 1;
+    gltf.scene.position.sub(center);
+    gltf.scene.traverse(object => {
+      if (!object.isMesh) return;
+      object.castShadow = true;
+      object.receiveShadow = true;
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      materials.forEach(material => {
+        if (!material) return;
+        if ("envMapIntensity" in material) material.envMapIntensity = 1.35;
+        if (material.emissive && material.emissive.getHex() !== 0) material.emissiveIntensity = Math.max(material.emissiveIntensity || 1, 1.22);
+        if ("roughness" in material) material.roughness = Math.min(material.roughness ?? 0.3, 0.24);
+        if ("metalness" in material) material.metalness = Math.max(material.metalness ?? 0, 0.62);
+        material.needsUpdate = true;
+      });
+    });
+    if (animatedRoot.current) animatedRoot.current.scale.setScalar(fitScale.current);
+  }, [gltf]);
   useEffect(() => {
     const clipByState = { idle: "idle", greeting: "greeting", talking: "talking", expressive_cue: "talking", roaming: "roaming", minimize: "minimize" };
     const chosen = clipByState[state] || "idle";
@@ -124,7 +147,7 @@ function AnimatedGLB({ url, state }) {
     });
     return () => Object.values(actions).forEach(action => action?.fadeOut(0.12));
   }, [actions, state]);
-  useFrame((_, delta) => { if (animatedRoot.current) { const target = state === "minimize" ? 0.05 : 1; const next = THREE.MathUtils.damp(animatedRoot.current.scale.x, target, state === "minimize" ? 5 : 4, delta); animatedRoot.current.scale.setScalar(next); if (state === "minimize") animatedRoot.current.rotation.y += delta * 3.2; } });
+  useFrame((_, delta) => { if (animatedRoot.current) { const target = fitScale.current * (state === "minimize" ? 0.045 : 1); const next = THREE.MathUtils.damp(animatedRoot.current.scale.x, target, state === "minimize" ? 5 : 4, delta); animatedRoot.current.scale.setScalar(next); if (state === "roaming") animatedRoot.current.position.x = THREE.MathUtils.damp(animatedRoot.current.position.x, Math.sin(performance.now() * 0.00045) * 0.075, 2.4, delta); else animatedRoot.current.position.x = THREE.MathUtils.damp(animatedRoot.current.position.x, 0, 3.2, delta); if (state === "minimize") animatedRoot.current.rotation.y += delta * 3.2; } });
   return <group ref={animatedRoot}><primitive object={gltf.scene} /></group>;
 }
 
@@ -139,10 +162,13 @@ function Scene({ avatar, state, modelUrl, onModelError }) {
   return (
     <>
       <color attach="background" args={["#071321"]} />
-      <ambientLight intensity={1.15} />
-      <hemisphereLight args={["#d9f6ff", "#10152c", 1.15]} />
-      <directionalLight position={[3,5,4]} intensity={2.1} castShadow shadow-mapSize-width={512} shadow-mapSize-height={512} />
-      <directionalLight position={[-3,2,-2]} intensity={1.1} color="#6d8fff" />
+      <ambientLight intensity={0.72} />
+      <hemisphereLight args={["#dff8ff", "#10152c", 1.42]} />
+      <directionalLight position={[2.8,4.5,4.5]} intensity={2.65} color="#f3fbff" castShadow shadow-mapSize-width={768} shadow-mapSize-height={768} />
+      <directionalLight position={[-3.5,2.2,-2.5]} intensity={2.05} color="#527dff" />
+      <pointLight position={[0,1.8,2.4]} intensity={1.25} distance={5} color="#62eaff" />
+      <pointLight position={[2.2,-0.4,-1.8]} intensity={1.15} distance={4} color="#a77aff" />
+      <pointLight position={[-2,0.2,1.5]} intensity={0.7} distance={3.5} color="#ffca72" />
       <Suspense fallback={<ProceduralAvatar avatar={avatar} state={state} />}>
         {modelUrl ? <ModelErrorBoundary onError={onModelError}><AnimatedGLB url={modelUrl} state={state} /></ModelErrorBoundary> : <ProceduralAvatar avatar={avatar} state={state} />}
       </Suspense>
@@ -177,7 +203,7 @@ export default function Avatar3DViewer({ avatar = "core", state = "idle", classN
   return (
     <div className={`jp-avatar jp-avatar-3d jp-avatar-${avatar} jp-avatar-${state} ${className}`} style={{ width: "100%", height: "100%", minWidth: 1, minHeight: 1, ...style }}>
       <span className="jp-avatar-aura" />
-      <Canvas dpr={[1,1.35]} gl={{ antialias: true, alpha: true, powerPreference: "low-power", preserveDrawingBuffer: false }} camera={{ position: [0,0.15,3.5], fov: 36 }} onCreated={({ gl }) => { gl.setClearColor("#071321", 0); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.outputColorSpace = THREE.SRGBColorSpace; }}>
+      <Canvas dpr={[1,1.35]} gl={{ antialias: true, alpha: true, powerPreference: "low-power", preserveDrawingBuffer: false }} camera={{ position: [0,0.12,4.15], fov: 34 }} onCreated={({ gl }) => { gl.setClearColor("#071321", 0); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.outputColorSpace = THREE.SRGBColorSpace; }}>
         <Scene avatar={avatar} state={state} modelUrl={checked && !modelFailed ? modelUrl : null} onModelError={onModelError} />
       </Canvas>
       {modelFailed && <span className="jp-3d-fallback-label" aria-hidden="true">3D procedural</span>}

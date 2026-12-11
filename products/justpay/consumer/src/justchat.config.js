@@ -7,7 +7,7 @@ export const AVATAR_CONFIG = {
   robot: { id: "robot", name: "Assistente", title: "Robô Assistente Compacto", accent: "#83f0c3" }
 };
 
-export const JUSTCHAT_VOICE_CONFIG = {
+export const AVATAR_MODEL_CONFIG = {\n  fox: "raposa_cibernetica.glb",\n  owl: "coruja_holografica.glb",\n  core: "nucleo_energia_ai.glb",\n  robot: "robo_assistente.glb"\n};\n\nexport const JUSTCHAT_VOICE_CONFIG = {
   provider: import.meta.env.VITE_JUSTCHAT_TTS_PROVIDER || "",
   voiceId: import.meta.env.VITE_JUSTCHAT_TTS_VOICE_ID || "",
   // Configure this only as a server-side secret in Render, never in VITE_* variables.

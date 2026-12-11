@@ -46,6 +46,10 @@ jobs:
       - name: List supported rig body types
         run: |
           npx --yes afk-rig types | tee afk-body-types.txt
+          npx --yes afk-rig types fox | tee afk-fox-animations.txt
+          npx --yes afk-rig types bird | tee afk-bird-animations.txt
+          npx --yes afk-rig types human | tee afk-human-animations.txt
+          npx --yes afk-rig types object | tee afk-object-animations.txt
 
       - name: Upload connection report
         uses: actions/upload-artifact@v4

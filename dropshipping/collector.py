@@ -76,13 +76,16 @@ def collect_product(reference: str) -> dict:
     else:
         url = ref
     parsed = urlparse(url)
-    if parsed.scheme != "https" or not (parsed.hostname or "").endswith("aliexpress.com"):
+    if parsed.scheme != "https" or not ((parsed.hostname or "") == "aliexpress.com" or (parsed.hostname or "").endswith(".aliexpress.com")):
         raise ValueError("Informe um ID ou URL HTTPS de produto do domínio aliexpress.com")
     headers = {"User-Agent": "Mozilla/5.0 (compatible; ProductCatalogCollector/1.0)", "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8"}
     with httpx.Client(timeout=25, follow_redirects=True, headers=headers) as client:
         response = client.get(url)
         if response.status_code in (401,403,429): raise RuntimeError(f"AliExpress bloqueou/limitou a consulta (HTTP {response.status_code}); usar API autorizada ou revisar manualmente")
         response.raise_for_status()
+    final_host = (urlparse(str(response.url)).hostname or "").lower()
+    if not (final_host == "aliexpress.com" or final_host.endswith(".aliexpress.com")):
+        raise ValueError("O link curto redirecionou para um domínio externo não autorizado")
     parser = ProductParser(); parser.feed(response.text)
     result = normalize_product(str(response.url), parser)
     if not result["title"]:

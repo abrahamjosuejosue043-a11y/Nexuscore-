@@ -36,6 +36,9 @@ def get_store(slug: str) -> dict[str, Any]:
     eur_brl = os.getenv(f"ALIEXPRESS_{slug.upper().replace('-', '_')}_EUR_BRL_RATE") or os.getenv("ALIEXPRESS_EUR_BRL_RATE")
     if eur_brl:
         result["exchange_rates"]["EUR"] = float(eur_brl)
+    shipping = os.getenv(f"ALIEXPRESS_{slug.upper().replace('-', '_')}_SHIPPING_BRL") or os.getenv("ALIEXPRESS_SHIPPING_BRL")
+    if shipping not in (None, ""):
+        result["supplier_shipping_brl"] = float(shipping)
     result["nuvemshop_store_id"] = os.getenv(cfg.get("nuvemshop_store_id_env", "")) or None
     result["nuvemshop_token"] = os.getenv(cfg.get("nuvemshop_token_env", "")) or None
     return result

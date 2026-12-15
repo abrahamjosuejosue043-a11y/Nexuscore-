@@ -78,7 +78,7 @@ def normalize_product(url: str, parser: ProductParser) -> dict:
       "source": "aliexpress", "source_url": url,
       "source_product_id": (re.search(r"/item/(\d+)", url) or re.search(r"/(\d+)\.html", url)).group(1) if (re.search(r"/item/(\d+)", url) or re.search(r"/(\d+)\.html", url)) else None,
       "title": title, "cost_price": cost, "shipping_cost": shipping_cost, "shipping_currency": shipping_currency,
-      "currency": (offers.get("priceCurrency") if isinstance(offers, dict) else None) or parser.meta.get("product:price:currency") or "USD",
+      "currency": (offers.get("priceCurrency") if isinstance(offers, dict) else None) or parser.meta.get("product:price:currency"),
       "images": list(dict.fromkeys([x for x in images if isinstance(x, str)])),
       "variants": variants, "availability": availability, "in_stock": in_stock, "stock_quantity": stock_quantity,
       "description": product.get("description") or parser.meta.get("og:description"),

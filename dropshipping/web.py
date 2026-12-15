@@ -182,7 +182,7 @@ def import_product(body: ImportRequest, x_admin_token: str | None = Header(defau
                 product["cost_brl"] = float(landed)
                 pricing = {"cost_brl": float(landed), **calculate_prices(landed, store)}
                 if body.manual_retail_price is not None:
-                    pricing = _price_from_manual(store, None, body.manual_retail_price)
+                    pricing = _price_from_manual(store, float(landed), body.manual_retail_price)
             except ValueError:
                 if body.manual_retail_price is None:
                     raise ValueError("Custo não extraído. Informe o custo em BRL ou o preço de venda manualmente.")

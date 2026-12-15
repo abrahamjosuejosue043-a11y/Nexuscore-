@@ -1,0 +1,17 @@
+{
+  "stores": {
+    "amara-lar": {
+      "enabled": true,
+      "display_name": "Amara Lar",
+      "currency": "BRL",
+      "supplier": "aliexpress",
+      "source_store": "aliexpress",
+      "margin_rate": 0.45,
+      "pix_discount_rate": 0.05,
+      "rounding": { "mode": "ending_90", "enabled": true },
+      "minimum_price": 19.90,
+      "nuvemshop_store_id_env": "NUVEMSHOP_AMARA_LAR_STORE_ID",
+      "nuvemshop_token_env": "NUVEMSHOP_AMARA_LAR_TOKEN"
+    }
+  }
+}

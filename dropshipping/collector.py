@@ -55,16 +55,35 @@ def normalize_product(url: str, parser: ProductParser) -> dict:
     if not title: raise ValueError("Título do produto não encontrado na página")
     cost = _price(offers.get("price")) if isinstance(offers, dict) else None
     if cost is None: cost = _price(parser.meta.get("product:price:amount") or parser.meta.get("og:price:amount"))
+    shipping_cost = None
+    shipping_currency = None
+    shipping = offers.get("shippingDetails") if isinstance(offers, dict) else None
+    if isinstance(shipping, list): shipping = shipping[0] if shipping else None
+    if isinstance(shipping, dict):
+        rate = shipping.get("shippingRate") or {}
+        if isinstance(rate, dict):
+            shipping_cost = _price(rate.get("value"))
+            shipping_currency = rate.get("currency") or offers.get("priceCurrency")
+    inventory = (offers.get("inventoryLevel") if isinstance(offers, dict) else None) or product.get("inventoryLevel")
+    stock_quantity = None
+    if isinstance(inventory, dict):
+        stock_quantity = _price(inventory.get("value"))
+        stock_quantity = int(stock_quantity) if stock_quantity is not None and stock_quantity >= 0 else None
+    availability = offers.get("availability") if isinstance(offers, dict) else None
+    in_stock = None
+    if isinstance(availability, str):
+        if "InStock" in availability or "LimitedAvailability" in availability: in_stock = True
+        elif "OutOfStock" in availability or "SoldOut" in availability: in_stock = False
     return {
       "source": "aliexpress", "source_url": url,
       "source_product_id": (re.search(r"/item/(\d+)", url) or re.search(r"/(\d+)\.html", url)).group(1) if (re.search(r"/item/(\d+)", url) or re.search(r"/(\d+)\.html", url)) else None,
-      "title": title, "cost_price": cost,
+      "title": title, "cost_price": cost, "shipping_cost": shipping_cost, "shipping_currency": shipping_currency,
       "currency": (offers.get("priceCurrency") if isinstance(offers, dict) else None) or parser.meta.get("product:price:currency") or "USD",
       "images": list(dict.fromkeys([x for x in images if isinstance(x, str)])),
-      "variants": variants, "availability": offers.get("availability") if isinstance(offers, dict) else None,
+      "variants": variants, "availability": availability, "in_stock": in_stock, "stock_quantity": stock_quantity,
       "description": product.get("description") or parser.meta.get("og:description"),
       "collected_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
-      "completeness": {"has_price": cost is not None, "has_images": bool(images), "has_variants": bool(variants), "has_availability": bool(offers.get("availability")) if isinstance(offers, dict) else False}
+      "completeness": {"has_price": cost is not None, "has_images": bool(images), "has_variants": bool(variants), "has_availability": bool(availability), "has_shipping": shipping_cost is not None, "has_stock_quantity": stock_quantity is not None}
     }
 
 def collect_product(reference: str) -> dict:

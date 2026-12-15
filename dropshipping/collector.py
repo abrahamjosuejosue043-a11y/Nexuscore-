@@ -159,7 +159,7 @@ def normalize_product(url: str, parser: ProductParser, fallback_title: str | Non
         or " ".join(parser.h1_parts) or " ".join(parser.title_parts) or fallback_title
     )
     if not title:
-        raise ValueError("Título não identificado. Cole o texto completo de Compartilhar ou informe o título manualmente na revisão.")
+        raise ValueError("Título não identificado. Cole o texto completo copiado em Compartilhar no aplicativo AliExpress.")
     raw_offers = product.get("offers") if isinstance(product.get("offers"), list) else [offers]
     variants = []
     for offer in raw_offers:

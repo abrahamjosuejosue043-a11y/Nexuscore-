@@ -8,7 +8,8 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 def _connect():
     if DATABASE_URL:
         import psycopg
-        return psycopg.connect(DATABASE_URL)
+        from psycopg.rows import dict_row
+        return psycopg.connect(DATABASE_URL, row_factory=dict_row)
     path = os.getenv("DROPSHIPPING_SQLITE_PATH", "data/dropshipping.db")
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     conn = sqlite3.connect(path, timeout=30)

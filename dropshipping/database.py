@@ -42,6 +42,16 @@ def init_db():
     with connection() as conn:
         conn.execute(ddl)
 
+
+def recover_stale_processing(max_age_minutes: int = 30) -> int:
+    """Return abandoned jobs to pending after a worker crash/restart."""
+    from datetime import timedelta
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=max(1, max_age_minutes))).isoformat()
+    with connection() as conn:
+        cur = conn.execute(_sql("UPDATE product_queue SET status='pending', error='Reenfileirado após interrupção do worker', updated_at=? WHERE status='processing' AND updated_at < ?"), (datetime.now(timezone.utc).isoformat(), cutoff))
+        return cur.rowcount
+
+
 def enqueue(store_slug: str, source_ref: str, source: str = "aliexpress") -> bool:
     now = datetime.now(timezone.utc).isoformat()
     item_id = str(uuid.uuid4())

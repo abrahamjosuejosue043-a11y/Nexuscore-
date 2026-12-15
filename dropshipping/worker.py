@@ -89,7 +89,7 @@ def audit_linked_products(limit: int = 100):
             old_cost = Decimal(str(item["last_cost_brl"])) if item.get("last_cost_brl") else None
             old_price = float(item["last_retail_price"]) if item.get("last_retail_price") else None
             old_stock = item.get("last_supplier_stock")
-            price_changed = old_cost is None or abs(landed - old_cost) / old_cost > tolerance
+            price_changed = old_cost is None or old_price is None or abs(landed - old_cost) / old_cost > tolerance
             stock_changed = new_stock is not None and (old_stock is None or int(new_stock) != int(old_stock))
             # Out-of-stock is an immediate safety action, regardless of price tolerance.
             if price_changed or stock_changed:

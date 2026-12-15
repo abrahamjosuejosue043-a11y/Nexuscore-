@@ -17,6 +17,9 @@ def convert_cost_to_brl(cost, currency: str, store: dict, shipping_cost=None, sh
     if currency not in rates:
         raise PricingError(f"Sem taxa de câmbio configurada para {currency}; preço bloqueado")
     total = Decimal(str(cost)) * rates[currency]
+    if shipping_cost is None and store.get("supplier_shipping_brl") is not None:
+        shipping_cost = store.get("supplier_shipping_brl")
+        shipping_currency = "BRL"
     if shipping_cost is not None:
         if Decimal(str(shipping_cost)) < 0:
             raise PricingError("Frete do fornecedor inválido")

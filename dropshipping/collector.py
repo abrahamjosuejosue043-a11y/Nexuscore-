@@ -285,8 +285,6 @@ def normalize_product(url: str, parser: ProductParser, fallback_title: str | Non
     for value in _first_value(product_nodes, ["imagePathList"]):
         if isinstance(value, list):
             image_values.extend(value)
-    images = list(dict.fromkeys(x for x in (_clean_image(v) for v in image_values) if x))
-
     description = (
         description_module.get("description") or description_module.get("detail") or
         product_jsonld.get("description") or parser.meta.get("og:description") or
@@ -296,7 +294,7 @@ def normalize_product(url: str, parser: ProductParser, fallback_title: str | Non
         description = description.get("content") or description.get("description") or json.dumps(description, ensure_ascii=False)
     if isinstance(description, list):
         description = "\\n".join(str(x) for x in description)
-    for match in re.findall(r"https?://[^\\s\\\"'<>]+\\.(?:jpg|jpeg|png|webp)(?:\\?[^\\s\\\"'<>]*)?", str(description), flags=re.I):
+    for match in re.findall(r"""https?://[^\s"'<>]+\.(?:jpg|jpeg|png|webp)(?:\?[^\s"'<>]*)?""", str(description), flags=re.I):
         image_values.append(match)
     if not description:
         for value in _first_value(product_nodes, ["description", "detail"]):
@@ -304,6 +302,7 @@ def normalize_product(url: str, parser: ProductParser, fallback_title: str | Non
                 description = value
                 break
 
+    images = list(dict.fromkeys(x for x in (_clean_image(v) for v in image_values) if x))
     stock_values = list(_first_value(product_nodes, ["totalAvailQuantity", "availQuantity", "quantity", "stock"]))
     stock = next((_money(v) for v in stock_values if _money(v) is not None), None)
     availability = offers.get("availability") if isinstance(offers, dict) else None
@@ -332,7 +331,7 @@ def normalize_product(url: str, parser: ProductParser, fallback_title: str | Non
         "shipping_cost": None, "shipping_currency": currency,
         "images": images, "variants": [], "availability": availability,
         "in_stock": in_stock, "stock_quantity": stock_quantity,
-        "description": _description_html(description or (title + "\\nProduto selecionado para o catálogo da Amara Lar. Confira as imagens e as informações do anúncio antes de publicar.")),
+        "description": _description_html(description or (title + "\nProduto selecionado para o catálogo da Amara Lar. Confira as imagens e as informações do anúncio antes de publicar.")),
         "collected_at": datetime.now(timezone.utc).isoformat(),
         "completeness": {"has_price": cost is not None, "has_images": bool(images),
                          "has_description": bool(description), "has_stock_quantity": stock_quantity is not None,

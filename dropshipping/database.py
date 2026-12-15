@@ -3,13 +3,23 @@ import os, sqlite3, uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone, timedelta
 
-DATABASE_URL = os.getenv("DROPSHIPPING_DATABASE_URL")
+def _database_url() -> str | None:
+    value = (os.getenv("DROPSHIPPING_DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
+    if not value:
+        return None
+    if value.startswith("postgres://"):
+        value = "postgresql://" + value[len("postgres://"):]
+    if not value.startswith(("postgresql://", "postgresql+psycopg://")):
+        raise RuntimeError("A URL do banco deve usar PostgreSQL (postgresql://).")
+    return value
+
+DATABASE_URL = _database_url()
 
 def _connect():
-    if DATABASE_URL:
+    if _database_url():
         import psycopg
         from psycopg.rows import dict_row
-        return psycopg.connect(DATABASE_URL, row_factory=dict_row)
+        return psycopg.connect(_database_url(), row_factory=dict_row)
     path = os.getenv("DROPSHIPPING_SQLITE_PATH", "data/dropshipping.db")
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     conn = sqlite3.connect(path, timeout=30)
@@ -29,7 +39,7 @@ def connection():
         conn.close()
 
 def _sql(query: str) -> str:
-    return query.replace("?", "%s") if DATABASE_URL else query
+    return query.replace("?", "%s") if _database_url() else query
 
 def init_db():
     ddl = """CREATE TABLE IF NOT EXISTS product_queue (
@@ -51,7 +61,7 @@ def init_db():
             "last_supplier_stock": "INTEGER",
             "last_audit_at": "TEXT",
         }
-        if DATABASE_URL:
+        if _database_url():
             for name, sql_type in columns.items():
                 conn.execute(f"ALTER TABLE product_queue ADD COLUMN IF NOT EXISTS {name} {sql_type}")
         else:
@@ -92,7 +102,7 @@ def claim_next(store_slug: str | None = None):
             query += " AND store_slug=?"
             params = (store_slug,)
         query += " ORDER BY created_at LIMIT 1"
-        if DATABASE_URL:
+        if _database_url():
             query += " FOR UPDATE SKIP LOCKED"
         row = conn.execute(_sql(query), params).fetchone()
         if not row:

@@ -94,7 +94,7 @@ def audit_linked_products(limit: int = 100):
             # Out-of-stock is an immediate safety action, regardless of price tolerance.
             if price_changed or stock_changed:
                 update_product_prices_stock(store, str(item["nuvemshop_product_id"]),
-                                             pricing["retail_price"] if price_changed else float(old_price),
+                                             pricing["retail_price"] if price_changed else None,
                                              new_stock if stock_changed else None)
                 database.log_price_audit(
                     item["id"], item["store_slug"], item.get("store_id"),

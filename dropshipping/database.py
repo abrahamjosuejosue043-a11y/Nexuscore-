@@ -145,3 +145,28 @@ def queue_stats():
     with connection() as conn:
         rows = conn.execute("SELECT status, COUNT(*) AS total FROM product_queue GROUP BY status").fetchall()
         return {row["status"]: row["total"] for row in rows}
+
+def record_completed_import(store_slug: str, source_ref: str, store_id: str, product_id: str,
+                           product_json: str, cost_brl: str | None, retail_price: str,
+                           source_currency: str, stock: int):
+    """Persist a product created synchronously through the admin panel."""
+    now = datetime.now(timezone.utc).isoformat()
+    item_id = str(uuid.uuid4())
+    query = """INSERT INTO product_queue
+      (id,store_slug,source,source_ref,status,store_id,nuvemshop_product_id,
+       product_json,last_cost_brl,last_retail_price,last_source_currency,
+       last_supplier_stock,last_audit_at,created_at,updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(store_slug,source,source_ref) DO UPDATE SET
+       status='completed',store_id=excluded.store_id,
+       nuvemshop_product_id=excluded.nuvemshop_product_id,
+       product_json=excluded.product_json,last_cost_brl=excluded.last_cost_brl,
+       last_retail_price=excluded.last_retail_price,
+       last_source_currency=excluded.last_source_currency,
+       last_supplier_stock=excluded.last_supplier_stock,
+       last_audit_at=excluded.last_audit_at,updated_at=excluded.updated_at"""
+    with connection() as conn:
+        conn.execute(_sql(query), (item_id,store_slug,"aliexpress",source_ref,"completed",
+            store_id,product_id,product_json,cost_brl,retail_price,source_currency,
+            stock,now,now,now))
+

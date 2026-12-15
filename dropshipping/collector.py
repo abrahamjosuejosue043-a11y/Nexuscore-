@@ -202,8 +202,9 @@ def _clean_image(value):
         value = "https:" + value
     if not value.startswith("https://"):
         return None
-    value = re.sub(r"_\d+x\d+(?=\.(?:jpg|jpeg|png|webp)(?:_|$))", "", value, flags=re.I)
-    value = re.sub(r"\.(?:jpg|jpeg|png|webp)_\d+x\d+(?=$)", lambda m: m.group(0).split("_")[0], value, flags=re.I)
+    value = re.sub(r"_(\d+)x(\d+)(?:q\d+)?(?=\.(?:jpg|jpeg|png|webp)$)", "", value, flags=re.I)
+    value = re.sub(r"\.(jpg|jpeg|png|webp)_\d+x\d+(?:q\d+)?$", r".\1", value, flags=re.I)
+    value = re.sub(r"_(\d+)x(\d+)(?:q\d+)?(?=\.(?:jpg|jpeg|png|webp)_)", "", value, flags=re.I)
     return value
 
 
@@ -267,11 +268,18 @@ def normalize_product(url: str, parser: ProductParser, fallback_title: str | Non
     price_text = " ".join(str(v) for v in price_candidates if v is not None)
     currency = next((_currency(v, price_text) for v in currency_hints if _currency(v, price_text)), None)
     if currency is None and cost is not None:
-        currency = _currency(None, price_text)
+        currency = _currency(None, price_text) or "BRL"  # Request is pinned to BRL region/currency cookie.
 
     image_values = []
-    image_values.extend(image_module.get("imagePathList") or [])
-    image_values.extend(image_module.get("imagePath") or [])
+    gallery = image_module.get("imagePathList") or []
+    if isinstance(gallery, str):
+        gallery = re.split(r"[,;]", gallery)
+    image_values.extend(gallery if isinstance(gallery, list) else [])
+    single_image = image_module.get("imagePath")
+    if isinstance(single_image, list):
+        image_values.extend(single_image)
+    elif single_image:
+        image_values.append(single_image)
     image_values.extend(product_jsonld.get("image") if isinstance(product_jsonld.get("image"), list) else [product_jsonld.get("image")])
     image_values.extend([parser.meta.get("og:image"), parser.meta.get("twitter:image")])
     for value in _first_value(product_nodes, ["imagePathList"]):

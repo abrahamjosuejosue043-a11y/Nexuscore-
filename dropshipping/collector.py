@@ -77,7 +77,7 @@ class ProductParser(HTMLParser):
                     try:
                         self.json_ld.append(json.loads(raw))
                     except json.JSONDecodeError:
-                        log.debug("JSON-LD inválido ignorado")
+                        pass
             self._script_type, self._parts = "", []
         elif tag == "title":
             self._title = False
@@ -85,26 +85,105 @@ class ProductParser(HTMLParser):
             self._h1 = False
 
 
-def _walk_product(node):
-    if isinstance(node, list):
-        for child in node:
-            found = _walk_product(child)
-            if found:
-                return found
-    elif isinstance(node, dict):
-        typ = node.get("@type", [])
-        if typ == "Product" or (isinstance(typ, list) and "Product" in typ):
-            return node
-        if node.get("@graph"):
-            return _walk_product(node["@graph"])
-    return None
+def _walk(node):
+    if isinstance(node, dict):
+        yield node
+        for value in node.values():
+            yield from _walk(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _walk(value)
 
 
-def _price(value):
-    try:
-        return float(str(value).replace(",", "."))
-    except (ValueError, TypeError):
+def _parse_script_json(raw: str):
+    raw = raw.strip()
+    candidates = [raw]
+    for marker in ("window.runParams", "runParams", "data:"):
+        pos = raw.find(marker)
+        if pos >= 0:
+            start = raw.find("{", pos)
+            if start >= 0:
+                depth, quoted, escaped = 0, False, False
+                for i in range(start, len(raw)):
+                    ch = raw[i]
+                    if quoted:
+                        if escaped:
+                            escaped = False
+                        elif ch == "\\":
+                            escaped = True
+                        elif ch == '"':
+                            quoted = False
+                    else:
+                        if ch == '"':
+                            quoted = True
+                        elif ch == "{":
+                            depth += 1
+                        elif ch == "}":
+                            depth -= 1
+                            if depth == 0:
+                                candidates.append(raw[start:i + 1])
+                                break
+    for candidate in candidates:
+        try:
+            parsed = json.loads(candidate)
+            if isinstance(parsed, (dict, list)):
+                yield parsed
+        except (json.JSONDecodeError, TypeError):
+            continue
+
+
+def _all_json(parser: ProductParser):
+    for item in parser.json_ld:
+        yield item
+    for raw in parser.scripts:
+        yield from _parse_script_json(raw)
+
+
+def _first_value(nodes, keys):
+    wanted = {key.lower() for key in keys}
+    for node in nodes:
+        for key, value in node.items():
+            if key.lower() in wanted and value not in (None, "", [], {}):
+                yield value
+
+
+def _money(value):
+    if value is None:
         return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value).strip()
+    text = re.sub(r"(?i)^(R\$|US\$|USD|BRL|EUR|€|\$)\s*", "", text)
+    text = re.sub(r"\s*(BRL|USD|EUR)$", "", text, flags=re.I)
+    text = re.sub(r"[^\d,.\-]", "", text)
+    if not text:
+        return None
+    if "," in text and "." in text:
+        if text.rfind(",") > text.rfind("."):
+            text = text.replace(".", "").replace(",", ".")
+        else:
+            text = text.replace(",", "")
+    elif "," in text:
+        tail = text.rsplit(",", 1)[-1]
+        text = text.replace(",", ".") if len(tail) in (1, 2) else text.replace(",", "")
+    try:
+        number = float(text)
+        return number if number > 0 else None
+    except ValueError:
+        return None
+
+
+def _currency(value, text=""):
+    value = str(value or "").upper()
+    if "BRL" in value or "R$" in value or "BRL" in text.upper() or "R$" in text.upper():
+        return "BRL"
+    if "USD" in value or "US$" in value or "US$" in text.upper():
+        return "USD"
+    if "EUR" in value or "€" in value or "EUR" in text.upper():
+        return "EUR"
+    if value in ("BR", "BRA"):
+        return "BRL"
+    return None
 
 
 def _clean_title(value):
@@ -115,120 +194,166 @@ def _clean_title(value):
     return value or None
 
 
-def _embedded_product(parser):
-    for raw in parser.scripts:
-        candidate = raw.strip()
-        if candidate.startswith(("{", "[")):
-            try:
-                found = _walk_product(json.loads(candidate))
-                if found:
-                    return found
-            except (json.JSONDecodeError, TypeError):
-                pass
-        match = re.search(r"(?:window\.)?runParams\s*=\s*(\{.*?\})\s*;?\s*(?:</script>|$)", raw, re.S)
-        if match:
-            try:
-                data = json.loads(match.group(1))
-                found = _walk_product(data)
-                if found:
-                    return found
-                for key in ("title", "subject", "productTitle"):
-                    if data.get(key):
-                        return {"name": data[key], "image": data.get("imagePath") or data.get("image")}
-            except (json.JSONDecodeError, AttributeError):
-                pass
-    return {}
+def _clean_image(value):
+    if not isinstance(value, str):
+        return None
+    value = value.strip().replace("\\/", "/")
+    if value.startswith("//"):
+        value = "https:" + value
+    if not value.startswith("https://"):
+        return None
+    value = re.sub(r"_\d+x\d+(?=\.(?:jpg|jpeg|png|webp)(?:_|$))", "", value, flags=re.I)
+    value = re.sub(r"\.(?:jpg|jpeg|png|webp)_\d+x\d+(?=$)", lambda m: m.group(0).split("_")[0], value, flags=re.I)
+    return value
+
+
+def _description_html(value):
+    if not value:
+        return ""
+    value = str(value).strip()
+    if re.search(r"<(p|div|ul|ol|li|br|h[1-6])\b", value, re.I):
+        value = re.sub(r"<script\b[^>]*>.*?</script>", "", value, flags=re.I | re.S)
+        value = re.sub(r"<style\b[^>]*>.*?</style>", "", value, flags=re.I | re.S)
+        return value[:20000]
+    escaped = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    paragraphs = [part.strip() for part in re.split(r"(?:\r?\n){1,}", escaped) if part.strip()]
+    return "".join(f"<p>{part}</p>" for part in paragraphs)[:20000]
 
 
 def normalize_product(url: str, parser: ProductParser, fallback_title: str | None = None) -> dict:
-    product = next((_walk_product(x) for x in parser.json_ld if _walk_product(x)), None) or _embedded_product(parser)
-    product = product or {}
-    offers = product.get("offers") or {}
-    if isinstance(offers, list):
-        offers = offers[0] if offers else {}
-    images = product.get("image") or []
-    if isinstance(images, str):
-        images = [images]
-    og_image = parser.meta.get("og:image") or parser.meta.get("twitter:image")
-    if not images and og_image:
-        images = [og_image]
-    if not isinstance(images, list):
-        images = []
-    title = _clean_title(
-        product.get("name") or parser.meta.get("og:title") or parser.meta.get("twitter:title")
-        or " ".join(parser.h1_parts) or " ".join(parser.title_parts) or fallback_title
-    )
+    roots = list(_all_json(parser))
+    nodes = [node for root in roots for node in _walk(root)]
+    product_nodes = [n for n in nodes if isinstance(n, dict)]
+    product_jsonld = next((n for n in product_nodes if n.get("@type") == "Product" or "Product" in (n.get("@type") or [])), {})
+    title_module = next((n.get("titleModule") for n in product_nodes if isinstance(n.get("titleModule"), dict)), {})
+    price_module = next((n.get("priceModule") for n in product_nodes if isinstance(n.get("priceModule"), dict)), {})
+    image_module = next((n.get("imageModule") for n in product_nodes if isinstance(n.get("imageModule"), dict)), {})
+    description_module = next((n.get("descriptionModule") for n in product_nodes if isinstance(n.get("descriptionModule"), dict)), {})
+    sku_module = next((n.get("skuModule") for n in product_nodes if isinstance(n.get("skuModule"), dict)), {})
+
+    # Prefer actual product title fields; avoid category/SEO text from generic title tags.
+    title_candidates = [
+        title_module.get("subject"), title_module.get("title"),
+        product_jsonld.get("name"), parser.meta.get("og:title"),
+        parser.meta.get("twitter:title"), " ".join(parser.h1_parts),
+        " ".join(parser.title_parts), fallback_title,
+    ]
+    title = next((_clean_title(v) for v in title_candidates if _clean_title(v)), None)
     if not title:
         raise ValueError("Título não identificado. Cole o texto completo copiado em Compartilhar no aplicativo AliExpress.")
-    raw_offers = product.get("offers") if isinstance(product.get("offers"), list) else [offers]
-    variants = []
-    for offer in raw_offers:
-        if isinstance(offer, dict):
-            variants.append({"sku": offer.get("sku"), "price": _price(offer.get("price")),
-                             "currency": offer.get("priceCurrency"), "availability": offer.get("availability")})
-    cost = _price(offers.get("price")) if isinstance(offers, dict) else None
-    if cost is None:
-        cost = _price(parser.meta.get("product:price:amount") or parser.meta.get("og:price:amount"))
-    shipping_cost = shipping_currency = None
-    shipping = offers.get("shippingDetails") if isinstance(offers, dict) else None
-    if isinstance(shipping, list):
-        shipping = shipping[0] if shipping else None
-    if isinstance(shipping, dict):
-        rate = shipping.get("shippingRate") or {}
-        if isinstance(rate, dict):
-            shipping_cost = _price(rate.get("value"))
-            shipping_currency = rate.get("currency") or offers.get("priceCurrency")
-    inventory = (offers.get("inventoryLevel") if isinstance(offers, dict) else None) or product.get("inventoryLevel")
-    stock_quantity = _price(inventory.get("value")) if isinstance(inventory, dict) else None
-    if stock_quantity is not None:
-        stock_quantity = int(stock_quantity) if stock_quantity >= 0 else None
+
+    price_candidates = []
+    for key in ("minActivityAmount", "minAmount", "activityAmount", "amount", "salePrice", "originalPrice"):
+        value = price_module.get(key)
+        if isinstance(value, dict):
+            price_candidates.extend([value.get("value"), value.get("formatedAmount"), value.get("formattedAmount")])
+        else:
+            price_candidates.append(value)
+    for key in ("minActivityAmount", "minAmount", "formatedActivityPrice", "formattedActivityPrice", "activityPrice"):
+        price_candidates.extend(_first_value(product_nodes, [key]))
+    offers = product_jsonld.get("offers") or {}
+    if isinstance(offers, list):
+        offers = offers[0] if offers else {}
+    if isinstance(offers, dict):
+        price_candidates.append(offers.get("price"))
+    price_candidates.extend([parser.meta.get("product:price:amount"), parser.meta.get("og:price:amount")])
+    cost = next((_money(v) for v in price_candidates if _money(v) is not None), None)
+
+    currency_hints = [
+        price_module.get("currencyCode"), price_module.get("currency"),
+        offers.get("priceCurrency") if isinstance(offers, dict) else None,
+        parser.meta.get("product:price:currency"), parser.meta.get("og:price:currency"),
+    ]
+    price_text = " ".join(str(v) for v in price_candidates if v is not None)
+    currency = next((_currency(v, price_text) for v in currency_hints if _currency(v, price_text)), None)
+    if currency is None and cost is not None:
+        currency = _currency(None, price_text)
+
+    image_values = []
+    image_values.extend(image_module.get("imagePathList") or [])
+    image_values.extend(image_module.get("imagePath") or [])
+    image_values.extend(product_jsonld.get("image") if isinstance(product_jsonld.get("image"), list) else [product_jsonld.get("image")])
+    image_values.extend([parser.meta.get("og:image"), parser.meta.get("twitter:image")])
+    for value in _first_value(product_nodes, ["imagePathList"]):
+        if isinstance(value, list):
+            image_values.extend(value)
+    images = list(dict.fromkeys(x for x in (_clean_image(v) for v in image_values) if x))
+
+    description = (
+        description_module.get("description") or description_module.get("detail") or
+        product_jsonld.get("description") or parser.meta.get("og:description") or
+        parser.meta.get("description") or ""
+    )
+    if not description:
+        for value in _first_value(product_nodes, ["description", "detail"]):
+            if isinstance(value, str) and len(value) > 40:
+                description = value
+                break
+
+    stock_values = list(_first_value(product_nodes, ["totalAvailQuantity", "availQuantity", "quantity", "stock"]))
+    stock = next((_money(v) for v in stock_values if _money(v) is not None), None)
     availability = offers.get("availability") if isinstance(offers, dict) else None
-    in_stock = True if isinstance(availability, str) and ("InStock" in availability or "LimitedAvailability" in availability) else False if isinstance(availability, str) and ("OutOfStock" in availability or "SoldOut" in availability) else None
+    in_stock = None
+    if isinstance(availability, str):
+        if "InStock" in availability or "LimitedAvailability" in availability:
+            in_stock = True
+        elif "OutOfStock" in availability or "SoldOut" in availability:
+            in_stock = False
+    if stock is None and sku_module:
+        sku_items = sku_module.get("skuPriceList") or sku_module.get("skuInfoList") or []
+        quantities = [_money(x.get("skuVal", {}).get("availQuantity") if isinstance(x.get("skuVal"), dict) else x.get("availQuantity")) for x in sku_items if isinstance(x, dict)]
+        quantities = [x for x in quantities if x is not None]
+        if quantities:
+            stock = sum(quantities)
+    stock_quantity = int(stock) if stock is not None and stock >= 0 else None
+    if stock_quantity is not None:
+        in_stock = stock_quantity > 0
+
     item_match = re.search(r"/(?:item/)?(\d+)(?:\.html)?", url)
     return {
         "source": "aliexpress", "source_url": url,
         "source_product_id": item_match.group(1) if item_match else None,
-        "title": title,
-        "title_source": "shared_text" if fallback_title and title == _clean_title(fallback_title) else "page",
-        "cost_price": cost, "shipping_cost": shipping_cost, "shipping_currency": shipping_currency,
-        "currency": (offers.get("priceCurrency") if isinstance(offers, dict) else None) or parser.meta.get("product:price:currency") or parser.meta.get("og:price:currency"),
-        "images": list(dict.fromkeys(x for x in images if isinstance(x, str) and x.startswith(("https://", "http://")))),
-        "variants": variants, "availability": availability, "in_stock": in_stock, "stock_quantity": stock_quantity,
-        "description": product.get("description") or parser.meta.get("og:description") or parser.meta.get("description"),
+        "title": title, "title_source": "shared_text" if fallback_title and title == _clean_title(fallback_title) else "page",
+        "cost_price": cost, "currency": currency,
+        "shipping_cost": None, "shipping_currency": currency,
+        "images": images, "variants": [], "availability": availability,
+        "in_stock": in_stock, "stock_quantity": stock_quantity,
+        "description": _description_html(description),
         "collected_at": datetime.now(timezone.utc).isoformat(),
-        "completeness": {"has_price": cost is not None, "has_images": bool(images), "has_variants": bool(variants),
-                         "has_availability": bool(availability), "has_shipping": shipping_cost is not None,
-                         "has_stock_quantity": stock_quantity is not None,
+        "completeness": {"has_price": cost is not None, "has_images": bool(images),
+                         "has_description": bool(description), "has_stock_quantity": stock_quantity is not None,
+                         "has_currency": currency is not None,
                          "title_from_shared_text": bool(fallback_title and title == _clean_title(fallback_title))}
     }
 
 
 def collect_product(reference: str) -> dict:
-    """Read public product metadata; never bypass captcha or anti-bot controls."""
+    """Read public AliExpress metadata; never bypass captcha or anti-bot controls."""
     url, fallback_title = sanitize_input(reference)
     headers = {
         "User-Agent": os.getenv("NUVEMSHOP_USER_AGENT", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"),
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
         "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
         "Referer": "https://www.aliexpress.com/",
-        "Upgrade-Insecure-Requests": "1"
+        "Upgrade-Insecure-Requests": "1",
     }
+    cookies = {"aep_usuc_f": "site=bra&c_tp=BRL&region=BR&b_locale=pt_BR"}
     try:
-        with httpx.Client(timeout=httpx.Timeout(30.0, connect=12.0), follow_redirects=True, headers=headers) as client:
+        with httpx.Client(timeout=httpx.Timeout(35.0, connect=15.0), follow_redirects=True,
+                          headers=headers, cookies=cookies) as client:
             response = client.get(url)
             if response.status_code in (401, 403, 429):
                 if not fallback_title:
                     raise RuntimeError(f"AliExpress limitou a consulta (HTTP {response.status_code}). Cole o texto completo de Compartilhar.")
-                parser = ProductParser()
-                result = normalize_product(url, parser, fallback_title)
-                result["collection_warning"] = f"AliExpress limitou a consulta (HTTP {response.status_code}); preço, imagem e estoque não foram confirmados."
+                result = normalize_product(url, ProductParser(), fallback_title)
+                result["collection_warning"] = f"AliExpress limitou a consulta (HTTP {response.status_code}); preço, imagens e estoque precisam de revisão."
                 return result
             response.raise_for_status()
     except httpx.HTTPError as exc:
         if not fallback_title:
             raise RuntimeError("Não foi possível acessar o link. Tente colar o texto completo de Compartilhar.") from exc
         result = normalize_product(url, ProductParser(), fallback_title)
-        result["collection_warning"] = "Página inacessível; título recuperado do texto compartilhado. Demais dados precisam de revisão."
+        result["collection_warning"] = "Página inacessível; título recuperado do texto compartilhado. Preço, imagens e estoque precisam de revisão."
         return result
 
     final = urlparse(str(response.url))
@@ -242,5 +367,4 @@ def collect_product(reference: str) -> dict:
     canonical = urlunparse(("https", final.netloc, path, "", "", ""))
     parser = ProductParser()
     parser.feed(response.text)
-    result = normalize_product(canonical, parser, fallback_title)
-    return result
+    return normalize_product(canonical, parser, fallback_title)

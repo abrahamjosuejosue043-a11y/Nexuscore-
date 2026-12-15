@@ -24,7 +24,7 @@ def ingest_inputs() -> dict:
             sources.append(("google_sheets", response.text))
         except httpx.HTTPError as exc:
             log.error("Falha ao ler Google Sheets: %s", exc)
-    inbox = Path(os.getenv("INPUT_CSV_PATH", "data/inbox.csv"))
+    inbox = Path(os.getenv("INPUT_CSV_PATH", "dropshipping/config/input.csv"))
     if inbox.exists():
         try:
             sources.append(("local_csv", inbox.read_text(encoding="utf-8-sig")))

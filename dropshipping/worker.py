@@ -58,7 +58,7 @@ def process_one():
         database.link_nuvemshop_product(
             item["id"], store_id, product_id,
             json.dumps(product, ensure_ascii=False),
-            f"{landed_cost:.4f}", str(product.get("currency") or ""),
+            f"{landed_cost:.4f}", f"{pricing['retail_price']:.2f}", str(product.get("currency") or ""),
             persisted_stock
         )
         log.info("Produto sincronizado: loja=%s store_id=%s produto=%s custo_brl=%.2f preço=%.2f",
@@ -87,8 +87,7 @@ def audit_linked_products(limit: int = 100):
             elif product.get("stock_quantity") is not None:
                 new_stock = max(0, int(product["stock_quantity"]))
             old_cost = Decimal(str(item["last_cost_brl"])) if item.get("last_cost_brl") else None
-            old_product = json.loads(item.get("product_json") or "{}")
-            old_price = old_product.get("pricing", {}).get("retail_price")
+            old_price = float(item["last_retail_price"]) if item.get("last_retail_price") else None
             old_stock = item.get("last_supplier_stock")
             price_changed = old_cost is None or abs(landed - old_cost) / old_cost > tolerance
             stock_changed = new_stock is not None and (old_stock is None or int(new_stock) != int(old_stock))
@@ -108,9 +107,10 @@ def audit_linked_products(limit: int = 100):
                     "Auditoria automática AliExpress → Nuvemshop"
                 )
                 changed += 1
-            database.update_audit_state(item["id"], f"{landed:.4f}",
+            database.update_audit_state(item["id"], f"{landed:.4f}" if price_changed else None,
+                                        f"{pricing['retail_price']:.2f}" if price_changed else None,
                                         str(product.get("currency") or ""),
-                                        new_stock if new_stock is not None else old_stock)
+                                        new_stock if new_stock is not None else None)
             audited += 1
         except Exception:
             failed += 1

@@ -14,19 +14,17 @@ log = logging.getLogger(__name__)
 
 def _plain(value: Any) -> str:
     text = html.unescape(str(value or ""))
-    text = re.sub(r"<(script|style)\\b[^>]*>.*?</\\1>", " ", text, flags=re.I | re.S)
+    text = re.sub(r"<(script|style)\b[^>]*>.*?</\1>", " ", text, flags=re.I | re.S)
     text = re.sub(r"<[^>]+>", " ", text)
-    text = re.sub(r"\\s+", " ", text).strip()
-    return text
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def _deterministic_title(value: Any) -> str:
     title = _plain(value)
-    title = re.sub(r"(?i)^acabei de encontrar isso no aliexpress:?\\s*", "", title)
-    title = re.sub(r"(?i)^just found this on aliexpress:?\\s*", "", title)
-    title = re.sub(r"\\s*[|–-]\\s*AliExpress.*$", "", title, flags=re.I)
-    title = re.sub(r"\\s+", " ", title).strip(" -|:")
-    return title[:180]
+    title = re.sub(r"(?i)^acabei de encontrar isso no aliexpress:?\s*", "", title)
+    title = re.sub(r"(?i)^just found this on aliexpress:?\s*", "", title)
+    title = re.sub(r"\s*[|–-]\s*AliExpress.*$", "", title, flags=re.I)
+    return re.sub(r"\s+", " ", title).strip(" -|:")[:180]
 
 
 def _deterministic_description(product: dict[str, Any]) -> str:
@@ -42,7 +40,8 @@ def _deterministic_description(product: dict[str, Any]) -> str:
 
 def _extract_json(content: str) -> dict[str, Any]:
     content = content.strip()
-    content = re.sub(r"^\`\`\`(?:json)?\\s*|\\s*\`\`\`$", "", content, flags=re.I)
+    fence = chr(96) * 3
+    content = content.replace(fence + "json", "").replace(fence, "").strip()
     start, end = content.find("{"), content.rfind("}")
     if start < 0 or end <= start:
         raise ValueError("Resposta de IA sem objeto JSON")
@@ -108,7 +107,7 @@ def _gemini(prompt: str) -> dict[str, Any] | None:
             f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
             params={"key": key},
             json={
-                "contents": [{"parts": [{"text": prompt + "\\nResponda somente com JSON válido."}]}],
+                "contents": [{"parts": [{"text": prompt + "\nResponda somente com JSON válido."}]}],
                 "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
             },
         )
@@ -118,7 +117,7 @@ def _gemini(prompt: str) -> dict[str, Any] | None:
 
 
 def enrich_product(product: dict[str, Any]) -> dict[str, Any]:
-    """Improve only display copy. Never alter supplier cost, currency, stock or variants."""
+    """Improve display copy only; never alter supplier cost, currency, stock or variants."""
     enriched = dict(product)
     original_title = _deterministic_title(product.get("title"))
     original_description = _plain(product.get("description"))
@@ -141,12 +140,7 @@ def enrich_product(product: dict[str, Any]) -> dict[str, Any]:
         f"Descrição original: {original_description[:9000]}"
     )
 
-    providers = (
-        ("groq", _groq),
-        ("openai", _openai),
-        ("gemini", _gemini),
-    )
-    for provider, call in providers:
+    for provider, call in (("groq", _groq), ("openai", _openai), ("gemini", _gemini)):
         try:
             data = call(prompt)
             if not data:
@@ -156,9 +150,8 @@ def enrich_product(product: dict[str, Any]) -> dict[str, Any]:
             if title:
                 enriched["title"] = title[:180]
             if description:
-                # Do not accept scripts/styles or remote embeds from model output.
-                description = re.sub(r"<(script|style|iframe)\\b[^>]*>.*?</\\1>", "", description, flags=re.I | re.S)
-                description = re.sub(r"\\s+on[a-z]+\\s*=\\s*(['\"]).*?\\1", "", description, flags=re.I | re.S)
+                description = re.sub(r"<(script|style|iframe)\b[^>]*>.*?</\1>", "", description, flags=re.I | re.S)
+                description = re.sub(r"\s+on[a-z]+\s*=\s*(['\"]).*?\1", "", description, flags=re.I | re.S)
                 enriched["description"] = description[:16000]
             enriched["ai_enrichment"] = provider
             return enriched

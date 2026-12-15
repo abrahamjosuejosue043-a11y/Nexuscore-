@@ -41,7 +41,7 @@ def init_db():
     )"""
     with connection() as conn:
         conn.execute(ddl)
-        # Additive migrations: safe for existing SQLite and PostgreSQL deployments.
+        # Additive migrations without leaving PostgreSQL transactions aborted on duplicate columns.
         columns = {
             "store_id": "TEXT",
             "nuvemshop_product_id": "TEXT",
@@ -50,13 +50,14 @@ def init_db():
             "last_supplier_stock": "INTEGER",
             "last_audit_at": "TEXT",
         }
-        for name, sql_type in columns.items():
-            try:
-                conn.execute(f"ALTER TABLE product_queue ADD COLUMN {name} {sql_type}")
-            except Exception as exc:
-                message = str(exc).lower()
-                if "duplicate column" not in message and "already exists" not in message:
-                    raise
+        if DATABASE_URL:
+            for name, sql_type in columns.items():
+                conn.execute(f"ALTER TABLE product_queue ADD COLUMN IF NOT EXISTS {name} {sql_type}")
+        else:
+            existing = {row[1] for row in conn.execute("PRAGMA table_info(product_queue)").fetchall()}
+            for name, sql_type in columns.items():
+                if name not in existing:
+                    conn.execute(f"ALTER TABLE product_queue ADD COLUMN {name} {sql_type}")
         conn.execute("""CREATE TABLE IF NOT EXISTS price_audit_log (
             id TEXT PRIMARY KEY, queue_id TEXT NOT NULL, store_slug TEXT NOT NULL,
             store_id TEXT, nuvemshop_product_id TEXT, event_type TEXT NOT NULL,

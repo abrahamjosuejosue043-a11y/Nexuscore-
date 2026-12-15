@@ -31,11 +31,20 @@ def _client(store: dict) -> httpx.Client:
 def _request(client: httpx.Client, method: str, path: str, **kwargs):
     path = path.lstrip("/")
     for attempt in range(5):
-        response = client.request(method, path, **kwargs)
+        try:
+            response = client.request(method, path, **kwargs)
+        except httpx.TransportError:
+            if attempt == 4:
+                raise
+            time.sleep(min(2 ** attempt, 12))
+            continue
         if response.status_code == 429 or response.status_code >= 500:
             retry_after = response.headers.get("Retry-After")
             reset_ms = response.headers.get("x-rate-limit-reset")
-            delay = float(retry_after) if retry_after else (float(reset_ms) / 1000 if reset_ms else min(2 ** attempt, 12))
+            try:
+                delay = float(retry_after) if retry_after else (float(reset_ms) / 1000 if reset_ms else min(2 ** attempt, 12))
+            except (TypeError, ValueError):
+                delay = min(2 ** attempt, 12)
             time.sleep(max(0.6, min(delay, 20)))
             continue
         if response.is_error:

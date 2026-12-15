@@ -112,7 +112,7 @@ def home():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "nexuscore-dropshipping", "version": "1.1.0"}
+    return {"status": "ok", "service": "nexuscore-dropshipping", "version": "1.2.1"}
 
 
 @app.get("/api/stores")
@@ -130,6 +130,8 @@ def status():
         "nuvemshop_user_agent": bool(os.getenv("NUVEMSHOP_USER_AGENT")),
         "usd_exchange_rate": bool(os.getenv("ALIEXPRESS_AMARA_LAR_USD_BRL_RATE") or os.getenv("ALIEXPRESS_USD_BRL_RATE")),
         "shipping_fallback": bool(os.getenv("ALIEXPRESS_AMARA_LAR_SHIPPING_BRL") or os.getenv("ALIEXPRESS_SHIPPING_BRL")),
+        "ai_provider": next((name for name, key in (("Groq", "GROQ_API_KEY"), ("OpenAI", "OPENAI_API_KEY"), ("Gemini", "GEMINI_API_KEY")) if os.getenv(key)), "fallback_local"),
+        "import_ready": bool(_database_url() and os.getenv("NUVEMSHOP_AMARA_LAR_TOKEN") and os.getenv("NUVEMSHOP_USER_AGENT") and os.getenv("DROPSHIPPING_ADMIN_TOKEN")),
     }
 
 

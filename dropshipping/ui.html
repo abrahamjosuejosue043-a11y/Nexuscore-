@@ -16,7 +16,8 @@ label{display:block;font-size:13px;font-weight:650;margin:0 0 8px;color:#d7e2f1}
 </style>
 </head>
 <body><main>
-<header class="top"><div class="brand">NEXUSCORE / COMMERCE ENGINE</div><div class="pill">AMARA LAR · NUVEMSHOP</div></header>
+<header class="top"><div class="brand">NEXUSCORE / COMMERCE ENGINE</div><div class="pill" id="systemState">VERIFICANDO SISTEMA…</div></header>
+<div id="systemNotice" class="notice" role="status">Verificando banco de dados, integração Nuvemshop e provedor de IA…</div>
 <section class="intro"><h1>Do link ao produto na sua loja.</h1><p>Cole o link ou o texto de Compartilhar do AliExpress. O NexusCore coleta as informações disponíveis, calcula o preço e prepara o produto na Nuvemshop.</p></section>
 <section class="panel">
 <div class="field"><label for="admin">Chave de acesso do painel</label><input id="admin" type="password" placeholder="Informe a chave administrativa" autocomplete="current-password"></div>
@@ -29,7 +30,7 @@ label{display:block;font-size:13px;font-weight:650;margin:0 0 8px;color:#d7e2f1}
 <div class="actions"><button class="btn secondary" id="reprice">Recalcular valores</button></div>
 <div id="gallery" style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0"></div>
 <div id="description" class="notice" style="max-height:180px;overflow:auto"></div>
-<div class="actions"><button class="btn" id="import">Criar rascunho na Nuvemshop</button><button class="btn secondary" id="again">Analisar outro link</button></div>
+<div class="actions"><button class="btn" id="import" disabled title="Aguardando configuração completa">Criar rascunho na Nuvemshop</button><button class="btn secondary" id="again">Analisar outro link</button></div>
 <div class="notice">Segurança: o produto será criado como rascunho, sem publicação automática. Estoque não confirmado permanece zerado. Se o custo não vier da página, informe o custo em reais ou o preço de venda antes de importar.</div>
 </div>
 <div id="message" class="message"></div>
@@ -43,6 +44,32 @@ function showMessage(text,kind){$('message').className='message '+(kind||'');$('
 function headers(){return {'Content-Type':'application/json','X-Admin-Token':$('admin').value.trim()}}
 async function request(path,body){const r=await fetch(path,{method:'POST',headers:headers(),body:JSON.stringify(body)});const d=await r.json().catch(()=>({detail:'Resposta inválida do servidor'}));if(!r.ok)throw new Error(d.detail||'Falha na solicitação');return d}
 function paintPricing(pr){lastPricing=pr;$('cost').textContent=pr&&pr.cost_brl!==null&&pr.cost_brl!==undefined?money(pr.cost_brl):'Não informado';$('retail').textContent=pr?money(pr.retail_price):'Aguardando valor';$('pix').textContent=pr?money(pr.pix_price):'Aguardando valor'}
+let systemReady=false;
+async function loadSystemStatus(){
+  try{
+    const r=await fetch('/api/status',{cache:'no-store'});
+    const s=await r.json();
+    const missing=[];
+    if(s.database!=='postgres_configured')missing.push('banco PostgreSQL persistente');
+    if(!s.nuvemshop_token)missing.push('token da Nuvemshop');
+    if(!s.nuvemshop_user_agent)missing.push('identificação da integração Nuvemshop');
+    if(!s.admin_auth)missing.push('chave administrativa');
+    systemReady=Boolean(s.import_ready);
+    $('systemState').textContent=systemReady?'SISTEMA PRONTO':'CONFIGURAÇÃO PENDENTE';
+    $('systemNotice').textContent=systemReady
+      ? 'Integração operacional. IA: '+s.ai_provider+'. Os produtos serão criados como rascunho.'
+      : 'Análise e prévia disponíveis. Cadastro bloqueado até configurar: '+missing.join(', ')+'. Provedor de IA: '+s.ai_provider+'.';
+    $('systemNotice').style.borderColor=systemReady?'#285b49':'#805b32';
+    $('import').disabled=!systemReady;
+    $('import').title=systemReady?'Criar produto como rascunho':'Cadastro bloqueado: configuração incompleta no servidor';
+  }catch(e){
+    systemReady=false;
+    $('systemState').textContent='STATUS INDISPONÍVEL';
+    $('systemNotice').textContent='Não foi possível validar a configuração do servidor. O cadastro permanece bloqueado por segurança.';
+    $('import').disabled=true;
+  }
+}
+loadSystemStatus();
 $('preview').onclick=async()=>{const url=$('url').value.trim();if(!url)return showMessage('Cole o link do produto do AliExpress.','err');$('preview').disabled=true;$('preview').textContent='Analisando…';$('message').style.display='none';try{lastPreview=await request('/api/preview',{url,store:'amara-lar'});const p=lastPreview.product;$('name').textContent=p.title||'Produto sem título';$('details').textContent='Origem: AliExpress · Moeda: '+(p.currency||'não identificada')+' · Estoque: '+(p.stock_quantity===null?'não informado':p.stock_quantity);$('photo').src=(p.images&&p.images[0])||'';$('photo').style.display=p.images&&p.images[0]?'block':'none';$('gallery').innerHTML='';(p.images||[]).forEach(src=>{const im=document.createElement('img');im.src=src;im.alt='Imagem do produto';im.loading='lazy';im.style='width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid #344762';$('gallery').appendChild(im)});$('description').textContent=(p.description||'Descrição não encontrada no fornecedor. Será enviada vazia se não for editada.').replace(/<[^>]*>/g,' ').slice(0,1200);$('manualCost').value=p.cost_price&&p.currency==='BRL'?p.cost_price:'';paintPricing(lastPreview.pricing);$('result').style.display='block';showMessage(lastPreview.notice||'Análise concluída. Confira os dados antes de criar o rascunho.','ok')}catch(e){showMessage(e.message,'err')}finally{$('preview').disabled=false;$('preview').textContent='Analisar produto'}};
 $('reprice').onclick=async()=>{const cost=$('manualCost').value.trim(),retail=$('manualRetail').value.trim();if(!cost&&!retail)return showMessage('Informe o custo em BRL ou o preço de venda.','err');try{const d=await request('/api/reprice',{store:'amara-lar',manual_cost_brl:cost?Number(cost):null,manual_retail_price:retail?Number(retail):null});paintPricing(d.pricing);showMessage('Valores recalculados. Confira antes de criar o rascunho.','ok')}catch(e){showMessage(e.message,'err')}};
 $('import').onclick=async()=>{if(!lastPreview)return;const cost=$('manualCost').value.trim(),retail=$('manualRetail').value.trim();if(!lastPricing&&!cost&&!retail)return showMessage('Informe manualmente o custo em reais ou o preço de venda para liberar a criação.','err');if(!confirm('Criar este produto como RASCUNHO na Nuvemshop? Ele não será publicado.'))return;$('import').disabled=true;$('import').textContent='Enviando…';try{const d=await request('/api/import',{url:$('url').value.trim(),store:'amara-lar',confirmed:true,manual_cost_brl:cost?Number(cost):null,manual_retail_price:retail?Number(retail):null});showMessage(d.message+' ID: '+d.product_id+' · Publicado: não','ok');const a=document.createElement('a');a.href=d.admin_url;a.target='_blank';a.rel='noopener';a.textContent='Abrir rascunho na Nuvemshop';a.style='display:inline-block;margin-top:12px;color:#8dbaff;font-weight:700';$('message').appendChild(document.createElement('br'));$('message').appendChild(a)}catch(e){showMessage(e.message,'err')}finally{$('import').disabled=false;$('import').textContent='Criar rascunho na Nuvemshop'}};

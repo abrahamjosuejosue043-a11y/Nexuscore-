@@ -3,7 +3,7 @@ import os, sqlite3, uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-DATABASE_URL = os.getenv("DATABASE_URL")
+DATABASE_URL = os.getenv("DROPSHIPPING_DATABASE_URL") or os.getenv("DATABASE_URL")
 
 def _connect():
     if DATABASE_URL:

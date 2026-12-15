@@ -1,6 +1,7 @@
 import unittest
 from decimal import Decimal
-from dropshipping.pricing import calculate_prices, convert_cost_to_brl, PricingError\nfrom dropshipping.nuvemshop import create_product, NuvemshopError
+from dropshipping.pricing import calculate_prices, convert_cost_to_brl, PricingError
+from dropshipping.nuvemshop import create_product, NuvemshopError
 
 class PricingTests(unittest.TestCase):
     def setUp(self):
@@ -26,7 +27,11 @@ class PricingTests(unittest.TestCase):
         with self.assertRaises(PricingError):
             convert_cost_to_brl(10, "JPY", self.store)
 
-    def test_nuvemshop_create_blocks_zero_cost_before_api_call(self):\n        with self.assertRaises(NuvemshopError):\n            create_product({}, {"cost_price": 0, "title": "Teste"}, 0, 0)\n\n    def test_usd_conversion_and_shipping(self):
+    def test_nuvemshop_create_blocks_zero_cost_before_api_call(self):
+        with self.assertRaises(NuvemshopError):
+            create_product({}, {"cost_price": 0, "title": "Teste"}, 0, 0)
+
+    def test_usd_conversion_and_shipping(self):
         landed = convert_cost_to_brl(10, "USD", self.store, 2, "USD")
         self.assertEqual(landed, Decimal("60.0"))
 

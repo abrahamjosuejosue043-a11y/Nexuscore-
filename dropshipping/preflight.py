@@ -16,7 +16,10 @@ def check(store_slug: str = "amara-lar") -> tuple[bool, list[str], list[str]]:
         database.init_db()
         with database.connection() as conn:
             conn.execute("SELECT 1").fetchone()
-        ok.append("Banco conectado e tabelas/migrações verificadas")
+        if os.getenv("DROPSHIPPING_DATABASE_URL"):
+            ok.append("PostgreSQL de DROPSHIPPING_DATABASE_URL conectado; tabelas/migrações verificadas")
+        else:
+            ok.append("Banco local SQLite conectado; DROPSHIPPING_DATABASE_URL ausente (não é validação do banco de produção)")
     except Exception as exc:
         errors.append(f"Banco/migrações: conexão ou migração falhou ({type(exc).__name__}); confira DROPSHIPPING_DATABASE_URL ou DROPSHIPPING_SQLITE_PATH. Detalhes de conexão foram ocultados.")
 
@@ -36,6 +39,10 @@ def check(store_slug: str = "amara-lar") -> tuple[bool, list[str], list[str]]:
             errors.append("NUVEMSHOP_AMARA_LAR_TOKEN presente, mas parece curto/inválido")
         else:
             ok.append("Token da loja presente (valor oculto)")
+        if not os.getenv("NUVEMSHOP_USER_AGENT", "").strip():
+            errors.append("Credencial ausente: NUVEMSHOP_USER_AGENT (nome do aplicativo e contato)")
+        else:
+            ok.append("User-Agent da integração presente (valor não exibido)")
         rates = store.get("exchange_rates", {})
         if not rates or any(float(v) <= 0 for v in rates.values()):
             errors.append("Câmbio: configure taxas positivas em dropshipping/config/stores.json ou ALIEXPRESS_AMARA_LAR_USD_BRL_RATE / EUR_BRL_RATE")

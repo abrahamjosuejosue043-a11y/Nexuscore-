@@ -292,6 +292,12 @@ def normalize_product(url: str, parser: ProductParser, fallback_title: str | Non
         product_jsonld.get("description") or parser.meta.get("og:description") or
         parser.meta.get("description") or ""
     )
+    if isinstance(description, dict):
+        description = description.get("content") or description.get("description") or json.dumps(description, ensure_ascii=False)
+    if isinstance(description, list):
+        description = "\\n".join(str(x) for x in description)
+    for match in re.findall(r"https?://[^\\s\\\"'<>]+\\.(?:jpg|jpeg|png|webp)(?:\\?[^\\s\\\"'<>]*)?", str(description), flags=re.I):
+        image_values.append(match)
     if not description:
         for value in _first_value(product_nodes, ["description", "detail"]):
             if isinstance(value, str) and len(value) > 40:

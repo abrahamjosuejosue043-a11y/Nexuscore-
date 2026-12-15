@@ -83,13 +83,18 @@ def enqueue(store_slug: str, source_ref: str, source: str = "aliexpress", store_
         cur = conn.execute(_sql(query), (item_id,store_slug,source,source_ref,"pending",store_id,now,now))
         return cur.rowcount == 1
 
-def claim_next():
+def claim_next(store_slug: str | None = None):
     now = datetime.now(timezone.utc).isoformat()
     with connection() as conn:
+        query = "SELECT * FROM product_queue WHERE status='pending'"
+        params = ()
+        if store_slug:
+            query += " AND store_slug=?"
+            params = (store_slug,)
+        query += " ORDER BY created_at LIMIT 1"
         if DATABASE_URL:
-            row = conn.execute("SELECT * FROM product_queue WHERE status='pending' ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED").fetchone()
-        else:
-            row = conn.execute("SELECT * FROM product_queue WHERE status='pending' ORDER BY created_at LIMIT 1").fetchone()
+            query += " FOR UPDATE SKIP LOCKED"
+        row = conn.execute(_sql(query), params).fetchone()
         if not row:
             return None
         data = dict(row)

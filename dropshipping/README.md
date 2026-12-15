@@ -73,7 +73,11 @@ Conforme fornecedor/configuração:
 
 Nunca salve tokens ou URLs de banco com senha no GitHub. Cadastre os segredos diretamente no ambiente do Render. A API Admin da Nuvemshop exige app autorizado/OAuth, token válido, ID da loja e User-Agent de contato.
 
-## Teste de ponta a ponta com 1 produto
+## Testes locais e teste ponta a ponta com 1 produto
+
+Execute os testes unitários de precificação e bloqueio de custo zero com `python -m unittest discover -s tests`.
+
+Para o teste ponta a ponta:
 
 1. Configure PostgreSQL dedicado em `DROPSHIPPING_DATABASE_URL`; não reutilize o banco de outro serviço.
 2. Cadastre no Render os dois segredos da Amara Lar, `NUVEMSHOP_USER_AGENT`, câmbio USD/BRL atual e frete real quando aplicável.

@@ -55,17 +55,18 @@ def create_product(store: dict, product: dict, retail_price: float, stock: int):
     if not product.get("cost_price") or float(product["cost_price"]) <= 0:
         raise NuvemshopError("Criação bloqueada: custo do fornecedor ausente ou zero")
     payload: dict[str, Any] = {
-        "name": _clean_text(product.get("title"))[:250],
-        "description": _clean_text(product.get("description")),
-        "price": round(float(retail_price), 2),
-        "stock_management": True,
-        "stock": max(0, int(stock)),
+        "name": {"pt": _clean_text(product.get("title"))[:250]},
+        "description": {"pt": _clean_text(product.get("description"))},
         "published": bool(store.get("publish_on_create", False)),
         "images": [{"src": url} for url in product.get("images", []) if isinstance(url, str) and url.startswith("https://")][:10],
     }
-    sku = product.get("source_product_id")
-    if sku:
-        payload["sku"] = f"ALI-{sku}"[:64]
+    sku = product.get("source_product_id") or "ITEM"
+    payload["variants"] = [{
+        "price": f"{float(retail_price):.2f}",
+        "stock_management": True,
+        "stock": max(0, int(stock)),
+        "sku": f"ALI-{sku}"[:64],
+    }]
     with _client(store) as client:
         result = _request(client, "POST", "/products", json=payload)
     if not isinstance(result, dict) or not result.get("id"):

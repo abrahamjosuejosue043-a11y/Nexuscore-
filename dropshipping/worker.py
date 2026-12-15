@@ -27,6 +27,8 @@ def process_one():
 
 def run():
     database.init_db()
+    recovered = database.recover_stale_processing()
+    if recovered: log.warning("%s item(ns) abandonado(s) foram reenfileirados após reinício", recovered)
     interval = max(10, int(os.getenv("POLL_INTERVAL_SECONDS", "60")))
     batch = max(1, int(os.getenv("MAX_ITEMS_PER_CYCLE", "10")))
     log.info("Worker multi-loja iniciado; intervalo=%ss lote=%s", interval, batch)

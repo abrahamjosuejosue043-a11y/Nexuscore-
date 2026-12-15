@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Any
@@ -12,11 +13,30 @@ from pydantic import BaseModel, Field
 
 from . import database
 from .collector import collect_product
+from .ai_enrichment import enrich_product
 from .nuvemshop import create_product
 from .pricing import calculate_prices, convert_cost_to_brl
 from .settings import get_store, load_stores
 
-app = FastAPI(title="NexusCore Dropshipping", version="1.1.0")
+log = logging.getLogger(__name__)
+app = FastAPI(title="NexusCore Dropshipping", version="1.2.0")
+
+def _database_url() -> str | None:
+    value = (os.getenv("DROPSHIPPING_DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
+    if value.startswith("postgres://"):
+        value = "postgresql://" + value[len("postgres://"):]
+    return value if value.startswith(("postgresql://", "postgresql+psycopg://")) else None
+
+@app.on_event("startup")
+def initialize_persistent_database():
+    if not _database_url():
+        log.warning("PostgreSQL não configurado: painel inicia em modo de análise, importação fica bloqueada.")
+        return
+    try:
+        database.init_db()
+        log.info("PostgreSQL dropshipping inicializado com sucesso.")
+    except Exception:
+        log.exception("Falha ao inicializar PostgreSQL dropshipping; importação permanecerá indisponível.")
 UI = Path(__file__).with_name("ui.html")
 
 
@@ -72,7 +92,7 @@ def _price_from_manual(store: dict, manual_cost_brl: float | None, manual_retail
 
 def _collect_and_price(url: str, store_slug: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
     store = get_store(store_slug)
-    product = collect_product(url)
+    product = enrich_product(collect_product(url))
     try:
         landed = convert_cost_to_brl(
             product.get("cost_price"), product.get("currency"), store,
@@ -103,7 +123,7 @@ def stores():
 @app.get("/api/status")
 def status():
     return {
-        "database": "postgres_configured" if os.getenv("DROPSHIPPING_DATABASE_URL") else "missing",
+        "database": "postgres_configured" if _database_url() else "missing",
         "admin_auth": bool(os.getenv("DROPSHIPPING_ADMIN_TOKEN")),
         "nuvemshop_store_id": bool(os.getenv("NUVEMSHOP_AMARA_LAR_STORE_ID")),
         "nuvemshop_token": bool(os.getenv("NUVEMSHOP_AMARA_LAR_TOKEN")),
@@ -156,7 +176,7 @@ def import_product(body: ImportRequest, x_admin_token: str | None = Header(defau
     _authorize(x_admin_token)
     if not body.confirmed:
         raise HTTPException(status_code=400, detail="Confirme a criação como rascunho.")
-    if not os.getenv("DROPSHIPPING_DATABASE_URL"):
+    if not _database_url():
         raise HTTPException(status_code=503, detail="PostgreSQL persistente não configurado; importação bloqueada.")
     try:
         database.init_db()
@@ -167,7 +187,7 @@ def import_product(body: ImportRequest, x_admin_token: str | None = Header(defau
         if not os.getenv("NUVEMSHOP_USER_AGENT"):
             raise HTTPException(status_code=503, detail="NUVEMSHOP_USER_AGENT não configurado.")
 
-        product = collect_product(body.url)
+        product = enrich_product(collect_product(body.url))
         if body.manual_cost_brl is not None:
             product["cost_brl"] = float(body.manual_cost_brl)
             product["cost_price"] = float(body.manual_cost_brl)

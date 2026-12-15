@@ -61,6 +61,33 @@ def _clean_text(value: str | None) -> str:
     value = re.sub(r"<[^>]+>", " ", value)
     return re.sub(r"\s+", " ", value).strip()
 
+def _validated_image_sources(images: list[str]) -> list[dict[str, str]]:
+    valid: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for raw in images[:30]:
+        if not isinstance(raw, str) or not raw.startswith("https://") or raw in seen:
+            continue
+        seen.add(raw)
+        try:
+            with httpx.Client(timeout=httpx.Timeout(12.0, connect=5.0), follow_redirects=True,
+                              headers={"User-Agent": "Mozilla/5.0 (compatible; AmaraLarCatalog/1.0)"}) as client:
+                response = client.get(raw)
+                response.raise_for_status()
+                content_type = response.headers.get("content-type", "").split(";")[0].lower()
+                if not content_type.startswith("image/") or len(response.content) < 256 or len(response.content) > 12 * 1024 * 1024:
+                    raise ValueError("resposta não é uma imagem válida ou excede 12 MB")
+                try:
+                    from PIL import Image
+                    import io
+                    with Image.open(io.BytesIO(response.content)) as image:
+                        image.verify()
+                except ImportError:
+                    pass
+                valid.append({"src": str(response.url)})
+        except Exception as exc:
+            log.warning("Imagem ignorada (%s): %s", raw[:180], str(exc)[:240])
+    return valid
+
 def create_product(store: dict, product: dict, retail_price: float, stock: int, promotional_price: float | None = None):
     title = _clean_text(product.get("title"))
     if not title:
@@ -83,7 +110,7 @@ def create_product(store: dict, product: dict, retail_price: float, stock: int, 
         "name": {"pt": title[:250]},
         "description": {"pt": description[:20000]},
         "published": False,
-        "images": [{"src": url} for url in product.get("images", []) if isinstance(url, str) and url.startswith("https://")][:20],
+        "images": _validated_image_sources(product.get("images", [])),
         "variants": [variant],
     }
     with _client(store) as client:

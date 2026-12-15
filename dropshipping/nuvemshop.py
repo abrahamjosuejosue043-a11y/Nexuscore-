@@ -18,7 +18,7 @@ def _client(store: dict) -> httpx.Client:
     if not user_agent:
         raise NuvemshopError("Configure NUVEMSHOP_USER_AGENT com nome do app e contato")
     return httpx.Client(
-        base_url=f"{base}/{store_id}",
+        base_url=f"{base}/{store_id}/",
         timeout=30,
         headers={
             "Authorization": f"Bearer {token}",
@@ -29,6 +29,7 @@ def _client(store: dict) -> httpx.Client:
     )
 
 def _request(client: httpx.Client, method: str, path: str, **kwargs):
+    path = path.lstrip("/")
     for attempt in range(5):
         response = client.request(method, path, **kwargs)
         if response.status_code == 429 or response.status_code >= 500:

@@ -21,7 +21,9 @@
         "R$": 1
       },
       "supplier_shipping_brl": 0,
-      "price_change_tolerance": 0.02
+      "price_change_tolerance": 0.02,
+      "theme_installation_id": 15112234,
+      "theme_installation_id_note": "Referência de tema/instalação; não é nuvemshop_store_id e não pode ser usada como NUVEMSHOP_AMARA_LAR_STORE_ID sem confirmação oficial."
     }
   }
 }

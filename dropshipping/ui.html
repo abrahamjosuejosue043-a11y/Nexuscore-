@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NexusCore | Dropshipping</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#121b2e;--line:#283752;--muted:#9aabc2;--text:#eef4fc;--blue:#8dbaff;--green:#6ed5a3;--red:#ff9999}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 450px at 90% -10%,#20385e 0%,transparent 62%),var(--bg);color:var(--text);font:15px/1.5 Inter,system-ui,Arial,sans-serif}
+main{max-width:960px;margin:0 auto;padding:32px 20px 60px}.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:32px;gap:12px}.brand{font-size:12px;letter-spacing:.18em;font-weight:800;color:var(--blue)}.pill{font-size:12px;border:1px solid var(--line);border-radius:99px;padding:6px 10px;color:var(--muted)}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.12;margin:0 0 12px;letter-spacing:-.04em}p{color:var(--muted);margin:0}.intro{max-width:680px;margin-bottom:28px}
+.panel{background:linear-gradient(145deg,rgba(21,33,54,.97),rgba(16,25,43,.97));border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 18px 50px #0003}
+label{display:block;font-size:13px;font-weight:650;margin:0 0 8px;color:#d7e2f1}input{width:100%;height:50px;border-radius:10px;border:1px solid #344762;background:#0b1425;color:var(--text);padding:0 14px;font:inherit;outline:none}input:focus{border-color:var(--blue);box-shadow:0 0 0 3px #8dbaff22}
+.field{margin:16px 0}.row{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end}.btn{height:50px;border:0;border-radius:10px;padding:0 20px;background:#8dbaff;color:#071426;font-weight:800;font-size:14px;cursor:pointer}.btn:disabled{opacity:.55;cursor:wait}.secondary{background:#20314d;color:#e6effc;border:1px solid #385071}
+.hint{font-size:12px;margin-top:8px;color:var(--muted)}.result{margin-top:18px;display:none}.product{display:grid;grid-template-columns:112px 1fr;gap:16px;align-items:start}.product img{width:112px;height:112px;object-fit:cover;border-radius:12px;background:#0a1220}.product h2{font-size:18px;line-height:1.3;margin:0 0 8px}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}.metric{background:#0b1425;border:1px solid #273650;border-radius:12px;padding:13px}.metric small{display:block;color:var(--muted);font-size:11px;margin-bottom:5px}.metric strong{font-size:20px}.actions{display:flex;gap:10px;flex-wrap:wrap}.notice{padding:12px 14px;border-radius:10px;background:#0b1425;border:1px solid var(--line);color:var(--muted);font-size:13px;margin-top:14px}.message{margin-top:14px;padding:12px;border-radius:10px;display:none}.ok{color:var(--green);border:1px solid #285b49;background:#10251f}.err{color:var(--red);border:1px solid #633a43;background:#29171d}.footer{margin-top:22px;font-size:12px;color:#788aa3}
+@media(max-width:620px){main{padding:24px 14px}.panel{padding:17px}.row{grid-template-columns:1fr}.row .btn{width:100%}.metrics{grid-template-columns:1fr}.product{grid-template-columns:78px 1fr}.product img{width:78px;height:78px}}
+</style>
+</head>
+<body><main>
+<header class="top"><div class="brand">NEXUSCORE / COMMERCE ENGINE</div><div class="pill">AMARA LAR · NUVEMSHOP</div></header>
+<section class="intro"><h1>Do link ao produto na sua loja.</h1><p>Cole o link do AliExpress. O NexusCore coleta as informações disponíveis, calcula o preço e prepara o produto na Nuvemshop.</p></section>
+<section class="panel">
+<div class="field"><label for="admin">Chave de acesso do painel</label><input id="admin" type="password" placeholder="Informe a chave administrativa" autocomplete="current-password"></div>
+<div class="field"><label for="url">Link do produto no AliExpress</label><div class="row"><input id="url" type="url" placeholder="https://www.aliexpress.com/item/..." autocomplete="url"><button class="btn" id="preview">Analisar produto</button></div><div class="hint">A análise não cria nem publica nada na loja.</div></div>
+<div id="result" class="result">
+<div class="product"><img id="photo" alt="Imagem do produto"><div><h2 id="name"></h2><p id="details"></p></div></div>
+<div class="metrics"><div class="metric"><small>Custo convertido</small><strong id="cost">—</strong></div><div class="metric"><small>Preço na loja</small><strong id="retail">—</strong></div><div class="metric"><small>Preço com desconto PIX</small><strong id="pix">—</strong></div></div>
+<div class="actions"><button class="btn" id="import">Criar rascunho na Nuvemshop</button><button class="btn secondary" id="again">Analisar outro link</button></div>
+<div class="notice">Segurança: o produto será criado como rascunho, sem publicação automática. Estoque não confirmado permanece zerado.</div>
+</div>
+<div id="message" class="message"></div>
+</section>
+<div class="footer">NexusCore Dropshipping · Integração de catálogo AliExpress → Nuvemshop</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);let lastPreview=null;
+function money(v){return Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
+function showMessage(text,kind){$('message').className='message '+(kind||'');$('message').textContent=text;$('message').style.display='block'}
+function headers(){return {'Content-Type':'application/json','X-Admin-Token':$('admin').value.trim()}}
+async function request(path,body){const r=await fetch(path,{method:'POST',headers:headers(),body:JSON.stringify(body)});const d=await r.json().catch(()=>({detail:'Resposta inválida do servidor'}));if(!r.ok)throw new Error(d.detail||'Falha na solicitação');return d}
+$('preview').onclick=async()=>{const url=$('url').value.trim();if(!url)return showMessage('Cole o link do produto do AliExpress.','err');$('preview').disabled=true;$('preview').textContent='Analisando…';$('message').style.display='none';try{lastPreview=await request('/api/preview',{url,store:'amara-lar'});const p=lastPreview.product,pr=lastPreview.pricing;$('name').textContent=p.title||'Produto sem título';$('details').textContent='Origem: AliExpress · Moeda: '+(p.currency||'não identificada')+' · Estoque: '+(p.availability||'não informado');$('photo').src=(p.images&&p.images[0])||'';$('photo').style.display=p.images&&p.images[0]?'block':'none';$('cost').textContent=money(pr.cost_brl);$('retail').textContent=money(pr.retail_price);$('pix').textContent=money(pr.pix_price);$('result').style.display='block';showMessage('Análise concluída. Confira os dados antes de criar o rascunho.','ok')}catch(e){showMessage(e.message,'err')}finally{$('preview').disabled=false;$('preview').textContent='Analisar produto'}};
+$('import').onclick=async()=>{if(!lastPreview)return; if(!confirm('Criar este produto como RASCUNHO na Nuvemshop? Ele não será publicado.'))return;$('import').disabled=true;$('import').textContent='Enviando…';try{const d=await request('/api/import',{url:$('url').value.trim(),store:'amara-lar',confirmed:true});showMessage(d.message+(d.status==='duplicate'?'':' · Publicado: não'),'ok')}catch(e){showMessage(e.message,'err')}finally{$('import').disabled=false;$('import').textContent='Criar rascunho na Nuvemshop'}};
+$('again').onclick=()=>{$('result').style.display='none';$('url').value='';lastPreview=null;$('message').style.display='none'};
+</script></body></html>

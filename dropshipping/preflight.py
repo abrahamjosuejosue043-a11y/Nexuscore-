@@ -18,7 +18,7 @@ def check(store_slug: str = "amara-lar") -> tuple[bool, list[str], list[str]]:
             conn.execute("SELECT 1").fetchone()
         ok.append("Banco conectado e tabelas/migrações verificadas")
     except Exception as exc:
-        errors.append(f"Banco/migrações: verifique DROPSHIPPING_DATABASE_URL (ou DROPSHIPPING_SQLITE_PATH): {type(exc).__name__}: {exc}")
+        errors.append(f"Banco/migrações: conexão ou migração falhou ({type(exc).__name__}); confira DROPSHIPPING_DATABASE_URL ou DROPSHIPPING_SQLITE_PATH. Detalhes de conexão foram ocultados.")
 
     try:
         store = get_store(store_slug)

@@ -82,6 +82,8 @@ def get_product_variants(store: dict, product_id: str):
 def update_product_prices_stock(store: dict, product_id: str, retail_price: float | None, stock: int | None):
     """Update only price and stock; never overwrite merchant-edited title/description."""
     variants = get_product_variants(store, product_id)
+    if len(variants) > 1:
+        raise NuvemshopError("Produto possui múltiplas variantes sem mapeamento individual de custo/SKU; atualização bloqueada para evitar aplicar preço incorreto")
     if variants:
         updated = []
         for variant in variants:

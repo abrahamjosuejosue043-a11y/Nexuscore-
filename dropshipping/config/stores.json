@@ -8,10 +8,20 @@
       "source_store": "aliexpress",
       "margin_rate": 0.45,
       "pix_discount_rate": 0.05,
-      "rounding": { "mode": "ending_90", "enabled": true },
-      "minimum_price": 19.90,
+      "rounding": {
+        "mode": "ending_90",
+        "enabled": true
+      },
+      "minimum_price": 19.9,
       "nuvemshop_store_id_env": "NUVEMSHOP_AMARA_LAR_STORE_ID",
-      "nuvemshop_token_env": "NUVEMSHOP_AMARA_LAR_TOKEN"
+      "nuvemshop_token_env": "NUVEMSHOP_AMARA_LAR_TOKEN",
+      "publish_on_create": false,
+      "exchange_rates": {
+        "BRL": 1,
+        "R$": 1
+      },
+      "supplier_shipping_brl": 0,
+      "price_change_tolerance": 0.02
     }
   }
 }

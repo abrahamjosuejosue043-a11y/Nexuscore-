@@ -165,3 +165,64 @@ Exemplo de corpo:
 ```
 
 A resposta inclui o identificador do artefato e a rota de download. A etapa gera uma especificação persistida; **não gera código, não executa protótipos, não conecta corretoras e não envia ordens**. A próxima capacidade será transformar blueprints aprovados em protótipos executáveis em ambiente isolado, com testes e evidências. Não habilitar infraestrutura paga nem serviços externos sem autorização explícita.
+
+
+## Dropshipping multi-loja — Amara Lar (OS #03)
+
+A automação fica em `dropshipping/`. Os comandos abaixo devem ser executados na raiz do repositório, com o ambiente virtual ativado.
+
+### Variáveis de ambiente
+
+Obrigatórias para execução real contra a Nuvemshop:
+- `NUVEMSHOP_AMARA_LAR_STORE_ID`: identificador numérico da loja Amara Lar.
+- `NUVEMSHOP_AMARA_LAR_TOKEN`: token privado da API Nuvemshop. Nunca registrar em logs ou versionar.
+- `NUVEMSHOP_USER_AGENT`: identificação do aplicativo e contato, exigida pela API Nuvemshop.
+- `DROPSHIPPING_DATABASE_URL`: URL PostgreSQL, se for usar PostgreSQL. Se ausente, usa SQLite local.
+- `INPUT_CSV_PATH`: caminho do CSV de entrada, padrão `dropshipping/config/input.csv`, ou `GOOGLE_SHEETS_CSV_URL` para uma exportação CSV legível.
+
+Câmbio e frete:
+- `ALIEXPRESS_AMARA_LAR_USD_BRL_RATE` ou `ALIEXPRESS_USD_BRL_RATE`: taxa USD/BRL quando o item vier em USD. Não há taxa inferida automaticamente.
+- `ALIEXPRESS_AMARA_LAR_EUR_BRL_RATE` ou `ALIEXPRESS_EUR_BRL_RATE`: taxa EUR/BRL quando o item vier em EUR.
+- `ALIEXPRESS_AMARA_LAR_SHIPPING_BRL` ou `ALIEXPRESS_SHIPPING_BRL`: fallback explícito de frete em BRL. Valor zero significa frete declarado como zero; não significa frete desconhecido.
+- As taxas e o fallback também podem ser definidos em `dropshipping/config/stores.json`. Uma moeda sem taxa válida bloqueia a precificação.
+
+Opcionais:
+- `DROPSHIPPING_SQLITE_PATH`: arquivo SQLite, padrão `data/dropshipping.db`.
+- `DROPSHIPPING_STORES_FILE`: caminho alternativo do JSON multi-loja.
+- `DEFAULT_STORE_SLUG`: loja padrão da fila, padrão `amara-lar`.
+- `ALIEXPRESS_PRODUCT_URL_TEMPLATE`: template para resolver IDs numéricos, padrão oficial de item AliExpress.
+- `POLL_INTERVAL_SECONDS`, `MAX_ITEMS_PER_CYCLE`, `AUDIT_INTERVAL_SECONDS`, `MAX_AUDIT_ITEMS_PER_CYCLE`: parâmetros do worker contínuo.
+- `PRICE_CHANGE_TOLERANCE`: tolerância de auditoria de preço.
+- `LOG_LEVEL`: nível de log.
+
+### Comandos de operação
+
+Instalar dependências e executar a suíte:
+```bash
+pip install -r requirements.txt
+python -m unittest discover -s tests -v
+```
+
+Diagnóstico seguro (cria/verifica as tabelas e não exibe segredos):
+```bash
+python -m dropshipping.preflight --store amara-lar
+```
+
+Dry-run com URL real (faz leitura pública do AliExpress, sem escrita na Nuvemshop nem alteração da fila):
+```bash
+python -m dropshipping --dry-run --store amara-lar --url "https://www.aliexpress.com/item/PRODUCT_ID.html"
+```
+
+Dry-run com fixture JSON identificada explicitamente:
+```bash
+python -m dropshipping --dry-run --store amara-lar --fixture ./fixtures/aliexpress-product.json
+```
+
+Execução real limitada a um item:
+```bash
+python -m dropshipping --run-once --limit 1 --store amara-lar
+```
+
+A execução real requer credenciais válidas, banco acessível e item pendente com dados completos. A Amara Lar deve manter `publish_on_create=false`; o payload de criação envia `published: false`. O worker persiste o ID retornado e evento de auditoria após a criação. O Dry-Run imprime o payload pretendido, mas nunca chama a API de escrita. Estoque desconhecido permanece em zero, sem estimativa.
+
+**Limitação de validação:** o comando `--run-once` processa o próximo item pendente global da fila; antes da primeira execução real, confirme que a fila não contém itens de outra loja. O comando de preflight valida formato/presença das credenciais, não autentica uma chamada de escrita na Nuvemshop.

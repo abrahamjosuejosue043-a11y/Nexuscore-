@@ -46,6 +46,7 @@ def init_db():
             "store_id": "TEXT",
             "nuvemshop_product_id": "TEXT",
             "last_cost_brl": "TEXT",
+            "last_retail_price": "TEXT",
             "last_source_currency": "TEXT",
             "last_supplier_stock": "INTEGER",
             "last_audit_at": "TEXT",
@@ -101,13 +102,13 @@ def finish(item_id: str, status: str, product_json: str | None = None, error: st
     with connection() as conn:
         conn.execute(_sql("UPDATE product_queue SET status=?, product_json=?, error=?, updated_at=? WHERE id=?"), (status,product_json,error,now,item_id))
 
-def link_nuvemshop_product(item_id: str, store_id: str, product_id: str, product_json: str, cost_brl: str, source_currency: str, stock: int | None):
+def link_nuvemshop_product(item_id: str, store_id: str, product_id: str, product_json: str, cost_brl: str, retail_price: str, source_currency: str, stock: int | None):
     now = datetime.now(timezone.utc).isoformat()
     with connection() as conn:
         conn.execute(_sql("""UPDATE product_queue SET status='completed', product_json=?, error=NULL,
-          store_id=?, nuvemshop_product_id=?, last_cost_brl=?, last_source_currency=?,
+          store_id=?, nuvemshop_product_id=?, last_cost_brl=?, last_retail_price=?, last_source_currency=?,
           last_supplier_stock=?, last_audit_at=?, updated_at=? WHERE id=?"""),
-          (product_json,store_id,product_id,cost_brl,source_currency,stock,now,now,item_id))
+          (product_json,store_id,product_id,cost_brl,retail_price,source_currency,stock,now,now,item_id))
 
 def list_linked_products(limit: int = 100):
     with connection() as conn:
@@ -115,12 +116,13 @@ def list_linked_products(limit: int = 100):
           AND status='completed' ORDER BY COALESCE(last_audit_at, created_at) ASC LIMIT ?"""), (limit,)).fetchall()
         return [dict(row) for row in rows]
 
-def update_audit_state(item_id: str, cost_brl: str | None, source_currency: str | None, stock: int | None):
+def update_audit_state(item_id: str, cost_brl: str | None, retail_price: str | None, source_currency: str | None, stock: int | None):
     now = datetime.now(timezone.utc).isoformat()
     with connection() as conn:
-        conn.execute(_sql("""UPDATE product_queue SET last_cost_brl=?, last_source_currency=?,
-          last_supplier_stock=?, last_audit_at=?, updated_at=? WHERE id=?"""),
-          (cost_brl,source_currency,stock,now,now,item_id))
+        conn.execute(_sql("""UPDATE product_queue SET last_cost_brl=COALESCE(?,last_cost_brl),
+          last_retail_price=COALESCE(?,last_retail_price), last_source_currency=COALESCE(?,last_source_currency),
+          last_supplier_stock=COALESCE(?,last_supplier_stock), last_audit_at=?, updated_at=? WHERE id=?"""),
+          (cost_brl,retail_price,source_currency,stock,now,now,item_id))
 
 def log_price_audit(queue_id: str, store_slug: str, store_id: str | None, product_id: str | None,
                     event_type: str, old_cost: str | None, new_cost: str | None,

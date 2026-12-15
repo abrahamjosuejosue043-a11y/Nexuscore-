@@ -61,22 +61,31 @@ def _clean_text(value: str | None) -> str:
     value = re.sub(r"<[^>]+>", " ", value)
     return re.sub(r"\s+", " ", value).strip()
 
-def create_product(store: dict, product: dict, retail_price: float, stock: int):
-    if not product.get("cost_price") or float(product["cost_price"]) <= 0:
-        raise NuvemshopError("Criação bloqueada: custo do fornecedor ausente ou zero")
-    payload: dict[str, Any] = {
-        "name": {"pt": _clean_text(product.get("title"))[:250]},
-        "description": {"pt": _clean_text(product.get("description"))},
-        "published": bool(store.get("publish_on_create", False)),
-        "images": [{"src": url} for url in product.get("images", []) if isinstance(url, str) and url.startswith("https://")][:10],
-    }
-    sku = product.get("source_product_id") or "ITEM"
-    payload["variants"] = [{
+def create_product(store: dict, product: dict, retail_price: float, stock: int, promotional_price: float | None = None):
+    title = _clean_text(product.get("title"))
+    if not title:
+        raise NuvemshopError("Criação bloqueada: título do produto ausente")
+    description = product.get("description") or ""
+    if not isinstance(description, str):
+        description = str(description)
+    cost_brl = product.get("cost_brl")
+    variant = {
         "price": f"{float(retail_price):.2f}",
         "stock_management": True,
         "stock": max(0, int(stock)),
-        "sku": f"ALI-{sku}"[:64],
-    }]
+        "sku": f"ALI-{product.get('source_product_id') or 'ITEM'}"[:64],
+    }
+    if cost_brl is not None and float(cost_brl) > 0:
+        variant["cost"] = f"{float(cost_brl):.2f}"
+    if promotional_price is not None and 0 < float(promotional_price) < float(retail_price):
+        variant["promotional_price"] = f"{float(promotional_price):.2f}"
+    payload: dict[str, Any] = {
+        "name": {"pt": title[:250]},
+        "description": {"pt": description[:20000]},
+        "published": False,
+        "images": [{"src": url} for url in product.get("images", []) if isinstance(url, str) and url.startswith("https://")][:20],
+        "variants": [variant],
+    }
     with _client(store) as client:
         result = _request(client, "POST", "/products", json=payload)
     if not isinstance(result, dict) or not result.get("id"):

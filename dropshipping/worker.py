@@ -42,19 +42,24 @@ def process_one():
         pricing = calculate_prices(landed_cost, store)
         product["cost_brl"] = float(landed_cost)
         product["pricing"] = pricing
-        stock = _supplier_stock(product)
         linked_id = item.get("nuvemshop_product_id")
         if linked_id:
+            stock = 0 if product.get("in_stock") is False else (
+                max(0, int(product["stock_quantity"])) if product.get("stock_quantity") is not None else None
+            )
             update_product_prices_stock(store, str(linked_id), pricing["retail_price"], stock)
             product_id = str(linked_id)
+            persisted_stock = stock if stock is not None else item.get("last_supplier_stock")
         else:
+            stock = _supplier_stock(product)
             created = create_product(store, product, pricing["retail_price"], stock)
             product_id = str(created["id"])
+            persisted_stock = stock
         database.link_nuvemshop_product(
             item["id"], store_id, product_id,
             json.dumps(product, ensure_ascii=False),
             f"{landed_cost:.4f}", str(product.get("currency") or ""),
-            stock
+            persisted_stock
         )
         log.info("Produto sincronizado: loja=%s store_id=%s produto=%s custo_brl=%.2f preço=%.2f",
                  item["store_slug"], store_id, product_id, float(landed_cost), pricing["retail_price"])

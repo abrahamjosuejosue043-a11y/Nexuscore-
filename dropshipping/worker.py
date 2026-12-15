@@ -80,18 +80,32 @@ def audit_linked_products(limit: int = 100):
             if tolerance < 0 or tolerance > 1:
                 raise ValueError("Tolerância de preço deve estar entre 0 e 1")
             product = collect_product(item["source_ref"])
+            old_stock = item.get("last_supplier_stock")
+            # A clear out-of-stock signal is actionable even if supplier price/currency is missing.
+            # It only sets inventory to zero; it never changes price.
+            if product.get("in_stock") is False:
+                update_product_prices_stock(store, str(item["nuvemshop_product_id"]), None, 0)
+                database.log_price_audit(
+                    item["id"], item["store_slug"], item.get("store_id"),
+                    item.get("nuvemshop_product_id"), "stock",
+                    item.get("last_cost_brl"), None,
+                    item.get("last_retail_price"), None, old_stock, 0,
+                    "Fornecedor sinalizou indisponibilidade; estoque Nuvemshop zerado"
+                )
+                database.update_audit_state(item["id"], None, None,
+                                            str(product.get("currency") or ""), 0)
+                audited += 1
+                changed += 1
+                continue
             landed = _cost_brl(product, store)
             pricing = calculate_prices(landed, store)
             new_stock = None
-            if product.get("in_stock") is False:
-                new_stock = 0
-            elif product.get("stock_quantity") is not None:
+            if product.get("stock_quantity") is not None:
                 new_stock = max(0, int(product["stock_quantity"]))
             old_cost = Decimal(str(item["last_cost_brl"])) if item.get("last_cost_brl") else None
             old_price = float(item["last_retail_price"]) if item.get("last_retail_price") else None
-            old_stock = item.get("last_supplier_stock")
             price_changed = old_cost is None or old_price is None or abs(landed - old_cost) / old_cost > tolerance
-            stock_changed = new_stock is not None and (old_stock is None or int(new_stock) != int(old_stock) or product.get("in_stock") is False)
+            stock_changed = new_stock is not None and (old_stock is None or int(new_stock) != int(old_stock))
             # Out-of-stock is an immediate safety action, regardless of price tolerance.
             if price_changed or stock_changed:
                 update_product_prices_stock(store, str(item["nuvemshop_product_id"]),

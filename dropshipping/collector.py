@@ -326,7 +326,7 @@ def normalize_product(url: str, parser: ProductParser, fallback_title: str | Non
         "shipping_cost": None, "shipping_currency": currency,
         "images": images, "variants": [], "availability": availability,
         "in_stock": in_stock, "stock_quantity": stock_quantity,
-        "description": _description_html(description),
+        "description": _description_html(description or (title + "\\nProduto selecionado para o catálogo da Amara Lar. Confira as imagens e as informações do anúncio antes de publicar.")),
         "collected_at": datetime.now(timezone.utc).isoformat(),
         "completeness": {"has_price": cost is not None, "has_images": bool(images),
                          "has_description": bool(description), "has_stock_quantity": stock_quantity is not None,

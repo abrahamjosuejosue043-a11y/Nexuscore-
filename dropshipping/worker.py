@@ -27,8 +27,8 @@ def _supplier_stock(product: dict):
     # and unpublished until a reliable quantity is available.
     return 0 if product.get("in_stock") is True else 0
 
-def process_one():
-    item = database.claim_next()
+def process_one(store_slug: str | None = None):
+    item = database.claim_next(store_slug)
     if not item:
         return False
     try:

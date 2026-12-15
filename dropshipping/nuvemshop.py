@@ -21,7 +21,6 @@ def _client(store: dict) -> httpx.Client:
         base_url=f"{base}/{store_id}",
         timeout=30,
         headers={
-            "Authentication": f"bearer {token}",
             "Authorization": f"Bearer {token}",
             "User-Agent": user_agent,
             "Content-Type": "application/json; charset=utf-8",

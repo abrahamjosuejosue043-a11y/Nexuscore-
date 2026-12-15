@@ -2,7 +2,8 @@ from __future__ import annotations
 import csv, io, os, logging
 from pathlib import Path
 import httpx
-from .database import enqueue\nfrom .settings import get_store
+from .database import enqueue
+from .settings import get_store
 
 log = logging.getLogger(__name__)
 
@@ -34,7 +35,8 @@ def ingest_inputs() -> dict:
     for source, content in sources:
         for store, ref in _read_csv(content):
             try:
-                store_config = get_store(store)\n                if enqueue(store, ref, "aliexpress", store_config.get("nuvemshop_store_id")):
+                store_config = get_store(store)
+                if enqueue(store, ref, "aliexpress", store_config.get("nuvemshop_store_id")):
                     added += 1
                 else:
                     duplicates += 1

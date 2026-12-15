@@ -20,7 +20,7 @@ UI = Path(__file__).with_name("ui.html")
 
 
 class PreviewRequest(BaseModel):
-    url: str = Field(min_length=12, max_length=2048)
+    url: str = Field(min_length=8, max_length=4096)
     store: str = Field(default="amara-lar", min_length=2, max_length=80)
 
 
@@ -39,12 +39,16 @@ def _authorize(token: str | None) -> None:
 def _collect_and_price(url: str, store_slug: str) -> tuple[dict[str, Any], dict[str, Any]]:
     store = get_store(store_slug)
     product = collect_product(url)
-    landed = convert_cost_to_brl(
-        product.get("cost_price"), product.get("currency"), store,
-        product.get("shipping_cost"), product.get("shipping_currency")
-    )
-    pricing = calculate_prices(landed, store)
-    return product, {"cost_brl": float(landed), **pricing}
+    try:
+        landed = convert_cost_to_brl(
+            product.get("cost_price"), product.get("currency"), store,
+            product.get("shipping_cost"), product.get("shipping_currency")
+        )
+        pricing = {"cost_brl": float(landed), **calculate_prices(landed, store)}
+    except ValueError as exc:
+        pricing = None
+        product["pricing_warning"] = str(exc)
+    return product, pricing
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -93,6 +97,7 @@ def preview(body: PreviewRequest, x_admin_token: str | None = Header(default=Non
                 "completeness": product.get("completeness", {}),
             },
             "pricing": pricing,
+            "notice": product.get("collection_warning") or product.get("pricing_warning"),
             "published": False,
         }
     except Exception as exc:

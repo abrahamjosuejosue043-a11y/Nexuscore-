@@ -79,7 +79,7 @@ def main() -> int:
     database.init_db()
     imported = ingest_inputs()
     print("IMPORTAÇÃO DA FILA:", json.dumps(imported, ensure_ascii=False))
-    processed = process_one()
+    processed = process_one(args.store)
     print("ITEM PROCESSADO:", "sim" if processed else "nenhum item pendente")
     return 0 if processed else 2
 

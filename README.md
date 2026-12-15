@@ -174,7 +174,8 @@ A automação fica em `dropshipping/`. Os comandos abaixo devem ser executados n
 ### Variáveis de ambiente
 
 Obrigatórias para execução real contra a Nuvemshop:
-- `NUVEMSHOP_AMARA_LAR_STORE_ID`: identificador numérico da loja Amara Lar.
+- `NUVEMSHOP_AMARA_LAR_STORE_ID`: identificador numérico oficial da loja Amara Lar retornado/confirmado pela API Nuvemshop. **Não** preencher com `theme_installation_id=15112234`.
+- `theme_installation_id=15112234` é apenas referência da instalação do tema da Amara Lar; está registrada em `dropshipping/config/stores.json` e não substitui o `store_id` da API.
 - `NUVEMSHOP_AMARA_LAR_TOKEN`: token privado da API Nuvemshop. Nunca registrar em logs ou versionar.
 - `NUVEMSHOP_USER_AGENT`: identificação do aplicativo e contato, exigida pela API Nuvemshop.
 - `DROPSHIPPING_DATABASE_URL`: URL PostgreSQL, se for usar PostgreSQL. Se ausente, usa SQLite local.
@@ -225,4 +226,4 @@ python -m dropshipping --run-once --limit 1 --store amara-lar
 
 A execução real requer credenciais válidas, banco acessível e item pendente com dados completos. A Amara Lar deve manter `publish_on_create=false`; o payload de criação envia `published: false`. O worker persiste o ID retornado e evento de auditoria após a criação. O Dry-Run imprime o payload pretendido, mas nunca chama a API de escrita. Estoque desconhecido permanece em zero, sem estimativa.
 
-**Limitação de validação:** o comando `--run-once` processa o próximo item pendente global da fila; antes da primeira execução real, confirme que a fila não contém itens de outra loja. O comando de preflight valida formato/presença das credenciais, não autentica uma chamada de escrita na Nuvemshop.
+**Limitação de validação:** `--run-once --limit 1 --store amara-lar` restringe o processamento à loja selecionada. O comando de preflight valida formato/presença das credenciais, não autentica uma chamada de escrita na Nuvemshop. O `theme_installation_id` é metadado de tema, não identificador de loja.

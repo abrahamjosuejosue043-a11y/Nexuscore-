@@ -21,7 +21,7 @@ store_slug,url
 amara-lar,https://www.aliexpress.com/item/1005000000000000.html
 ```
 
-Para Google Sheets, defina `GOOGLE_SHEETS_CSV_URL` com a URL de exportação CSV. A planilha precisa estar acessível para leitura pelo serviço. A leitura é repetida, mas entradas já registradas não são reprocessadas.
+Para Google Sheets, defina `GOOGLE_SHEETS_CSV_URL` com a URL de exportação CSV. A planilha precisa estar acessível para leitura pelo serviço. A leitura é repetida, mas entradas já registradas não são duplicadas. Itens concluídos ou com falha permanecem registrados; falhas não são repetidas automaticamente. Itens que ficaram em `processing` por mais de 30 minutos são devolvidos a `pending` na inicialização do worker.
 
 ## Executar localmente
 
@@ -31,7 +31,7 @@ pip install -r requirements.txt
 python -m dropshipping.worker
 ```
 
-Coloque o CSV em `data/inbox.csv`. Para persistência no Render, configure `DATABASE_URL` para o PostgreSQL existente; sem ela, SQLite é adequado apenas para desenvolvimento ou disco persistente.
+Coloque o CSV em `dropshipping/config/input.csv` (ou ajuste `INPUT_CSV_PATH`). Para persistência no Render, configure `DROPSHIPPING_DATABASE_URL` apontando para um PostgreSQL dedicado a este serviço. Não reutilize `DATABASE_URL` de outro aplicativo sem confirmar que o banco é exclusivo e apropriado. Sem PostgreSQL, SQLite só é adequado para desenvolvimento ou disco persistente.
 
 ## Render Background Worker
 
@@ -42,8 +42,8 @@ Crie um serviço do tipo **Background Worker**, ligado ao mesmo repositório e b
 - Start Command: `python -m dropshipping.worker`
 - Environment: `DATABASE_URL`, `DEFAULT_STORE_SLUG`, `POLL_INTERVAL_SECONDS`, `MAX_ITEMS_PER_CYCLE`, `GOOGLE_SHEETS_CSV_URL` (opcional) e as variáveis de credenciais por loja.
 
-Use o PostgreSQL já existente se for o banco correto para este serviço; não copie nem publique a senha. Worker não precisa de porta HTTP. Não altere o serviço web existente.
+Use um PostgreSQL dedicado a este serviço; não reutilize banco de outro aplicativo nem copie/publice a senha. Worker não precisa de porta HTTP. Não altere o serviço web existente.
 
 ## Limitações deliberadas da coleta
 
-O AliExpress pode servir páginas dinâmicas, exigir sessão ou bloquear automação. O coletor não simula navegador nem burla essas barreiras. Se o HTML não contiver JSON-LD ou metadados suficientes, o registro será marcado como falha e poderá ser reprocessado após integrar uma API/fornecedor autorizado. Preços em moeda estrangeira não são convertidos nem usados no cálculo de preço final nesta versão.
+O AliExpress pode servir páginas dinâmicas, exigir sessão ou bloquear automação. O coletor não simula navegador nem burla essas barreiras. Se o HTML não contiver JSON-LD ou metadados suficientes, o registro será marcado como falha. Para tentar novamente após corrigir a causa, será necessário disponibilizar uma rotina administrativa de retry (ainda não implementada) ou re-enfileirar o item com controle explícito. Preços em moeda estrangeira não são convertidos nem usados no cálculo de preço final nesta versão.

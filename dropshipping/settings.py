@@ -29,6 +29,13 @@ def get_store(slug: str) -> dict[str, Any]:
     if not cfg or not cfg.get("enabled", True):
         raise SettingsError(f"Loja inexistente ou desativada: {slug}")
     result = dict(cfg)
+    result["exchange_rates"] = dict(result.get("exchange_rates", {}))
+    usd_brl = os.getenv(f"ALIEXPRESS_{slug.upper().replace('-', '_')}_USD_BRL_RATE") or os.getenv("ALIEXPRESS_USD_BRL_RATE")
+    if usd_brl:
+        result["exchange_rates"]["USD"] = float(usd_brl)
+    eur_brl = os.getenv(f"ALIEXPRESS_{slug.upper().replace('-', '_')}_EUR_BRL_RATE") or os.getenv("ALIEXPRESS_EUR_BRL_RATE")
+    if eur_brl:
+        result["exchange_rates"]["EUR"] = float(eur_brl)
     result["nuvemshop_store_id"] = os.getenv(cfg.get("nuvemshop_store_id_env", "")) or None
     result["nuvemshop_token"] = os.getenv(cfg.get("nuvemshop_token_env", "")) or None
     return result

@@ -61,6 +61,13 @@ def process_one():
             f"{landed_cost:.4f}", f"{pricing['retail_price']:.2f}", str(product.get("currency") or ""),
             persisted_stock
         )
+        database.log_price_audit(
+            item["id"], item["store_slug"], store_id, product_id,
+            "create" if not linked_id else "sync",
+            None, f"{landed_cost:.4f}", None, f"{pricing['retail_price']:.2f}",
+            None, persisted_stock,
+            "Produto criado/atualizado pela execução controlada do worker; publicação desativada pela configuração da loja"
+        )
         log.info("Produto sincronizado: loja=%s store_id=%s produto=%s custo_brl=%.2f preço=%.2f",
                  item["store_slug"], store_id, product_id, float(landed_cost), pricing["retail_price"])
     except Exception as exc:

@@ -79,7 +79,7 @@ def get_product_variants(store: dict, product_id: str):
         result = _request(client, "GET", f"/products/{product_id}/variants")
     return result if isinstance(result, list) else []
 
-def update_product_prices_stock(store: dict, product_id: str, retail_price: float, stock: int | None):
+def update_product_prices_stock(store: dict, product_id: str, retail_price: float | None, stock: int | None):
     """Update only price and stock; never overwrite merchant-edited title/description."""
     variants = get_product_variants(store, product_id)
     if variants:
@@ -88,7 +88,9 @@ def update_product_prices_stock(store: dict, product_id: str, retail_price: floa
             variant_id = variant.get("id")
             if not variant_id:
                 continue
-            payload = {"price": f"{float(retail_price):.2f}"}
+            payload = {}
+            if retail_price is not None:
+                payload["price"] = f"{float(retail_price):.2f}"
             if stock is not None:
                 payload["stock"] = max(0, int(stock))
             with _client(store) as client:
@@ -97,7 +99,9 @@ def update_product_prices_stock(store: dict, product_id: str, retail_price: floa
         if not updated:
             raise NuvemshopError("Produto vinculado sem variantes identificáveis; atualização bloqueada")
         return {"updated_variant_ids": updated}
-    payload = {"price": round(float(retail_price), 2)}
+    payload = {}
+    if retail_price is not None:
+        payload["price"] = round(float(retail_price), 2)
     if stock is not None:
         payload["stock"] = max(0, int(stock))
     with _client(store) as client:

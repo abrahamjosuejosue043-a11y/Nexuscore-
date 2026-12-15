@@ -69,15 +69,16 @@ def process_one():
     return True
 
 def audit_linked_products(limit: int = 100):
-    tolerance = Decimal(os.getenv("PRICE_CHANGE_TOLERANCE", "0.02"))
-    if tolerance < 0 or tolerance > 1:
-        raise ValueError("PRICE_CHANGE_TOLERANCE deve estar entre 0 e 1")
+    default_tolerance = os.getenv("PRICE_CHANGE_TOLERANCE", "0.02")
     audited = changed = failed = 0
     for item in database.list_linked_products(limit):
         try:
             store = get_store(item["store_slug"])
             if str(store.get("nuvemshop_store_id") or "") != str(item.get("store_id") or ""):
                 raise RuntimeError("Vínculo de store_id diverge da configuração atual; auditoria bloqueada")
+            tolerance = Decimal(str(store.get("price_change_tolerance", default_tolerance)))
+            if tolerance < 0 or tolerance > 1:
+                raise ValueError("Tolerância de preço deve estar entre 0 e 1")
             product = collect_product(item["source_ref"])
             landed = _cost_brl(product, store)
             pricing = calculate_prices(landed, store)
@@ -90,7 +91,7 @@ def audit_linked_products(limit: int = 100):
             old_price = float(item["last_retail_price"]) if item.get("last_retail_price") else None
             old_stock = item.get("last_supplier_stock")
             price_changed = old_cost is None or old_price is None or abs(landed - old_cost) / old_cost > tolerance
-            stock_changed = new_stock is not None and (old_stock is None or int(new_stock) != int(old_stock))
+            stock_changed = new_stock is not None and (old_stock is None or int(new_stock) != int(old_stock) or product.get("in_stock") is False)
             # Out-of-stock is an immediate safety action, regardless of price tolerance.
             if price_changed or stock_changed:
                 update_product_prices_stock(store, str(item["nuvemshop_product_id"]),
